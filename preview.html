@@ -1,0 +1,1895 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>Hakimi Star-Orbit v1.2 (Crystal Frosted Glass) — Regression Preview</title>
+  <link rel="stylesheet" href="./hakimi_skin.css" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #070708;
+      color: #eef3ff;
+    }
+
+    /* Preview velvet gradient backing for #hakimi-theme-stage when base64 cutouts are omitted */
+    #hakimi-theme-stage {
+      background:
+        radial-gradient(54% 48% at 76% 70%, rgba(232, 150, 220, 0.30), transparent 72%),
+        radial-gradient(48% 46% at 22% 28%, rgba(124, 118, 232, 0.32), transparent 74%),
+        radial-gradient(36% 36% at 54% 18%, rgba(237, 213, 162, 0.18), transparent 70%),
+        linear-gradient(155deg, #0e0d24 0%, #16133a 48%, #1d1642 78%, #100f28 100%) !important;
+    }
+
+    /* Native-like Antigravity dark opaque chrome bar (classified by hakimi_skin.js) */
+    .pv-chrome {
+      position: relative;
+      z-index: 5;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      background: #14151a;
+      border-bottom: 1px solid #23242c;
+      gap: 12px;
+      font-size: 12.5px;
+    }
+    .pv-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      color: #f6ead2;
+      white-space: nowrap;
+    }
+    .pv-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: rgba(146, 138, 240, 0.22);
+      border: 1px solid rgba(236, 212, 162, 0.40);
+      color: #f3e4c2;
+    }
+    .pv-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+      margin-right: 190px;
+    }
+    .pv-control-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #c6d2eb;
+      font-size: 12px;
+    }
+    .pv-control-group input[type="range"] {
+      width: 100px;
+      accent-color: #edd5a2;
+      cursor: pointer;
+    }
+    .pv-btn {
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(236, 212, 162, 0.34);
+      background: rgba(24, 24, 54, 0.72);
+      color: #eef3ff;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .pv-btn:hover { border-color: rgba(244, 220, 168, 0.76); background: rgba(42, 38, 92, 0.86); }
+    .pv-btn.active {
+      background: rgba(108, 96, 212, 0.48);
+      border-color: rgba(244, 220, 168, 0.82);
+      color: #fffaf0;
+    }
+
+    /* Main 3-column workbench root (mimics Antigravity DOM: 260px sidebar + center chat + separator + ~30% native right sidebar) */
+    #root.pv-app {
+      display: grid;
+      grid-template-columns: 260px minmax(360px, 1fr) 2px 30vw;
+      height: calc(100vh - 44px);
+      width: 100%;
+      background: #070708;
+    }
+    #root.pv-app.right-closed {
+      grid-template-columns: 260px 1fr;
+    }
+    #root.pv-app.right-closed #mock-right-sep,
+    #root.pv-app.right-closed #mock-native-right-sidebar,
+    #root.pv-app.right-closed #mock-subagent-sep,
+    #root.pv-app.right-closed #mock-subagent-pane {
+      display: none;
+    }
+    #root.pv-app.subagent-open {
+      grid-template-columns: 260px minmax(420px, 1fr) 2px 420px 2px 260px;
+    }
+    #mock-subagent-sep,
+    #mock-subagent-pane {
+      display: none;
+    }
+    #root.pv-app.subagent-open #mock-subagent-sep { display: block; }
+    #root.pv-app.subagent-open #mock-subagent-pane { display: flex; }
+    #mock-main-chat-header {
+      display: none;
+      height: 40px;
+      padding: 0 14px;
+      align-items: center;
+      justify-content: space-between;
+      background: #0b0b0e;
+      border-bottom: 1px solid #23242c;
+      font-size: 12.5px;
+      flex-shrink: 0;
+    }
+    #root.pv-app.subagent-open #mock-main-chat-header { display: flex; }
+    .pv-subagent-pane {
+      flex-direction: column;
+      height: 100%;
+      background: #101116;
+      border-left: 1px solid #23242c;
+      overflow: hidden;
+    }
+    .pv-subagent-header {
+      height: 40px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0b0b0e;
+      border-bottom: 1px solid #23242c;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .pv-subagent-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background: #0b0b0e;
+    }
+    .pv-subagent-composer-dock {
+      padding: 10px 14px 12px;
+      background: transparent;
+    }
+    .pv-sep {
+      width: 2px;
+      height: 100%;
+      background: #23242c;
+      cursor: col-resize;
+    }
+
+    /* Left Sidebar (opaque dark host container -> classified as sidebar) */
+    aside.pv-sidebar {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      padding: 12px 10px;
+      gap: 8px;
+      background: #101116;
+      overflow-y: auto;
+    }
+    .pv-side-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 4px 8px;
+      color: #7c8599;
+    }
+    .pv-side-item {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      width: 100%;
+      text-align: left;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: #1a1b22;
+      color: #eef3ff;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+    .pv-side-item[aria-selected="true"] {
+      border-color: #3a3d4a;
+      background: #24252e;
+    }
+    .pv-side-item .text-muted {
+      font-size: 11px;
+      color: #7d8596;
+    }
+
+    /* Center Workspace Wrapper + Large Rounded/Bordered Opaque Chat Panel (THE v6.3 REGRESSION CASE!) */
+    .pv-center-host {
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+      height: 100%;
+      padding: 12px 18px;
+      background: #09090c;
+      overflow: hidden;
+    }
+    #mock-chat-panel.pv-chat-panel {
+      width: 760px;
+      max-width: 100%;
+      height: 100%;
+      min-height: 65vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      /* Exact v6.3 regression trigger: large opaque dark container with border-radius + border! */
+      background: #0b0b0e;
+      border-radius: 12px;
+      border: 1px solid #222222;
+    }
+    .pv-chat-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 22px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      background: #0b0b0e;
+    }
+    .pv-msg-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+    }
+    .pv-msg-row.user { align-items: flex-end; }
+    .pv-msg-row.ai { align-items: flex-start; }
+
+    /* User bubbles (dark opaque rounded pills -> classified by hakimi_skin.js as bubble) */
+    .pv-user-bubble {
+      padding: 10px 15px;
+      border-radius: 16px;
+      background: #1f2028;
+      font-size: 13.5px;
+      line-height: 1.55;
+      max-width: 78%;
+    }
+
+    /* AI prose replies (transparent native markdown -> classified by hakimi_skin.js as ai-prose) */
+    .prose.pv-ai-reply {
+      width: fit-content;
+      max-width: 96%;
+      font-size: 13.5px;
+      line-height: 1.65;
+    }
+    .prose.pv-ai-reply p { margin: 0 0 8px; }
+    .prose.pv-ai-reply p:last-child { margin-bottom: 0; }
+    .prose.pv-ai-reply ul { margin: 6px 0 8px 18px; padding: 0; }
+    .prose.pv-ai-reply li { margin-bottom: 4px; }
+
+    /* Tall AI reply (> 0.6vh) containing prose + tall code block */
+    #mock-long-ai-reply {
+      min-height: 62vh;
+    }
+    .pv-code-wrap {
+      margin-top: 10px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #12141c;
+    }
+    .pv-code-head {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 12px;
+      font-size: 11.5px;
+      color: #a9b8d8;
+      border-bottom: 1px solid rgba(186, 174, 240, 0.14);
+    }
+    .pv-code-wrap pre {
+      margin: 0;
+      padding: 12px 14px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      color: #dbe7ff;
+      overflow-x: auto;
+      min-height: 290px;
+    }
+
+    /* Composer dock (dark rounded bordered container with textarea -> classified as composer) */
+    .pv-composer-dock {
+      padding: 10px 22px 14px;
+      background: transparent;
+    }
+    .pv-composer {
+      border-radius: 22px;
+      border: 1px solid #2b2d38;
+      padding: 12px 16px 10px;
+      background: #16171d;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pv-composer textarea {
+      width: 100%;
+      min-height: 40px;
+      border: 0;
+      outline: 0;
+      resize: none;
+      background: transparent;
+      color: #eef3ff;
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .pv-composer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid #262833;
+      padding-top: 7px;
+      font-size: 11.5px;
+      color: #c6d2eb;
+    }
+
+    /* Native Antigravity Right Sidebar (~30% default width, NO iframe by default) */
+    .pv-right-pane {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      background: #101116;
+      border-left: 1px solid #23242c;
+      overflow: hidden;
+    }
+    .pv-right-search-bar {
+      padding: 10px 12px 8px;
+      border-bottom: 1px solid #23242c;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pv-right-search-bar input {
+      flex: 1;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid #2c2e3a;
+      background: #181a22;
+      color: #eef3ff;
+      font-size: 12.5px;
+      outline: none;
+    }
+    .pv-right-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px;
+      flex: 1;
+      overflow-y: auto;
+    }
+    .pv-right-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(186, 174, 240, 0.14);
+      background: rgba(20, 21, 32, 0.56);
+      color: #eef3ff;
+      font-size: 12.5px;
+    }
+    .pv-right-item span.muted {
+      font-size: 11px;
+      color: #9ba8c4;
+    }
+    .pv-xterm-host {
+      position: relative;
+      margin-top: 6px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(186, 174, 240, 0.16);
+      background: rgba(12, 13, 24, 0.72);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11.5px;
+      color: #c8d6f4;
+    }
+    .xterm-helper-textarea {
+      position: absolute;
+      opacity: 0;
+      left: -9999px;
+      width: 0;
+      height: 0;
+      z-index: -5;
+    }
+    .pv-pane-header {
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      border-bottom: 1px solid #23242c;
+      font-size: 12px;
+      font-weight: 600;
+      color: #eef3ff;
+    }
+    .pv-pane-body {
+      flex: 1;
+      position: relative;
+      display: none;
+      background: #101116;
+    }
+    .pv-pane-body.show {
+      display: flex;
+    }
+    .pv-pane-body iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: transparent;
+    }
+    .pv-utility-reply {
+      width: fit-content;
+      max-width: 96%;
+      font-size: 13.5px;
+      line-height: 1.6;
+    }
+    .pv-utility-reply p { margin: 0 0 6px; }
+    .pv-utility-reply p:last-child { margin-bottom: 0; }
+    .pv-utility-reply ul { margin: 4px 0 6px 18px; padding: 0; }
+    #stability-result {
+      display: none;
+      position: fixed;
+      left: 12px;
+      bottom: 12px;
+      z-index: 999999;
+      margin: 0;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: rgba(10, 12, 26, 0.94);
+      border: 1px solid rgba(236, 212, 162, 0.55);
+      color: #a7f3d0;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11.5px;
+      max-width: 520px;
+      white-space: pre-wrap;
+    }
+    /* Customizations ("自定义") page mock — reproduces exact #070708 top header slab bug */
+    #mock-custom-panel.pv-custom-panel {
+      display: none;
+      width: 780px;
+      max-width: 100%;
+      height: 100%;
+      flex-direction: column;
+      overflow-y: auto;
+      background: #0b0b0e;
+      border-radius: 12px;
+      border: 1px solid #222222;
+    }
+    #mock-custom-panel.show { display: flex; }
+    .pv-custom-header {
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      background: #070708;
+      border-radius: 0;
+      padding: 16px 20px 14px;
+      min-height: 108px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .pv-custom-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #070708;
+    }
+    .pv-custom-tabs {
+      display: inline-flex;
+      gap: 6px;
+      background: #070708;
+    }
+    .pv-custom-tab {
+      padding: 4px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(186, 174, 240, 0.22);
+      background: rgba(28, 25, 68, 0.45);
+      color: #eef3ff;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .pv-custom-header input[type="search"] {
+      width: 100%;
+      height: 34px;
+      padding: 0 12px;
+      background: #14151a;
+      border: 1px solid #2b2d38;
+      border-radius: 8px;
+      color: #eef3ff;
+      font-size: 12.5px;
+      outline: none;
+    }
+    .pv-custom-list {
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .pv-custom-card {
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: #14151c;
+      border: 1px solid #262834;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    /* Simulate dim Tailwind/shadcn muted utility classes that caused low contrast pre-v6.6.3 */
+    .text-zinc-400 { color: #71717a; }
+    .text-muted-foreground { color: #737373; }
+    .opacity-60 { opacity: 0.6; }
+    .text-error { color: #f87171; }
+
+    /* Built-in sidebar browser omnibox regression mock (displayed via ?browser_view=1 / ?browser_test=1).
+       Tailwind-like utilities stay !important-free exactly like Antigravity, so the SKIN CSS alone decides
+       whether the raw-URL <input> is transparent or gets repainted as an opaque dark box. */
+    .text-transparent { color: transparent; }
+    .bg-transparent { background-color: transparent; }
+    .border-0 { border-width: 0; }
+    .pv-builtin-browser { display: none; padding: 2px 0 6px; }
+    .pv-builtin-browser.show { display: block; }
+    .pv-browser-url-bar { display: flex; align-items: center; height: 40px; padding: 0 2px; }
+    .pv-browser-omnibox-pill {
+      display: flex;
+      align-items: center;
+      flex: 1;
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid #2c2e3a;
+      border-radius: 999px;
+      background-color: #181a22;
+      color: #eef3ff;
+      overflow: hidden;
+    }
+    .pv-browser-url-stack {
+      position: relative;
+      display: flex;
+      flex: 1;
+      align-items: center;
+      height: 100%;
+      min-width: 0;
+    }
+    .pv-browser-url-input {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      margin: 0;
+      font-size: 12px;
+    }
+    .pv-browser-url-display {
+      position: absolute;
+      inset-block: 0;
+      left: 1px;
+      right: 1px;
+      display: flex;
+      align-items: center;
+      pointer-events: none;
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    #stability-result.show { display: block; }
+  </style>
+</head>
+<body>
+  <!-- Top Bar (native dark opaque, NO pre-stamped data-hk-surface) -->
+  <header class="pv-chrome">
+    <div class="pv-brand">
+      <span>✦ Hakimi Star-Orbit v1.2</span>
+      <span class="pv-badge">Click-Away Backdrop Popover</span>
+      <span id="stability-noise" style="display:none;"></span>
+    </div>
+    <div class="pv-controls">
+      <label class="pv-control-group">
+        <span>--hk-bg-clarity:</span>
+        <input id="clarity-slider" type="range" min="0.65" max="1.35" step="0.05" value="1.00" />
+        <strong id="clarity-val" style="color:#f4dca8;min-width:34px;">1.00</strong>
+      </label>
+      <button id="btn-center-view" class="pv-btn" type="button">视图：聊天</button>
+      <button id="btn-right-mode" class="pv-btn active" type="button">右侧栏：原版 30%</button>
+      <button id="btn-fallback" class="pv-btn" type="button">软件光栅回退：关</button>
+      <button id="btn-resizing" class="pv-btn" type="button">拖动卸霜态：关</button>
+      <button id="btn-popover" class="pv-btn" type="button">测试弹层零闪烁</button>
+      <button id="btn-dump" class="pv-btn" type="button">复制诊断 JSON (Ctrl+Alt+Shift+H)</button>
+    </div>
+  </header>
+
+  <!-- Main App Root (ZERO pre-stamped data-hk-surface attributes — all classified live by hakimi_skin.js!) -->
+  <div id="root" class="pv-app">
+    <aside class="pv-sidebar">
+      <div class="pv-side-title">Conversations</div>
+      <button class="pv-side-item" aria-selected="true" type="button">
+        <span>✦ Hakimi v6.5 晶透星轨玻璃</span>
+        <span class="text-muted">刚刚 · 0.39 通透底色 + blur(18px) 亮霜</span>
+      </button>
+      <button class="pv-side-item" aria-selected="false" type="button">
+        <span>Token &amp; AI Tracker 透底联动</span>
+        <span class="text-muted">18 分钟前 · postMessage 同步</span>
+      </button>
+      <button class="pv-side-item" aria-selected="false" type="button">
+        <span>ASAR Integrity SHA-256 校验</span>
+        <span class="text-muted">今天 14:48 · Electron 44</span>
+      </button>
+    </aside>
+
+    <div class="pv-center-host">
+      <!-- Customizations ("自定义") page mock (toggled via button or ?custom_view=1 / ?custom_test=1) -->
+      <section id="mock-custom-panel" class="pv-custom-panel">
+        <div id="mock-custom-header" class="pv-custom-header">
+          <div id="mock-custom-subrow" class="pv-custom-top-row">
+            <strong style="font-size:16px;">自定义</strong>
+            <div class="pv-custom-tabs" role="tablist">
+              <button type="button" class="pv-custom-tab" role="tab" aria-selected="false">扩展市场</button>
+              <button type="button" class="pv-custom-tab" role="tab" aria-selected="true">已安装</button>
+            </div>
+          </div>
+          <input id="mock-custom-search" type="search" placeholder="搜索自定义项..." />
+        </div>
+        <div class="pv-custom-list">
+          <div class="pv-custom-card">
+            <strong>Google 文档</strong>
+            <div id="mock-custom-muted-zinc" class="text-zinc-400 opacity-60" style="margin-top:4px;">读取、起草和编辑 Google Docs 文档，与 Antigravity 工作区无缝同步（v6.6.3 自动提亮为 #e2dcfb · opacity 0.92）。</div>
+          </div>
+          <div class="pv-custom-card">
+            <strong>Gemini API</strong>
+            <div id="mock-custom-muted-fg" class="text-muted-foreground" style="margin-top:4px;">使用 Gemini Interactions API、Live API 与 CLI 构建应用和自动化脚本，辅助说明在星轨深靛衬底上保持高对比清晰可读。</div>
+          </div>
+          <div class="pv-custom-card">
+            <strong>✦ Hakimi Star-Orbit v6.6.3 皮肤</strong>
+            <div class="text-muted" style="margin-top:4px;">柔和星靛高可读文字（<code>#f7f5ff</code> / <code id="mock-custom-code">#e2dcfb</code>）搭配冷静晶透毛玻璃，行内代码零阴影不糊边。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Large rounded/bordered opaque chat panel: MUST become data-hk-surface="stage", NOT "card"! -->
+      <section id="mock-chat-panel" class="pv-chat-panel">
+        <div id="mock-main-chat-header">
+          <span>my-workspace / Improving Chat UI Text Readability</span>
+          <span style="padding:3px 9px;border-radius:7px;border:1px solid rgba(186,174,240,0.24);font-size:11.5px;">概览 ▾</span>
+        </div>
+        <div class="pv-chat-scroll">
+          <div class="pv-msg-row user">
+            <div class="pv-user-bubble" data-role="user">
+              刚才 v6.3 中间背景被完全盖住了，现在 v6.3.1 修复后中间大圆角聊天容器应该透出星轨背景吧？
+            </div>
+          </div>
+
+          <div class="pv-msg-row ai">
+            <div class="prose pv-ai-reply" data-role="assistant">
+              <p>已修复！Pass 3 先将大圆角/带边框聊天主容器（<code>#mock-chat-panel</code>）识别为 <code>data-hk-surface="stage"</code>（全透明），Pass 4 幂等化 + 3 次迟滞防抖彻底消除 AI 回复衬底闪烁。</p>
+            </div>
+          </div>
+
+          <!-- Plain utility-class AI reply with NO prose/markdown class (exact 4b path real Antigravity uses!) -->
+          <div class="pv-msg-row ai">
+            <div id="mock-utility-ai-wrap" class="flex flex-col gap-2 pv-utility-reply">
+              <div id="mock-utility-ai-inner" class="space-y-1 text-sm">
+                <p>这是不带 <code>prose</code>/<code>markdown</code> 类名的纯 utility 结构 AI 回复（走 4b 路径），连续 10 次 rescan 必须稳定保持 <code>ai-prose</code> 零闪烁。</p>
+                <ul>
+                  <li>4b 遇到已有 <code>ai-prose</code> 祖先时直接登记 <code>seenProse</code> 而非跳过。</li>
+                  <li>仅连续 3 次扫描失配才移除陈旧标记，杜绝瞬态抖动。</li>
+                </ul>
+                <p>下方测试嵌套 <code>.prose</code> 的 4a/4b 协同稳定性。</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Nested .prose inside utility wrapper (exercises 4a/4b non-hopping interplay) -->
+          <div class="pv-msg-row ai">
+            <div id="mock-nested-outer" class="flex flex-col gap-1 pv-utility-reply">
+              <p>外层 utility 引导段落（不与内层 .prose 争抢或互踢标记）。</p>
+              <div id="mock-nested-prose" class="prose">
+                <p>内层嵌套 <code>.prose</code> 内容块：多次扫描保持固定不变，不发生内外跳变。</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="pv-msg-row user">
+            <div id="mock-short-user-bubble" class="pv-user-bubble" data-role="user">
+              顺便测一下长 AI 回复（&gt; 0.6vh）和里面的长代码块！
+            </div>
+          </div>
+
+          <div class="pv-msg-row ai">
+            <div id="mock-long-ai-reply" class="prose pv-ai-reply" data-role="assistant">
+              <p>这是一段高度超过 <strong>0.6vh</strong> 的长 AI 回复（v6.5 星轨晶透 L2 五层真毛玻璃）。背后星轨、星环与主角光晕经 <code>::before</code> 的 <code>blur(18px) saturate(1.45) brightness(1.16)</code> 透出明亮柔和的乳霜光感。</p>
+              <ul>
+                <li>五层晶透配方：通透星轨底色 <code>rgba(28,25,68,0.39)</code>（悬停 <code>0.48</code>）+ 锐利薰衣草顶部高光 + <code>::before</code> 18px 亮霜 + 0.42 亮边内釉与深浮影。</li>
+                <li>内嵌代码块（<code>&gt; 290px</code>）严格禁用 <code>backdrop-filter</code>（防嵌套洗白），维持 <code>rgba(14,12,34,0.84)</code> 清晰等宽阅读体验。</li>
+                <li>视口/最近 <code>&lt;= 6</code> 张 AI 卡动态上限 + 三条回退腿（<code>@supports</code> / <code>[data-glass-fallback]</code> / <code>[data-resizing]</code>）全覆盖。</li>
+              </ul>
+              <div class="pv-code-wrap">
+                <div class="pv-code-head">
+                  <span>hakimi_skin.css · Star-Indigo Crystal L2 Frosted AI Card</span>
+                  <span>v6.5 verified</span>
+                </div>
+                <pre><code>// (a) Large-container / composer-ancestor / multi-message rule FIRST -> ALWAYS stage
+const isLargeChatContainer =
+  !isCodeBlockLike(el) &&
+  !isExplicitUser &&
+  rect.height >= vh * 0.45 &&
+  rect.width >= Math.max(260, chatWidth * 0.6);
+
+const isFeedOrComposerWrapper =
+  !isCodeBlockLike(el) &&
+  !isExplicitUser &&
+  (containsComposer || multiMsg) &&
+  rect.width >= 240 &&
+  rect.height >= 120;
+
+if (isLargeChatContainer || isFeedOrComposerWrapper) {
+  if (curSurf !== 'stage') el.setAttribute('data-hk-surface', 'stage');
+  continue;
+}</code></pre>
+              </div>
+              <p style="margin-top:10px;">滚动或悬停到此长回复时，透明度会从 <code>0.40</code> 轻柔抬升至 <code>0.60</code>；移开后立即还原，最大限度保留星轨壁纸细节。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pv-composer-dock">
+          <div id="mock-composer" class="pv-composer">
+            <textarea placeholder="底部浮动输入框：保留五层 L2 真毛玻璃（::before 挂载，宿主 backdrop-filter: none）..."></textarea>
+            <div class="pv-composer-bar">
+              <span>Star-Indigo Crystal L2 Glass · ::before mounted · #1c1944 α=0.39 · blur(18px)</span>
+              <span>Ctrl+Alt+Shift+H 诊断</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="mock-subagent-sep" class="pv-sep" role="separator" data-panel-resize-handle-id="subagent-sep" aria-orientation="vertical"></div>
+
+    <!-- Middle-right Subagent / Side-Chat Split Pane (visible in ?subagent_view=1 / ?subagent_test=1) -->
+    <div id="mock-subagent-pane" class="pv-subagent-pane" data-panel="subagent-chat">
+      <div id="mock-subagent-header" class="pv-subagent-header">
+        <strong>Swarm Worker (glass-designer)</strong>
+        <span class="text-muted-foreground">新建侧边提问 +</span>
+      </div>
+      <div class="pv-subagent-scroll">
+        <div id="mock-subagent-prose" class="prose pv-ai-reply" data-role="assistant">
+          <p>子智能体侧边分栏已应用 <code>pane</code> 深邃 <code>24px</code> 毛玻璃底板；内部回复卡片、顶栏与输入框自动关闭 <code>::before</code> 模糊（零嵌套毛玻璃），同时主聊天栏猫娘立绘与星轨金框牢牢锁定在左侧主聊区。</p>
+        </div>
+      </div>
+      <div class="pv-subagent-composer-dock">
+        <div id="mock-subagent-composer" class="pv-composer">
+          <textarea placeholder="向子智能体发送消息..."></textarea>
+          <div class="pv-composer-bar">
+            <span>Subagent Composer · zero nested blur</span>
+            <span>Enter 发送</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="mock-right-sep" class="pv-sep" role="separator" data-panel-resize-handle-id="right-sep" aria-orientation="vertical"></div>
+
+    <!-- Default-width (~30%) Native Antigravity Right Sidebar (NO iframe by default!) -->
+    <div id="mock-native-right-sidebar" class="pv-right-pane" data-panel="right-inspector">
+      <div class="pv-right-search-bar">
+        <input id="mock-right-url-input" type="text" placeholder="搜索或输入 URL" />
+      </div>
+      <div id="pv-native-right-body" class="pv-right-nav">
+        <!-- Regression mock: real built-in browser omnibox stack (transparent raw-URL input
+             UNDER the aria-hidden formatted display span inside the rounded pill). -->
+        <div id="mock-builtin-browser" class="pv-builtin-browser" data-testid="builtin-browser-pane">
+          <div id="mock-browser-url-bar" class="pv-browser-url-bar" data-testid="browser-url-bar">
+            <div id="mock-browser-omnibox-pill" class="pv-browser-omnibox-pill" data-testid="browser-omnibox-pill">
+              <span class="pv-browser-url-stack">
+                <input
+                  id="mock-browser-url-input"
+                  class="pv-browser-url-input text-transparent bg-transparent border-0"
+                  type="text"
+                  data-testid="browser-url-input"
+                  value="https://www.google.com/"
+                  spellcheck="false"
+                  autocomplete="off"
+                />
+                <span id="mock-browser-url-display" class="pv-browser-url-display" aria-hidden="true" data-testid="browser-url-display">www.google.com</span>
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="pv-right-item"><strong>审查</strong><span class="muted">变更与批注</span></div>
+        <div class="pv-right-item"><strong>打开文件</strong><span class="muted">Ctrl+P 快速跳转</span></div>
+        <div class="pv-right-item"><strong>终端</strong><span class="muted">PowerShell · xterm</span></div>
+        <div class="pv-right-item"><strong>插件</strong><span class="muted">已启用 6 项</span></div>
+        <div class="pv-right-item"><strong>子智能体</strong><span class="muted">Swarm 协作中</span></div>
+        <div class="pv-xterm-host">
+          <div>PS C:\my-workspace&gt; python hakimi_theme_patch.py dry-run</div>
+          <div style="color:#a7f3d0;margin-top:4px;">[OK] 792/792 SHA-256 PASS · node --check PASS</div>
+          <textarea class="xterm-helper-textarea" aria-label="Terminal input"></textarea>
+        </div>
+      </div>
+      <div id="pv-iframe-right-body" class="pv-pane-body">
+        <div style="display:flex;flex-direction:column;width:100%;height:100%;">
+          <div class="pv-pane-header">
+            <span>✦ Token &amp; AI Tracker (透底右栏)</span>
+            <span style="font-size:11px;color:#c6d2eb;" id="iframe-sync-badge">syncing...</span>
+          </div>
+          <div style="flex:1;display:flex;" id="pv-iframe-slot"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preview Runtime Harness: provides SVG artwork & preview flag, then loads REAL hakimi_skin.js -->
+  <script>
+    window.__HAKIMI_PREVIEW_MODE__ = true;
+    window.__HK_CSS_JSON__ = '';
+    window.__HK_ASSETS_JSON__ = {};
+    window.__HK_BG_SVG_JSON__ =
+      '<svg class="hk-svg-bg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs><radialGradient id="hkPvNebula" cx="62%" cy="46%" r="55%">' +
+      '<stop offset="0%" stop-color="#e896dc" stop-opacity="0.22"/><stop offset="48%" stop-color="#8f8be8" stop-opacity="0.16"/><stop offset="100%" stop-color="#100f25" stop-opacity="0"/>' +
+      '</radialGradient></defs>' +
+      '<rect width="1600" height="1000" fill="url(#hkPvNebula)"/>' +
+      '<g opacity="0.55" fill="none" stroke="#edd5a2" stroke-width="1.2">' +
+      '<circle cx="820" cy="520" r="340" stroke-dasharray="6 10" stroke-opacity="0.45"/>' +
+      '<circle cx="820" cy="520" r="240" stroke="#9294ee" stroke-opacity="0.48"/>' +
+      '<ellipse cx="820" cy="520" rx="460" ry="150" transform="rotate(-18 820 520)" stroke="#eb96de" stroke-opacity="0.52" stroke-width="1.8"/>' +
+      '</g></svg>';
+    window.__HK_HG_RING_SVG_JSON__ =
+      '<svg class="hk-hg-ring" viewBox="-140 -140 280 280"><circle cx="0" cy="0" r="110" fill="none" stroke="#edd5a2" stroke-opacity="0.55" stroke-width="1.4" stroke-dasharray="4 6"/></svg>';
+    window.__HK_HG_ANCHOR_SVG_JSON__ =
+      '<svg class="hk-hg-anchor-star" viewBox="0 0 16 16"><polygon points="8,0 10,6 16,8 10,10 8,16 6,10 0,8 6,6" fill="#edd5a2"/></svg>';
+    window.__HK_HERO_BACK_SVG_JSON__ =
+      '<svg class="hk-halo-back" viewBox="0 0 714 828" overflow="visible" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs><radialGradient id="hkPvHeroAura" cx="55%" cy="56%" r="48%">' +
+      '<stop offset="0%" stop-color="#f4dca8" stop-opacity="0.65"/><stop offset="45%" stop-color="#e896dc" stop-opacity="0.38"/><stop offset="100%" stop-color="#8f8be8" stop-opacity="0"/></radialGradient></defs>' +
+      '<circle cx="392" cy="470" r="285" fill="url(#hkPvHeroAura)"/>' +
+      '<circle cx="392" cy="470" r="240" fill="none" stroke="#edd5a2" stroke-opacity="0.65" stroke-width="2" stroke-dasharray="8 8"/>' +
+      '<circle cx="392" cy="470" r="192" fill="none" stroke="#96d8ee" stroke-opacity="0.55" stroke-width="1.6"/>' +
+      '<path d="M 392 220 C 460 220 505 280 505 352 C 505 425 468 475 512 620 L 272 620 C 316 475 279 425 279 352 C 279 280 324 220 392 220 Z" fill="rgba(232,150,220,0.28)" stroke="#f4dca8" stroke-opacity="0.72" stroke-width="2.2"/>' +
+      '</svg>';
+    window.__HK_HERO_FRONT_SVG_JSON__ =
+      '<svg class="hk-halo-front" viewBox="0 0 714 828" overflow="visible" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs><linearGradient id="hk-prism-front" x1="0%" y1="0%" x2="100%" y2="0%">' +
+      '<stop offset="0%" stop-color="#96d8ee"/><stop offset="40%" stop-color="#9294ee"/><stop offset="72%" stop-color="#eb96de"/><stop offset="100%" stop-color="#f4dca8"/></linearGradient></defs>' +
+      '<g transform="translate(392, 470) rotate(-21)">' +
+      '<path d="M 340 0 A 340 105 0 0 1 -340 0" fill="none" stroke="url(#hk-prism-front)" stroke-opacity="0.95" stroke-width="3.4"/>' +
+      '<path d="M 380 0 A 380 122 0 0 1 -380 0" fill="none" stroke="url(#hk-prism-front)" stroke-opacity="0.72" stroke-width="2.0" stroke-dasharray="10 8"/>' +
+      '</g></svg>';
+    window.__HK_BOKEH_HTML_JSON__ =
+      '<div class="hk-bokeh-layer">' +
+      '<div class="hk-bokeh" style="left:8cqw;top:38cqh;width:4.4cqh;height:4.4cqh;background:rgba(143,139,232,0.18);"></div>' +
+      '<div class="hk-bokeh" style="left:60cqw;top:12cqh;width:3.8cqh;height:3.8cqh;background:rgba(237,213,162,0.18);"></div>' +
+      '<div class="hk-bokeh" style="right:6cqw;top:52cqh;width:5.0cqh;height:5.0cqh;background:rgba(232,150,220,0.18);"></div>' +
+      '</div>';
+    window.__HK_FRAME_SVG_JSON__ =
+      '<svg class="hk-svg-frame" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect x="10" y="10" width="calc(100% - 20px)" height="calc(100% - 20px)" rx="6" fill="none" stroke="#ecd4a2" stroke-opacity="0.44" stroke-width="1.2"/>' +
+      '<rect x="16" y="16" width="calc(100% - 32px)" height="calc(100% - 32px)" rx="4" fill="none" stroke="#ecd4a2" stroke-opacity="0.22" stroke-width="1"/>' +
+      '</svg>';
+
+    // Lazy iframe HTML used only when user switches Right Sidebar mode to "Iframe 面板"
+    const TRACKER_SRCDOC = `<!DOCTYPE html><html lang="zh-CN" class="hk-translucent"><head><meta charset="UTF-8"><meta name="color-scheme" content="dark"><style>
+      :root { --hk-bg-clarity: 1; color-scheme: dark; }
+      html, body { margin: 0; padding: 12px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #eef3ff; background: #0f1119; }
+      html.hk-translucent, html.hk-translucent body { background: transparent !important; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+      .kpi { padding: 11px 12px; border-radius: 12px; background: rgb(14 15 34 / min(0.86, calc(0.56 * var(--hk-bg-clarity, 1)))); border: 1px solid rgba(186, 174, 240, 0.18); }
+      .label { font-size: 11px; color: #c6d2eb; margin-bottom: 4px; }
+      .val { font-size: 18px; font-weight: 700; color: #eef3ff; }
+      .card { padding: 12px; border-radius: 12px; background: rgb(14 15 34 / min(0.86, calc(0.56 * var(--hk-bg-clarity, 1)))); border: 1px solid rgba(186, 174, 240, 0.18); margin-bottom: 10px; font-size: 12px; line-height: 1.55; }
+      .bar { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.10); overflow: hidden; margin-top: 6px; }
+      .bar > span { display: block; height: 100%; background: linear-gradient(90deg, #8f8be8, #e896dc, #edd5a2); }
+    </style></head><body>
+      <div class="grid">
+        <div class="kpi"><div class="label">今日 Token 消耗</div><div class="val">142.8K</div></div>
+        <div class="kpi"><div class="label">缓存命中率</div><div class="val" style="color:#a7f3d0;">78.4%</div></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;"><strong>上下文预算水位</strong><span style="color:#f4dca8;">62%</span></div>
+        <div class="bar"><span style="width:62%;"></span></div>
+      </div>
+      <div class="card">
+        <strong>postMessage 联动状态</strong>
+        <div id="sync-log" style="color:#c6d2eb;margin-top:4px;">等待主窗口广播...</div>
+      </div>
+      <script>
+        window.addEventListener('message', (ev) => {
+          if (ev.data && ev.data.type === 'hakimi-theme-state') {
+            document.documentElement.classList.toggle('hk-translucent', !!ev.data.active);
+            document.documentElement.style.setProperty('--hk-bg-clarity', String(ev.data.clarity || 1));
+            document.getElementById('sync-log').textContent =
+              'active=' + ev.data.active + ' · clarity=' + Number(ev.data.clarity || 1).toFixed(2);
+          }
+        });
+        window.parent.postMessage({ type: 'hakimi-theme-query' }, '*');
+      <\/script>
+    </body></html>`;
+  </script>
+
+  <!-- Load the ACTUAL production hakimi_skin.js runtime! -->
+  <script src="./hakimi_skin.js"></script>
+
+  <!-- Preview controls wired to window.__hakimiTheme -->
+  <script>
+    const slider = document.getElementById('clarity-slider');
+    const valEl = document.getElementById('clarity-val');
+    const badgeEl = document.getElementById('iframe-sync-badge');
+    const rootAppEl = document.getElementById('root');
+    const nativeRightBody = document.getElementById('pv-native-right-body');
+    const iframeRightBody = document.getElementById('pv-iframe-right-body');
+    const iframeSlot = document.getElementById('pv-iframe-slot');
+    const btnRightMode = document.getElementById('btn-right-mode');
+    let rightModeIdx = 0; // 0=native 30%, 1=closed, 2=iframe
+
+    function applyRightSidebarMode(mode) {
+      rightModeIdx = mode % 3;
+      if (rightModeIdx === 0) {
+        rootAppEl.classList.remove('right-closed');
+        nativeRightBody.style.display = 'flex';
+        iframeRightBody.classList.remove('show');
+        iframeSlot.innerHTML = '';
+        btnRightMode.classList.add('active');
+        btnRightMode.textContent = '右侧栏：原版 30%';
+      } else if (rightModeIdx === 1) {
+        rootAppEl.classList.add('right-closed');
+        btnRightMode.classList.remove('active');
+        btnRightMode.textContent = '右侧栏：关闭';
+      } else {
+        rootAppEl.classList.remove('right-closed');
+        nativeRightBody.style.display = 'none';
+        iframeRightBody.classList.add('show');
+        if (!iframeSlot.querySelector('iframe')) {
+          const ifr = document.createElement('iframe');
+          ifr.id = 'pv-tracker-iframe';
+          ifr.setAttribute('allowtransparency', 'true');
+          ifr.title = 'Token Tracker Preview';
+          ifr.srcdoc = TRACKER_SRCDOC;
+          iframeSlot.appendChild(ifr);
+        }
+        btnRightMode.classList.add('active');
+        btnRightMode.textContent = '右侧栏：Iframe';
+      }
+      if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+    }
+
+    const chatPanelEl = document.getElementById('mock-chat-panel');
+    const customPanelEl = document.getElementById('mock-custom-panel');
+    const btnCenterView = document.getElementById('btn-center-view');
+    let isCustomView = false;
+
+    function setCenterView(showCustom) {
+      isCustomView = Boolean(showCustom);
+      if (chatPanelEl) chatPanelEl.style.display = isCustomView ? 'none' : 'flex';
+      if (customPanelEl) customPanelEl.classList.toggle('show', isCustomView);
+      if (btnCenterView) {
+        btnCenterView.classList.toggle('active', isCustomView);
+        btnCenterView.textContent = isCustomView ? '视图：自定义页' : '视图：聊天';
+      }
+      if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+    }
+    if (btnCenterView) btnCenterView.addEventListener('click', () => setCenterView(!isCustomView));
+
+    function runCustomHeaderTest() {
+      const prevCustom = isCustomView;
+      setCenterView(true);
+      if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+      const hdr = document.getElementById('mock-custom-header');
+      const subrow = document.getElementById('mock-custom-subrow');
+      const topChrome = document.querySelector('header.pv-chrome');
+      const surf = hdr ? hdr.getAttribute('data-hk-surface') : null;
+      const subSurf = subrow ? subrow.getAttribute('data-hk-surface') : null;
+      const topChromeSurf = topChrome ? topChrome.getAttribute('data-hk-surface') : null;
+      const bg = hdr ? getComputedStyle(hdr).backgroundColor : '';
+      const hostBf = hdr ? getComputedStyle(hdr).backdropFilter : '';
+      const beforeBf = hdr ? getComputedStyle(hdr, '::before').backdropFilter : '';
+      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+      const alpha = m ? (m[4] === undefined ? 1 : parseFloat(m[4])) : 1;
+      const isFb =
+        document.documentElement.hasAttribute('data-glass-fallback') ||
+        document.documentElement.hasAttribute('data-resizing');
+      const frostOk = isFb
+        ? (beforeBf === 'none' && alpha >= 0.90)
+        : (beforeBf.includes('blur(12px)') && alpha > 0.35 && alpha <= 0.50);
+      const mutedZincEl = document.getElementById('mock-custom-muted-zinc');
+      const mutedFgEl = document.getElementById('mock-custom-muted-fg');
+      const cardCodeEl = document.getElementById('mock-custom-code');
+      const mutedZincColor = mutedZincEl ? getComputedStyle(mutedZincEl).color : '';
+      const mutedZincOpacity = mutedZincEl ? parseFloat(getComputedStyle(mutedZincEl).opacity) : 0;
+      const mutedFgColor = mutedFgEl ? getComputedStyle(mutedFgEl).color : '';
+      const cardCodeShadow = cardCodeEl ? getComputedStyle(cardCodeEl).textShadow : '';
+      const inkOk =
+        mutedZincColor === 'rgb(226, 220, 251)' &&
+        mutedZincOpacity >= 0.91 &&
+        mutedFgColor === 'rgb(226, 220, 251)' &&
+        cardCodeShadow === 'none';
+      const ok =
+        surf === 'page-header' &&
+        subSurf === 'stage' &&
+        topChromeSurf === 'chrome' &&
+        hostBf === 'none' &&
+        frostOk &&
+        inkOk;
+      if (!prevCustom && !location.search.includes('custom_test=1') && !location.search.includes('custom_view=1')) {
+        setCenterView(false);
+      }
+      return {
+        ok,
+        surf,
+        subSurf,
+        topChromeSurf,
+        bg,
+        alpha: Number(alpha.toFixed(3)),
+        hostBf,
+        beforeBf,
+        isFb,
+        mutedZincColor,
+        mutedZincOpacity: Number(mutedZincOpacity.toFixed(2)),
+        mutedFgColor,
+        cardCodeShadow,
+      };
+    }
+
+    function setBuiltinBrowserMock(open) {
+      const el = document.getElementById('mock-builtin-browser');
+      if (el) el.classList.toggle('show', Boolean(open));
+      if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+    }
+
+    // Regression: the built-in browser omnibox must keep its transparent raw-URL input
+    // (only the pill paints a surface) while the generic pane/page-header input skins keep
+    // styling #mock-right-url-input and #mock-custom-search.
+    function runBuiltinBrowserOmniboxTest() {
+      setBuiltinBrowserMock(true);
+      if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+
+      const paneEl = document.getElementById('mock-native-right-sidebar');
+      const browserEl = document.getElementById('mock-builtin-browser');
+      const barEl = document.getElementById('mock-browser-url-bar');
+      const pillEl = document.getElementById('mock-browser-omnibox-pill');
+      const inputEl = document.getElementById('mock-browser-url-input');
+      const displayEl = document.getElementById('mock-browser-url-display');
+      const nativeSearchEl = document.getElementById('mock-right-url-input');
+
+      if (inputEl) inputEl.blur();
+      const inputCs = inputEl ? getComputedStyle(inputEl) : null;
+      const pillCs = pillEl ? getComputedStyle(pillEl) : null;
+      const displayCs = displayEl ? getComputedStyle(displayEl) : null;
+
+      const inputBg = inputCs ? inputCs.backgroundColor : '';
+      const inputColor = inputCs ? inputCs.color : '';
+      const inputFill = inputCs ? inputCs.webkitTextFillColor : '';
+      const inputBorder = inputCs ? inputCs.borderTopWidth : '';
+      const inputRadius = inputCs ? inputCs.borderTopLeftRadius : '';
+      const inputShadow = inputCs ? inputCs.boxShadow : '';
+      const pillBg = pillCs ? pillCs.backgroundColor : '';
+      const pillBorder = pillCs ? pillCs.borderTopColor : '';
+      const displayShadow = displayCs ? displayCs.textShadow : '';
+      const displayColor = displayCs ? displayCs.color : '';
+
+      // :focus-within highlight (only asserted when the document itself actually holds focus)
+      if (inputEl) inputEl.focus();
+      const focusActive = document.hasFocus() && document.activeElement === inputEl;
+      const pillFocusCs = pillEl ? getComputedStyle(pillEl) : null;
+      const pillFocusBg = pillFocusCs ? pillFocusCs.backgroundColor : '';
+      const pillFocusBorder = pillFocusCs ? pillFocusCs.borderTopColor : '';
+      if (inputEl) inputEl.blur();
+      const focusOk =
+        !focusActive ||
+        (pillFocusBg === 'rgba(14, 14, 34, 0.88)' && pillFocusBorder === 'rgba(186, 174, 240, 0.55)');
+
+      // Semantic display colors must survive (dangerous scheme line-through + muted ://)
+      const savedDisplay = displayEl ? displayEl.innerHTML : '';
+      let dangerColor = '';
+      let mutedColor = '';
+      if (displayEl) {
+        displayEl.innerHTML =
+          '<span id="mock-url-danger" class="text-error">javascript</span>' +
+          '<span class="text-muted-foreground">://alert(1)</span>';
+        const dangerEl = document.getElementById('mock-url-danger');
+        const mutedEl = displayEl.querySelector('.text-muted-foreground');
+        dangerColor = dangerEl ? getComputedStyle(dangerEl).color : '';
+        mutedColor = mutedEl ? getComputedStyle(mutedEl).color : '';
+        displayEl.innerHTML = savedDisplay;
+      }
+
+      // Existing mocks must stay skinned: right-pane URL input (pane rule) and custom search (page-header rule)
+      const nativeCs = nativeSearchEl ? getComputedStyle(nativeSearchEl) : null;
+      const nativeBg = nativeCs ? nativeCs.backgroundColor : '';
+      const nativeColor = nativeCs ? nativeCs.color : '';
+      const prevCustom = isCustomView;
+      setCenterView(true);
+      if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+      const customSearchEl = document.getElementById('mock-custom-search');
+      const customCs = customSearchEl ? getComputedStyle(customSearchEl) : null;
+      const customBg = customCs ? customCs.backgroundColor : '';
+      const customColor = customCs ? customCs.color : '';
+      const customRadius = customCs ? customCs.borderTopLeftRadius : '';
+      setCenterView(prevCustom);
+
+      const transparent = 'rgba(0, 0, 0, 0)';
+      const ok =
+        paneEl && paneEl.getAttribute('data-hk-surface') === 'pane' &&
+        barEl && barEl.getAttribute('data-hk-surface') !== 'page-header' &&
+        browserEl && browserEl.getAttribute('data-hk-surface') !== 'page-header' &&
+        inputBg === transparent &&
+        inputColor === transparent &&
+        inputFill === transparent &&
+        inputBorder === '0px' &&
+        inputRadius === '0px' &&
+        inputShadow === 'none' &&
+        pillBg === 'rgba(10, 10, 26, 0.72)' &&
+        pillBorder === 'rgba(216, 206, 255, 0.22)' &&
+        focusOk &&
+        displayShadow === 'none' &&
+        displayColor === 'rgb(247, 245, 255)' &&
+        dangerColor === 'rgb(248, 113, 113)' &&
+        nativeBg === 'rgba(10, 10, 26, 0.72)' &&
+        nativeColor === 'rgb(247, 245, 255)' &&
+        customBg === 'rgba(12, 12, 32, 0.56)' &&
+        customColor === 'rgb(247, 245, 255)' &&
+        customRadius === '8px';
+
+      return {
+        ok,
+        paneSurf: paneEl ? paneEl.getAttribute('data-hk-surface') : null,
+        browserSurf: browserEl ? browserEl.getAttribute('data-hk-surface') : null,
+        barSurf: barEl ? barEl.getAttribute('data-hk-surface') : null,
+        inputBg,
+        inputColor,
+        inputFill,
+        inputBorder,
+        inputRadius,
+        inputShadow,
+        pillBg,
+        pillBorder,
+        focusActive,
+        focusOk,
+        pillFocusBg,
+        pillFocusBorder,
+        displayShadow,
+        displayColor,
+        dangerColor,
+        mutedColor,
+        nativeBg,
+        nativeColor,
+        customBg,
+        customColor,
+        customRadius,
+      };
+    }
+
+    if (location.search.includes('custom_view=1')) {
+      setCenterView(true);
+    } else if (location.search.includes('subagent_view=1')) {
+      setSubagentOpen(true);
+    }
+
+    btnRightMode.addEventListener('click', () => applyRightSidebarMode(rightModeIdx + 1));
+
+    function updateBadge() {
+      if (!window.__hakimiTheme || !badgeEl) return;
+      const st = window.__hakimiTheme.getState();
+      badgeEl.textContent = st.active ? ('clarity ' + st.clarity.toFixed(2)) : 'solid';
+    }
+
+    slider.addEventListener('input', () => {
+      const v = parseFloat(slider.value);
+      valEl.textContent = v.toFixed(2);
+      if (window.__hakimiTheme) window.__hakimiTheme.setClarity(v);
+      updateBadge();
+    });
+
+    const btnFallback = document.getElementById('btn-fallback');
+    btnFallback.addEventListener('click', () => {
+      const on = !document.documentElement.hasAttribute('data-glass-fallback');
+      if (on) document.documentElement.setAttribute('data-glass-fallback', '1');
+      else document.documentElement.removeAttribute('data-glass-fallback');
+      btnFallback.classList.toggle('active', on);
+      btnFallback.textContent = on ? '软件光栅回退：开' : '软件光栅回退：关';
+    });
+
+    const btnResizing = document.getElementById('btn-resizing');
+    btnResizing.addEventListener('click', () => {
+      const on = !document.documentElement.hasAttribute('data-resizing');
+      if (on) document.documentElement.setAttribute('data-resizing', '1');
+      else document.documentElement.removeAttribute('data-resizing');
+      btnResizing.classList.toggle('active', on);
+      btnResizing.textContent = on ? '拖动卸霜态：开' : '拖动卸霜态：关';
+    });
+
+    document.getElementById('btn-dump').addEventListener('click', async () => {
+      if (!window.__hakimiTheme) return;
+      const json = JSON.stringify(window.__hakimiTheme.dump(), null, 2);
+      try { await navigator.clipboard.writeText(json); } catch (_) {}
+      console.log(json);
+    });
+
+    document.querySelectorAll('.pv-side-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        document.querySelectorAll('.pv-side-item').forEach((other) => other.setAttribute('aria-selected', 'false'));
+        item.setAttribute('aria-selected', 'true');
+        if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+      });
+    });
+
+    // Ensure rescan + badge update after initial mount, and run 10-scan stability self-test when ?stability=1
+    function captureSurfaceSnapshot() {
+      const allNodes = Array.from(document.body.querySelectorAll('*'));
+      const entries = [];
+      for (let idx = 0; idx < allNodes.length; idx++) {
+        const el = allNodes[idx];
+        const s = el.getAttribute('data-hk-surface');
+        if (s !== null) {
+          const key = el.id ? ('#' + el.id) : (el.tagName.toLowerCase() + '@' + idx);
+          const frostTag = el.getAttribute('data-hk-frost') === '1' ? '[frost]' : '';
+          entries.push(key + '=' + s + frostTag);
+        }
+      }
+      return entries.join(' | ');
+    }
+
+    function createMockRadixPopover() {
+      const wrap = document.createElement('div');
+      wrap.setAttribute('data-radix-popper-content-wrapper', '');
+      wrap.style.cssText = 'position:fixed;left:440px;top:110px;z-index:500;';
+      const menu = document.createElement('div');
+      menu.id = 'mock-radix-menu';
+      menu.setAttribute('role', 'menu');
+      menu.style.cssText = 'width:240px;min-height:132px;background:#18181b;border-radius:12px;border:1px solid #2e2e36;padding:8px;color:#f5f3ff;font-size:12.5px;';
+      menu.innerHTML =
+        '<div style="padding:6px 8px;font-weight:600;color:#f4dca8;">Model Picker (Mock Portal)</div>' +
+        '<div id="mock-inner-row" style="width:210px;height:32px;background:#1c1c20;padding:6px 8px;border-radius:8px;">✦ Gemini 3.1 Pro (High)</div>' +
+        '<div style="padding:6px 8px;border-radius:8px;">查看使用额度 &gt;</div>';
+      wrap.appendChild(menu);
+      return { wrap, menu };
+    }
+
+    function createMockNestedSubmenu() {
+      const sub = document.createElement('div');
+      sub.id = 'mock-nested-submenu';
+      sub.style.cssText = 'position:absolute;left:244px;top:36px;width:210px;min-height:112px;background:#18181b;border-radius:12px;border:1px solid #2e2e36;padding:8px;color:#f5f3ff;font-size:12px;';
+      sub.innerHTML =
+        '<div style="padding:4px 6px;font-weight:600;color:#f4dca8;">插件 → Swarm (Nested Submenu)</div>' +
+        '<div style="padding:4px 6px;">⋮ 自定义分区</div>' +
+        '<div style="padding:4px 6px;">Swarm 运行中 · 5h 配额：78%</div>';
+      return sub;
+    }
+
+    function createMockOverviewMenu() {
+      // Exact v6.7.3 hardest regression structure:
+      // full-screen position:fixed inset:0 transparent click-away backdrop (body > div, NO role, NO data-radix-*)
+      // -> 3 levels deep -> role="dialog" aria-modal="true" #18181b card (#mock-overview-card, 340x400)
+      // -> inner opaque #18181b body wrapper + hidden 0x0 textarea
+      // -> nested ⋮ -> 自定义分区 and 插件 -> Swarm submenus (direct children, must stay their own popovers)
+      const backdrop = document.createElement('div');
+      backdrop.id = 'mock-overview-backdrop';
+      backdrop.style.cssText = 'position:fixed;inset:0;background:transparent;z-index:45;';
+      const layer1 = document.createElement('div');
+      layer1.style.cssText = 'position:relative;width:100%;height:100%;pointer-events:none;';
+      const layer2 = document.createElement('div');
+      layer2.style.cssText = 'position:absolute;left:670px;top:92px;pointer-events:auto;';
+      const card = document.createElement('div');
+      card.id = 'mock-overview-card';
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      card.style.cssText =
+        'position:relative;width:340px;height:400px;' +
+        'background:#18181b;border-radius:12px;border:1px solid #2e2e36;padding:8px;' +
+        'display:flex;flex-direction:column;gap:4px;font-size:12.5px;';
+      const inner = document.createElement('div');
+      inner.id = 'mock-overview-inner';
+      inner.style.cssText =
+        'position:relative;width:100%;height:100%;background:#18181b;border:1px solid #2e2e36;' +
+        'border-radius:10px;padding:4px;display:flex;flex-direction:column;gap:2px;overflow:hidden;';
+      const items = [
+        ['概览', ''],
+        ['审查', ''],
+        ['文件', ''],
+        ['终端', ''],
+        ['插件', '>'],
+        ['子智能体', '6'],
+        ['后台任务', '1'],
+        ['工件', '1'],
+        ['Learning Proposal', ''],
+      ];
+      inner.innerHTML = items
+        .map(([label, badge]) =>
+          '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;">' +
+          '<span>' + label + '</span>' +
+          (badge ? '<span class="text-zinc-400 opacity-60">' + badge + '</span>' : '') +
+          '</div>'
+        )
+        .join('') +
+        '<textarea id="mock-overview-hidden-textarea" aria-hidden="true" tabindex="-1" ' +
+        'style="position:absolute;left:0;top:0;width:0;height:0;opacity:0;border:0;padding:0;resize:none;"></textarea>';
+
+      const customSub = document.createElement('div');
+      customSub.id = 'mock-overview-custom-submenu';
+      customSub.setAttribute('role', 'menu');
+      // Covers >65% of both axes on purpose: isFloatingSubmenu() must exclude it from popover-inner.
+      customSub.style.cssText =
+        'position:absolute;left:348px;top:8px;width:230px;height:264px;background:#18181b;' +
+        'border-radius:10px;border:1px solid #2e2e36;padding:8px;color:#f5f3ff;font-size:12px;z-index:2;';
+      customSub.innerHTML =
+        '<div style="padding:6px 8px;font-weight:600;color:#f4dca8;">⋮ 自定义分区</div>' +
+        '<div style="padding:6px 8px;">工作区概览分区</div>' +
+        '<div style="padding:6px 8px;">审查 / 文件 / 终端 分区</div>' +
+        '<div style="padding:6px 8px;">学习提案分区</div>';
+
+      const swarmSub = document.createElement('div');
+      swarmSub.id = 'mock-overview-swarm-submenu';
+      swarmSub.setAttribute('role', 'menu');
+      swarmSub.style.cssText =
+        'position:absolute;left:348px;top:280px;width:210px;height:104px;background:#18181b;' +
+        'border-radius:10px;border:1px solid #2e2e36;padding:8px;color:#f5f3ff;font-size:12px;z-index:2;';
+      swarmSub.innerHTML =
+        '<div style="padding:6px 8px;font-weight:600;color:#f4dca8;">插件 → Swarm</div>' +
+        '<div style="padding:6px 8px;">Swarm 运行中</div>';
+
+      card.appendChild(inner);
+      card.appendChild(customSub);
+      card.appendChild(swarmSub);
+      layer2.appendChild(card);
+      layer1.appendChild(layer2);
+      backdrop.appendChild(layer1);
+      return { wrap: backdrop, card, inner, customSub, swarmSub };
+    }
+
+    function setSubagentOpen(on) {
+      rootAppEl.classList.remove('right-closed');
+      rootAppEl.classList.toggle('subagent-open', Boolean(on));
+      if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+    }
+
+    function runSubagentAndOverviewTest() {
+      return new Promise((resolve) => {
+        const wasSub = rootAppEl.classList.contains('subagent-open');
+        setSubagentOpen(true);
+
+        const subSepEl = document.getElementById('mock-subagent-sep');
+        const subPaneEl = document.getElementById('mock-subagent-pane');
+        const subCompEl = document.getElementById('mock-subagent-composer');
+        const subProseEl = document.getElementById('mock-subagent-prose');
+        const leftHdrEl = document.getElementById('mock-main-chat-header');
+        const rightHdrEl = document.getElementById('mock-subagent-header');
+        const decorEl = document.querySelector('#hakimi-theme-stage .hk-chat-decor-frame');
+        const heroEl = document.querySelector('#hakimi-theme-stage .hk-hero-unit');
+
+        const subSepRect = subSepEl.getBoundingClientRect();
+        const decorRect = decorEl.getBoundingClientRect();
+        const heroRect = heroEl.getBoundingClientRect();
+
+        const isFb =
+          document.documentElement.hasAttribute('data-glass-fallback') ||
+          document.documentElement.hasAttribute('data-resizing');
+
+        const subPaneSurf = subPaneEl.getAttribute('data-hk-surface');
+        const subChatFlag = subPaneEl.getAttribute('data-hk-chat-pane');
+        const subPaneHostBf = getComputedStyle(subPaneEl).backdropFilter;
+        const subPaneBeforeBf = getComputedStyle(subPaneEl, '::before').backdropFilter;
+        const subCompSurf = subCompEl.getAttribute('data-hk-surface');
+        const subCompBeforeBf = getComputedStyle(subCompEl, '::before').backdropFilter;
+        const subProseSurf = subProseEl.getAttribute('data-hk-surface');
+        const subProseBeforeBf = getComputedStyle(subProseEl, '::before').backdropFilter;
+        const leftHdrSurf = leftHdrEl.getAttribute('data-hk-surface');
+        const rightHdrSurf = rightHdrEl.getAttribute('data-hk-surface');
+        const leftHdrBg = getComputedStyle(leftHdrEl).backgroundColor;
+        const rightHdrBg = getComputedStyle(rightHdrEl).backgroundColor;
+        const rightHdrBeforeBf = getComputedStyle(rightHdrEl, '::before').backdropFilter;
+
+        // Mount outer-fixed (z-index: auto) -> inner-relative "概览" panel (~392px) and verify 0ms popover classification!
+        const tOv = performance.now();
+        const { wrap: ovWrap, card: ovMenu, inner: ovInner, customSub: ovCustomSub, swarmSub: ovSwarmSub } = createMockOverviewMenu();
+        document.body.appendChild(ovWrap);
+        Promise.resolve().then(() => {
+          const ovDtMs = performance.now() - tOv;
+          const ovSurf = ovMenu.getAttribute('data-hk-surface');
+          const ovTooltip = ovMenu.getAttribute('data-hk-tooltip');
+          const ovHostBf = getComputedStyle(ovMenu).backdropFilter;
+          const ovBeforeBf = getComputedStyle(ovMenu, '::before').backdropFilter;
+          const ovWrapSurf = ovWrap.getAttribute('data-hk-surface');
+          const ovRole = ovMenu.getAttribute('role');
+          const ovAriaModal = ovMenu.getAttribute('aria-modal');
+          const ovInnerSurf = ovInner ? ovInner.getAttribute('data-hk-surface') : null;
+          const ovInnerBg = ovInner ? getComputedStyle(ovInner).backgroundColor : '';
+          const ovInnerBorder = ovInner ? getComputedStyle(ovInner).borderTopColor : '';
+          const ovCustomSurf = ovCustomSub ? ovCustomSub.getAttribute('data-hk-surface') : null;
+          const ovSwarmSurf = ovSwarmSub ? ovSwarmSub.getAttribute('data-hk-surface') : null;
+          const ovHiddenEl = document.getElementById('mock-overview-hidden-textarea');
+          const ovHiddenRect = ovHiddenEl ? ovHiddenEl.getBoundingClientRect() : null;
+
+          // Regression guard for the v6.7.2->v6.7.3 persistent bug: the inner wrapper must
+          // stay tagged + transparent across repeated scans, not alternate on every scan.
+          const ovScanStates = [];
+          if (window.__hakimiTheme && typeof window.__hakimiTheme.rescan === 'function') {
+            for (let scanIdx = 0; scanIdx < 3; scanIdx++) {
+              window.__hakimiTheme.rescan();
+              ovScanStates.push({
+                surf: ovInner.getAttribute('data-hk-surface'),
+                bg: getComputedStyle(ovInner).backgroundColor,
+                card: ovMenu.getAttribute('data-hk-surface'),
+                custom: ovCustomSub.getAttribute('data-hk-surface'),
+                swarm: ovSwarmSub.getAttribute('data-hk-surface'),
+              });
+            }
+          }
+          const ovIdempotentOk =
+            ovScanStates.length === 3 &&
+            ovScanStates.every((s) =>
+              s.surf === 'popover-inner' &&
+              (s.bg === 'rgba(0, 0, 0, 0)' || s.bg === 'transparent') &&
+              s.card === 'popover' &&
+              s.custom === 'popover' &&
+              s.swarm === 'popover'
+            );
+          ovWrap.remove();
+
+          if (!wasSub && !location.search.includes('subagent_test=1') && !location.search.includes('subagent_view=1')) {
+            setSubagentOpen(false);
+          }
+
+          const paneBfOk = isFb ? subPaneBeforeBf === 'none' : subPaneBeforeBf.includes('blur(24px)');
+          const ovBfOk = isFb ? ovBeforeBf === 'none' : ovBeforeBf.includes('blur(18px)');
+          const heroLockedOk =
+            Math.round(decorRect.right) <= Math.round(subSepRect.left) + 1 &&
+            Math.round(heroRect.right) <= Math.round(subSepRect.left) - 14;
+          const headersOk =
+            leftHdrSurf === 'page-header' &&
+            rightHdrSurf === 'page-header' &&
+            leftHdrBg === rightHdrBg &&
+            rightHdrBeforeBf === 'none';
+          const zeroNestedOk =
+            subCompSurf === 'composer' &&
+            subCompBeforeBf === 'none' &&
+            subProseSurf === 'ai-prose' &&
+            subProseBeforeBf === 'none';
+          const ovInnerTransparent = ovInnerBg === 'rgba(0, 0, 0, 0)' || ovInnerBg === 'transparent';
+          const ovInnerOk = ovInnerSurf === 'popover-inner' && ovInnerTransparent;
+          const ovHiddenHelperOk = Boolean(ovHiddenRect) && ovHiddenRect.width < 30 && ovHiddenRect.height < 16;
+          const overviewOk =
+            ovWrapSurf === null &&
+            ovRole === 'dialog' &&
+            ovAriaModal === 'true' &&
+            ovSurf === 'popover' &&
+            ovTooltip === null &&
+            ovDtMs < 16 &&
+            ovHostBf === 'none' &&
+            ovBfOk &&
+            ovInnerOk &&
+            ovHiddenHelperOk &&
+            ovIdempotentOk &&
+            ovCustomSurf === 'popover' &&
+            ovSwarmSurf === 'popover';
+
+          resolve({
+            ok:
+              heroLockedOk &&
+              subPaneSurf === 'pane' &&
+              subChatFlag === '1' &&
+              subPaneHostBf === 'none' &&
+              paneBfOk &&
+              zeroNestedOk &&
+              headersOk &&
+              overviewOk,
+            mainChatRight: Math.round(subSepRect.left),
+            decorRight: Math.round(decorRect.right),
+            heroRight: Math.round(heroRect.right),
+            subPaneSurf,
+            subChatFlag,
+            subPaneBeforeBf,
+            subCompBeforeBf,
+            subProseBeforeBf,
+            leftHdrSurf,
+            rightHdrSurf,
+            leftHdrBg,
+            rightHdrBg,
+            rightHdrBeforeBf,
+            ovRole,
+            ovAriaModal,
+            ovSurf,
+            ovTooltip,
+            ovDtMs: Number(ovDtMs.toFixed(2)),
+            ovBeforeBf,
+            ovInnerSurf,
+            ovInnerBg,
+            ovInnerBorder,
+            ovCustomSurf,
+            ovSwarmSurf,
+            ovHiddenW: ovHiddenRect ? Math.round(ovHiddenRect.width) : null,
+            ovHiddenH: ovHiddenRect ? Math.round(ovHiddenRect.height) : null,
+            ovInnerOk,
+            ovIdempotentOk,
+            ovScanStates,
+            isFb,
+          });
+        });
+      });
+    }
+
+    function createMockPlainHoverCard() {
+      // Plain-DOM hover tooltip: NO role="tooltip", NO data-radix-*, plain body > div with semi-transparent bg
+      const card = document.createElement('div');
+      card.id = 'mock-plain-hover-card';
+      card.style.cssText =
+        'position:fixed;left:268px;top:148px;z-index:40;width:276px;border-radius:10px;' +
+        'border:1px solid rgba(255,255,255,0.12);background:rgba(15,15,20,0.35);' +
+        'padding:10px 12px;font-size:12.5px;line-height:1.45;';
+      card.innerHTML =
+        '<div style="font-weight:600;margin-bottom:4px;">AI Token Usage Tracker Plugin</div>' +
+        '<div id="mock-plain-tt-muted" class="text-zinc-400 opacity-60" style="font-size:11.5px;">my-workspace</div>' +
+        '<div class="text-muted-foreground" style="font-size:11.5px;margin-top:2px;">更新于 11:24</div>';
+      return card;
+    }
+
+    function createMockConvTooltip() {
+      const wrap = document.createElement('div');
+      wrap.setAttribute('data-radix-popper-content-wrapper', '');
+      wrap.style.cssText = 'position:fixed;left:268px;top:148px;z-index:520;';
+      const tt = document.createElement('div');
+      tt.id = 'mock-conv-tooltip';
+      tt.setAttribute('role', 'tooltip');
+      // Deliberately semi-transparent (< 0.72) to verify parseDarkOpaqueBg NEVER skips tooltips!
+      tt.style.cssText = 'width:264px;background:rgba(24,24,30,0.35);border-radius:10px;border:1px solid #2e2e36;padding:10px 12px;font-size:12.5px;line-height:1.45;';
+      tt.innerHTML =
+        '<div style="font-weight:600;margin-bottom:4px;">Gemini 数据更新延迟问题</div>' +
+        '<div id="mock-tt-muted" class="text-zinc-400 opacity-60" style="font-size:11.5px;">my-workspace</div>' +
+        '<div class="text-muted-foreground" style="font-size:11.5px;margin-top:2px;">更新于 11月28日 16:05</div>';
+      wrap.appendChild(tt);
+      return { wrap, tt };
+    }
+
+    let liveMockPopover = null;
+    document.getElementById('btn-popover').addEventListener('click', () => {
+      if (liveMockPopover) {
+        liveMockPopover.remove();
+        liveMockPopover = null;
+        return;
+      }
+      const { wrap, menu } = createMockRadixPopover();
+      document.body.appendChild(wrap);
+      menu.appendChild(createMockNestedSubmenu());
+      liveMockPopover = wrap;
+    });
+
+    function runPopoverInstantTest() {
+      return new Promise((resolve) => {
+        const t0 = performance.now();
+        const { wrap, menu } = createMockRadixPopover();
+        document.body.appendChild(wrap);
+        // Step 1: check primary Radix menu at 0ms microtask, then mount nested "用量" submenu inside it
+        Promise.resolve().then(() => {
+          const dtMenu = performance.now() - t0;
+          const surf = menu.getAttribute('data-hk-surface');
+          const posRel = menu.getAttribute('data-hk-pos-rel');
+          const z0 = menu.getAttribute('data-hk-z0');
+          const trans = getComputedStyle(menu).transitionProperty;
+          const innerRowSurf = document.getElementById('mock-inner-row')?.getAttribute('data-hk-surface');
+
+          const tSub = performance.now();
+          const sub = createMockNestedSubmenu();
+          menu.appendChild(sub);
+
+          // Step 2: check nested "用量" submenu on the very next microtask (0ms, before Frame 1!)
+          Promise.resolve().then(() => {
+            const dtSub = performance.now() - tSub;
+            const subSurf = sub.getAttribute('data-hk-surface');
+            const subPosRel = sub.getAttribute('data-hk-pos-rel');
+            const subPos = getComputedStyle(sub).position;
+            wrap.remove();
+
+            // Step 3: mount sidebar conversation hover tooltip (semi-transparent native bg < 0.72) at 0ms
+            const tTt = performance.now();
+            const { wrap: ttWrap, tt } = createMockConvTooltip();
+            document.body.appendChild(ttWrap);
+            Promise.resolve().then(() => {
+              const dtTt = performance.now() - tTt;
+              const ttSurf = tt.getAttribute('data-hk-surface');
+              const ttFlag = tt.getAttribute('data-hk-tooltip');
+              const ttHostBf = getComputedStyle(tt).backdropFilter;
+              const ttBeforeBf = getComputedStyle(tt, '::before').backdropFilter;
+              const ttBg = getComputedStyle(tt).backgroundColor;
+              const ttMutedEl = document.getElementById('mock-tt-muted');
+              const ttMutedColor = ttMutedEl ? getComputedStyle(ttMutedEl).color : '';
+              const ttMutedOp = ttMutedEl ? parseFloat(getComputedStyle(ttMutedEl).opacity) : 0;
+              const isFb =
+                document.documentElement.hasAttribute('data-glass-fallback') ||
+                document.documentElement.hasAttribute('data-resizing');
+              const ttBfOk = isFb
+                ? ttBeforeBf === 'none'
+                : (ttBeforeBf.includes('blur(26px)') && ttBeforeBf.includes('brightness(0.92)'));
+              ttWrap.remove();
+
+              // Step 4: mount plain-DOM hover card (NO role="tooltip", NO data-radix-*, plain body > div) at 0ms
+              const tPlain = performance.now();
+              const plainCard = createMockPlainHoverCard();
+              document.body.appendChild(plainCard);
+              Promise.resolve().then(() => {
+                const dtPlain = performance.now() - tPlain;
+                const plainSurf = plainCard.getAttribute('data-hk-surface');
+                const plainFlag = plainCard.getAttribute('data-hk-tooltip');
+                const plainPosRel = plainCard.getAttribute('data-hk-pos-rel');
+                const plainPos = getComputedStyle(plainCard).position;
+                const plainHostBf = getComputedStyle(plainCard).backdropFilter;
+                const plainBeforeBf = getComputedStyle(plainCard, '::before').backdropFilter;
+                const plainBg = getComputedStyle(plainCard).backgroundColor;
+                const plainMutedEl = document.getElementById('mock-plain-tt-muted');
+                const plainMutedColor = plainMutedEl ? getComputedStyle(plainMutedEl).color : '';
+                const plainMutedOp = plainMutedEl ? parseFloat(getComputedStyle(plainMutedEl).opacity) : 0;
+                const plainBfOk = isFb
+                  ? plainBeforeBf === 'none'
+                  : (plainBeforeBf.includes('blur(26px)') && plainBeforeBf.includes('brightness(0.92)'));
+                plainCard.remove();
+
+                resolve({
+                  ok:
+                    surf === 'popover' &&
+                    posRel === '1' &&
+                    z0 === '1' &&
+                    dtMenu < 16 &&
+                    innerRowSurf === null &&
+                    subSurf === 'popover' &&
+                    subPosRel === null &&
+                    subPos === 'absolute' &&
+                    dtSub < 16 &&
+                    ttSurf === 'popover' &&
+                    ttFlag === '1' &&
+                    dtTt < 16 &&
+                    ttHostBf === 'none' &&
+                    ttBfOk &&
+                    ttMutedColor === 'rgb(226, 220, 251)' &&
+                    ttMutedOp >= 0.93 &&
+                    plainSurf === 'popover' &&
+                    plainFlag === '1' &&
+                    plainPosRel === null &&
+                    plainPos === 'fixed' &&
+                    dtPlain < 16 &&
+                    plainHostBf === 'none' &&
+                    plainBfOk &&
+                    plainMutedColor === 'rgb(226, 220, 251)' &&
+                    plainMutedOp >= 0.93,
+                  dtMs: Number(dtMenu.toFixed(2)),
+                  subDtMs: Number(dtSub.toFixed(2)),
+                  ttDtMs: Number(dtTt.toFixed(2)),
+                  plainDtMs: Number(dtPlain.toFixed(2)),
+                  surf,
+                  posRel,
+                  z0,
+                  trans,
+                  innerRowSurf,
+                  subSurf,
+                  subPosRel,
+                  subPos,
+                  ttSurf,
+                  ttFlag,
+                  ttHostBf,
+                  ttBeforeBf,
+                  ttBg,
+                  ttMutedColor,
+                  ttMutedOp: Number(ttMutedOp.toFixed(2)),
+                  plainSurf,
+                  plainFlag,
+                  plainPosRel,
+                  plainPos,
+                  plainHostBf,
+                  plainBeforeBf,
+                  plainBg,
+                  plainMutedColor,
+                  plainMutedOp: Number(plainMutedOp.toFixed(2)),
+                  isFb,
+                });
+              });
+            });
+          });
+        });
+      });
+    }
+
+    async function runStabilitySelfTest() {
+      const outEl = document.getElementById('stability-result');
+      const noiseEl = document.getElementById('stability-noise');
+      if (!window.__hakimiTheme || typeof window.__hakimiTheme.rescan !== 'function') {
+        document.title = 'UNSTABLE:no-api';
+        if (outEl) { outEl.classList.add('show'); outEl.textContent = 'UNSTABLE: window.__hakimiTheme.rescan missing'; }
+        return;
+      }
+
+      // First run the dynamic Radix popover + plain-DOM tooltip + Customizations header + Subagent/Overview checks
+      const popRes = await runPopoverInstantTest();
+      const customRes = runCustomHeaderTest();
+      const subRes = await runSubagentAndOverviewTest();
+
+      // Verify close -> reopen right-sidebar toggle transitions cleanly before 10-scan stability loop
+      applyRightSidebarMode(1); // closed
+      const diagClosed = window.__hakimiTheme.dump();
+      const closedRightEl = document.getElementById('mock-native-right-sidebar');
+      const closedRightOk =
+        diagClosed.rightOpen === false &&
+        diagClosed.rightPaneLeft === window.innerWidth &&
+        !closedRightEl?.hasAttribute('data-hk-surface') &&
+        !closedRightEl?.hasAttribute('data-hk-pos-rel') &&
+        !closedRightEl?.hasAttribute('data-hk-z0');
+
+      applyRightSidebarMode(0); // back to default ~30% native right sidebar (no iframe)
+      const diagOpen = window.__hakimiTheme.dump();
+      const rightEl = document.getElementById('mock-native-right-sidebar');
+      const sepEl = document.getElementById('mock-right-sep');
+      const rightRect = rightEl ? rightEl.getBoundingClientRect() : null;
+      const sepRect = sepEl ? sepEl.getBoundingClientRect() : null;
+      const decorEl = document.querySelector('#hakimi-theme-stage .hk-chat-decor-frame');
+      const decorRect = decorEl ? decorEl.getBoundingClientRect() : null;
+      const heroEl = document.querySelector('#hakimi-theme-stage .hk-hero-unit');
+      const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
+      const stageRightOpenAttr = document.getElementById('hakimi-theme-stage')?.getAttribute('data-hk-right-open');
+      const panePosRel = rightEl ? rightEl.getAttribute('data-hk-pos-rel') : null;
+      const paneZ0 = rightEl ? rightEl.getAttribute('data-hk-z0') : null;
+      const paneHostBf = rightEl ? getComputedStyle(rightEl).backdropFilter : '';
+      const paneBeforeBf = rightEl ? getComputedStyle(rightEl, '::before').backdropFilter : '';
+      const paneBg = rightEl ? getComputedStyle(rightEl).backgroundColor : '';
+      const isFallbackActive =
+        document.documentElement.hasAttribute('data-glass-fallback') ||
+        document.documentElement.hasAttribute('data-resizing');
+      const paneBeforeOk = isFallbackActive
+        ? paneBeforeBf === 'none'
+        : paneBeforeBf.includes('blur(24px)');
+
+      const rightSidebarOk = Boolean(
+        closedRightOk &&
+        rightEl &&
+        rightEl.getAttribute('data-hk-surface') === 'pane' &&
+        panePosRel === '1' &&
+        paneZ0 === '1' &&
+        paneHostBf === 'none' &&
+        paneBeforeOk &&
+        !rightEl.querySelector('iframe, webview') &&
+        diagOpen.rightOpen === true &&
+        stageRightOpenAttr === '1' &&
+        rightRect &&
+        sepRect &&
+        Math.abs(diagOpen.rightPaneLeft - Math.round(sepRect.left)) <= 2 &&
+        Math.abs(diagOpen.rightPaneLeft - Math.round(rightRect.left)) <= 4 &&
+        decorRect &&
+        Math.round(decorRect.right) <= diagOpen.rightPaneLeft + 1 &&
+        heroRect &&
+        Math.round(heroRect.right) <= diagOpen.rightPaneLeft - 14
+      );
+
+      // Initial baseline pass
+      window.__hakimiTheme.rescan();
+      const snapshots = [];
+      const utilityStates = [];
+      const diffs = [];
+
+      for (let i = 0; i < 10; i++) {
+        // Mutate an unrelated DOM node between scans (simulating streaming/UI updates)
+        if (noiseEl) {
+          const span = document.createElement('span');
+          span.setAttribute('data-noise', String(i));
+          span.textContent = 'tick-' + i;
+          noiseEl.replaceChildren(span);
+        }
+        window.__hakimiTheme.rescan();
+        const snap = captureSurfaceSnapshot();
+        snapshots.push(snap);
+
+        const utilWrap = document.getElementById('mock-utility-ai-wrap');
+        const utilInner = document.getElementById('mock-utility-ai-inner');
+        const utilClosest = utilInner ? utilInner.closest('[data-hk-surface="ai-prose"]') : null;
+        utilityStates.push(Boolean(utilClosest || (utilWrap && utilWrap.getAttribute('data-hk-surface') === 'ai-prose')));
+
+        if (i > 0 && snap !== snapshots[0]) {
+          diffs.push('scan#' + i + ' != scan#0\n  base: ' + snapshots[0] + '\n  curr: ' + snap);
+        }
+      }
+
+      const panelOk = document.getElementById('mock-chat-panel')?.getAttribute('data-hk-surface') === 'stage';
+      const utilAllOk = utilityStates.every(Boolean);
+      const longAiEl = document.getElementById('mock-long-ai-reply');
+      const longAiOk =
+        longAiEl?.getAttribute('data-hk-surface') === 'ai-prose' &&
+        longAiEl?.getAttribute('data-hk-frost') === '1' &&
+        !longAiEl.hasAttribute('data-hk-latest');
+      const frostedCount = document.querySelectorAll('[data-hk-surface="ai-prose"][data-hk-frost="1"]').length;
+      const frostCapOk = frostedCount > 0 && frostedCount <= 6;
+
+      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && rightSidebarOk && customRes.ok && subRes.ok) {
+        document.title = 'STABLE';
+        if (outEl) {
+          outEl.classList.add('show');
+          outEl.textContent =
+            'STABLE\nscans=10 diffs=0 panel=stage utility_ai_prose=10/10 long_ai_no_latest=true frosted_ai_cards=' +
+            frostedCount + '/6 popover_instant=PASS(menu=' + popRes.dtMs + 'ms,sub=' + popRes.subDtMs + 'ms,tt=' + popRes.ttDtMs + 'ms,plainTt=' + popRes.plainDtMs + 'ms,plainPos=' + popRes.plainPos + ',plainPosRel=' + popRes.plainPosRel + ',plainBeforeBf=' + popRes.plainBeforeBf + ',plainMuted=' + popRes.plainMutedColor + '@' + popRes.plainMutedOp + ',subSurf=' + popRes.subSurf + ',innerRow=' + popRes.innerRowSurf + ')' +
+            '\nright_sidebar=PASS(rightPaneLeft=' + diagOpen.rightPaneLeft + ',rightRectLeft=' + Math.round(rightRect.left) + ',decorRight=' + Math.round(decorRect.right) + ',heroRight=' + Math.round(heroRect.right) + ',clearance=' + (diagOpen.rightPaneLeft - Math.round(heroRect.right)) + 'px,closedOk=' + closedRightOk + ',posRel=' + panePosRel + ',z0=' + paneZ0 + ',fallback=' + isFallbackActive + ',paneBg=' + paneBg + ',hostBf=' + paneHostBf + ',beforeBf=' + paneBeforeBf + ')' +
+            '\ncustom_header=PASS(surf=' + customRes.surf + ',subSurf=' + customRes.subSurf + ',topChrome=' + customRes.topChromeSurf + ',alpha=' + customRes.alpha + ',hostBf=' + customRes.hostBf + ',beforeBf=' + customRes.beforeBf + ',fallback=' + customRes.isFb + ',mutedColor=' + customRes.mutedZincColor + ',mutedOp=' + customRes.mutedZincOpacity + ',codeShadow=' + customRes.cardCodeShadow + ')' +
+            '\nsubagent_split=PASS(mainChatRight=' + subRes.mainChatRight + ',decorRight=' + subRes.decorRight + ',heroRight=' + subRes.heroRight + ',subPane=' + subRes.subPaneSurf + ',subCompBeforeBf=' + subRes.subCompBeforeBf + ',hdrMatch=' + (subRes.leftHdrBg === subRes.rightHdrBg) + ',overview=' + subRes.ovSurf + '@' + subRes.ovDtMs + 'ms,ovRole=' + subRes.ovRole + ',ovAriaModal=' + subRes.ovAriaModal + ',ovInner=' + subRes.ovInnerSurf + '/' + subRes.ovInnerBg + ',ovSubs=' + subRes.ovCustomSurf + '+' + subRes.ovSwarmSurf + ',ovTip=' + subRes.ovTooltip + ')' +
+            '\nsnapshot=' + snapshots[0];
+        }
+      } else {
+        const msg = 'UNSTABLE:' + [
+          diffs.length ? ('diffs=' + diffs.length) : '',
+          !panelOk ? 'panel!=stage' : '',
+          !utilAllOk ? ('utility_ai=' + utilityStates.filter(Boolean).length + '/10') : '',
+          !longAiOk ? 'long_ai_check_failed' : '',
+          !frostCapOk ? ('frosted_count=' + frostedCount) : '',
+          !popRes.ok ? ('popover_instant=' + JSON.stringify(popRes)) : '',
+          !rightSidebarOk ? ('right_sidebar=' + JSON.stringify({ closedRightOk, rightPaneLeft: diagOpen.rightPaneLeft, rightLeft: rightRect && Math.round(rightRect.left), decorRight: decorRect && Math.round(decorRect.right), heroRight: heroRect && Math.round(heroRect.right), rightOpen: diagOpen.rightOpen, panePosRel, paneZ0, paneHostBf, paneBeforeBf, paneBg, isFallbackActive })) : '',
+          !customRes.ok ? ('custom_header=' + JSON.stringify(customRes)) : '',
+          !subRes.ok ? ('subagent_split=' + JSON.stringify(subRes)) : '',
+        ].filter(Boolean).join(',');
+        document.title = msg;
+        if (outEl) {
+          outEl.classList.add('show');
+          outEl.style.color = '#fca5a5';
+          outEl.textContent = msg + '\n' + diffs.join('\n');
+        }
+      }
+    }
+
+    setTimeout(() => {
+      if (window.__hakimiTheme) {
+        window.__hakimiTheme.rescan();
+        updateBadge();
+      }
+      if (location.search.includes('browser_view=1')) {
+        setBuiltinBrowserMock(true);
+      } else if (location.search.includes('subagent_view=1')) {
+        setSubagentOpen(true);
+        const { wrap: ovWrap } = createMockOverviewMenu();
+        document.body.appendChild(ovWrap);
+      } else if (location.search.includes('subagent_test=1')) {
+        runSubagentAndOverviewTest().then((r) => {
+          const outEl = document.getElementById('stability-result');
+          document.title = r.ok ? 'SUBAGENT_PASS' : 'SUBAGENT_FAIL';
+          if (outEl) {
+            outEl.classList.add('show');
+            outEl.textContent = (r.ok ? 'SUBAGENT_PASS ' : 'SUBAGENT_FAIL ') + JSON.stringify(r);
+          }
+        });
+      } else if (location.search.includes('tooltip_view=1')) {
+        document.body.appendChild(createMockPlainHoverCard());
+      } else if (location.search.includes('custom_view=1')) {
+        setCenterView(true);
+      } else if (location.search.includes('custom_test=1')) {
+        const r = runCustomHeaderTest();
+        const outEl = document.getElementById('stability-result');
+        document.title = r.ok ? 'CUSTOM_HEADER_PASS' : 'CUSTOM_HEADER_FAIL';
+        if (outEl) {
+          outEl.classList.add('show');
+          outEl.textContent = (r.ok ? 'CUSTOM_HEADER_PASS ' : 'CUSTOM_HEADER_FAIL ') + JSON.stringify(r);
+        }
+      } else if (location.search.includes('stability=1')) {
+        runStabilitySelfTest();
+      } else if (location.search.includes('browser_test=1')) {
+        const r = runBuiltinBrowserOmniboxTest();
+        const outEl = document.getElementById('stability-result');
+        document.title = r.ok ? 'BROWSER_PASS' : 'BROWSER_FAIL';
+        if (outEl) {
+          outEl.classList.add('show');
+          outEl.textContent = (r.ok ? 'BROWSER_PASS ' : 'BROWSER_FAIL ') + JSON.stringify(r);
+        }
+      } else if (location.search.includes('popover_test=1')) {
+        runPopoverInstantTest().then((r) => {
+          const outEl = document.getElementById('stability-result');
+          document.title = r.ok ? 'POPOVER_PASS' : 'POPOVER_FAIL';
+          if (outEl) {
+            outEl.classList.add('show');
+            outEl.textContent = (r.ok ? 'POPOVER_PASS ' : 'POPOVER_FAIL ') + JSON.stringify(r);
+          }
+        });
+      }
+    }, 250);
+  </script>
+  <pre id="stability-result"></pre>
+</body>
+</html>

@@ -1,0 +1,2384 @@
+;(() => {
+  if (window !== window.top || (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && !window.__HAKIMI_PREVIEW_MODE__)) return;
+
+  const STORAGE_KEY = 'hakimi_star_orbit_theme_v5';
+  const CLARITY_KEY = 'hakimi_star_orbit_clarity_v63';
+  const CLARITY_PRESETS = [
+    { value: 0.75, label: '通透 (0.75)' },
+    { value: 1.0, label: '均衡 (1.00)' },
+    { value: 1.25, label: '高可读 (1.25)' },
+  ];
+
+  const CSS_TEXT = __HK_CSS_JSON__;
+  const ASSETS = __HK_ASSETS_JSON__;
+  const BG_SVG = __HK_BG_SVG_JSON__;
+  const HG_RING_SVG = __HK_HG_RING_SVG_JSON__;
+  const HG_ANCHOR_SVG = __HK_HG_ANCHOR_SVG_JSON__;
+  const HERO_BACK_SVG = __HK_HERO_BACK_SVG_JSON__;
+  const HERO_FRONT_SVG = __HK_HERO_FRONT_SVG_JSON__;
+  const BOKEH_HTML = __HK_BOKEH_HTML_JSON__;
+  const FRAME_SVG = __HK_FRAME_SVG_JSON__;
+
+  const SKIP_ROLES = new Set(['dialog', 'alertdialog', 'menu', 'menubar', 'listbox', 'tooltip', 'combobox']);
+  const HK_OWN_IDS = new Set(['hakimi-theme-stage', 'hakimi-theme-toggle', 'hakimi-file-ctxmenu', 'hakimi-file-toast']);
+  const NON_PROSE_PROTECTED = new Set(['bubble', 'card', 'code', 'composer', 'popover', 'sidebar', 'pane', 'chrome', 'page-header']);
+  const PROSE_PROTECTED = new Set(['ai-prose', 'bubble', 'card', 'code', 'composer', 'popover', 'sidebar', 'pane', 'chrome', 'page-header']);
+  const BOUND_IFRAMES = new WeakSet();
+  const MAX_FROST_PROSE = 6;
+  const OBSERVED_PROSE = new WeakSet();
+  const visibleProseSet = new Set();
+  let proseIO = null;
+
+  function setAttrIfChanged(el, name, val) {
+    if (el.getAttribute(name) !== val) el.setAttribute(name, val);
+  }
+  function removeAttrIfPresent(el, name) {
+    if (el.hasAttribute(name)) el.removeAttribute(name);
+  }
+  function clearMiss(el) {
+    removeAttrIfPresent(el, 'data-hk-miss');
+  }
+  function recordMissAndMaybeClear(el, onClear) {
+    const misses = (parseInt(el.getAttribute('data-hk-miss') || '0', 10) || 0) + 1;
+    if (misses >= 3) {
+      removeAttrIfPresent(el, 'data-hk-miss');
+      onClear();
+      return true;
+    }
+    setAttrIfChanged(el, 'data-hk-miss', String(misses));
+    return false;
+  }
+
+  let stageEl = null;
+  let decorFrameEl = null;
+  let starsCanvasEl = null;
+  let lastStarKey = '';
+  let currentClarity = 1.0;
+  let lastLayout = {
+    chatLeft: 0,
+    chatRight: 0,
+    sidebarRight: 0,
+    rightPaneLeft: 0,
+    stage: null,
+  };
+
+  function clampClarity(val) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return 1.0;
+    return Math.round(Math.min(1.5, Math.max(0.55, num)) * 100) / 100;
+  }
+
+  function isThemeOn() {
+    return document.documentElement.classList.contains('hakimi-theme-on');
+  }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function drawStar4(ctx, x, y, r, col, thin = 0.28) {
+    ctx.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const ang = (Math.PI / 2) * Math.floor(k / 2) + (k % 2 ? Math.PI / 4 : 0) - Math.PI / 2;
+      const rr = (k % 2 === 0) ? r : r * thin;
+      const px = x + rr * Math.cos(ang);
+      const py = y + rr * Math.sin(ang);
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = col;
+    ctx.fill();
+  }
+
+  function renderCrispStarfield(stageW, stageH) {
+    if (!starsCanvasEl || stageW < 10 || stageH < 10) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const key = stageW + 'x' + stageH + '@' + dpr;
+    if (key === lastStarKey) return;
+    lastStarKey = key;
+
+    const pw = Math.round(stageW * dpr);
+    const ph = Math.round(stageH * dpr);
+    starsCanvasEl.width = pw;
+    starsCanvasEl.height = ph;
+
+    const ctx = starsCanvasEl.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pw, ph);
+
+    const W = 1600, H = 1000;
+    const scale = Math.max(pw / W, ph / H);
+    const offX = (pw - W * scale) * 0.5;
+    const offY = (ph - H * scale) * 0.5;
+
+    ctx.save();
+    ctx.translate(offX, offY);
+    ctx.scale(scale, scale);
+
+    // 1. Feather-light 45-deg diamond trellis + radial center erase
+    const trCv = document.createElement('canvas');
+    trCv.width = pw;
+    trCv.height = ph;
+    const tctx = trCv.getContext('2d');
+    if (tctx) {
+      tctx.translate(offX, offY);
+      tctx.scale(scale, scale);
+      const step = 70;
+      tctx.strokeStyle = 'rgba(143, 139, 232, 0.068)';
+      tctx.lineWidth = 0.55 / Math.max(1, scale * 0.55);
+      tctx.beginPath();
+      for (let k = -H; k <= W + H; k += step) {
+        tctx.moveTo(k, 0); tctx.lineTo(k + H, H);
+        tctx.moveTo(k, 0); tctx.lineTo(k - H, H);
+      }
+      tctx.stroke();
+      tctx.fillStyle = 'rgba(237, 213, 162, 0.13)';
+      for (let i = 0; i <= Math.floor(W / step) + 1; i++) {
+        for (let j = 0; j <= Math.floor(H / step) + 1; j++) {
+          for (const [ox, oy] of [[0, 0], [step / 2, step / 2]]) {
+            tctx.beginPath();
+            tctx.arc(i * step + ox, j * step + oy, 1.15, 0, Math.PI * 2);
+            tctx.fill();
+          }
+        }
+      }
+      tctx.globalCompositeOperation = 'destination-out';
+      const mg = tctx.createRadialGradient(704, 470, 120, 704, 470, 590);
+      mg.addColorStop(0, 'rgba(0,0,0,1)');
+      mg.addColorStop(0.42, 'rgba(0,0,0,0.88)');
+      mg.addColorStop(1, 'rgba(0,0,0,0)');
+      tctx.fillStyle = mg;
+      tctx.fillRect(-200, -200, W + 400, H + 400);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(trCv, 0, 0);
+      ctx.restore();
+    }
+
+    // 2. 2,600 crisp Milky-Way stardust particles
+    const rand = mulberry32(7);
+    const gauss = () => {
+      const u = Math.max(1e-7, rand()), v = rand();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    };
+    const ax = 90, ay = 70, bx = 1351, by = 503;
+    const dist = Math.hypot(bx - ax, by - ay);
+    const ux = (bx - ax) / dist, uy = (by - ay) / dist;
+    const nx = -uy, ny = ux;
+    const cols = [[243, 230, 200], [143, 139, 232], [237, 213, 162], [232, 150, 220]];
+    const radii = [0.55, 0.65, 0.85, 1.05, 1.4];
+
+    for (let i = 0; i < 2600; i++) {
+      const s = Math.pow(rand(), 0.8);
+      const off = gauss() * 55 * (0.6 + 0.6 * Math.sin(s * Math.PI));
+      const x = ax + ux * dist * s + nx * off;
+      const y = ay + uy * dist * s + ny * off;
+      if (x < 0 || x > W || y < 0 || y > H) continue;
+      if (x > 430 && x < 1170 && y > 110 && y < 860 && rand() < 0.75) continue;
+      const r = radii[Math.floor(rand() * radii.length)];
+      const c = cols[Math.floor(rand() * cols.length)];
+      const al = (60 + rand() * 140) / 255;
+      ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${al.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. 260 scattered crisp micro-stars + 22 4-point stars
+    const sr = [0.65, 0.85, 1.15];
+    for (let i = 0; i < 260; i++) {
+      const x = rand() * W, y = rand() * H;
+      const r = sr[Math.floor(rand() * sr.length)];
+      const al = (75 + rand() * 135) / 255;
+      ctx.fillStyle = `rgba(243,230,200,${al.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const starCols = ['rgba(237,213,162,0.88)', 'rgba(243,230,200,0.88)', 'rgba(232,150,220,0.86)'];
+    for (let i = 0; i < 22; i++) {
+      const x = 40 + rand() * (W - 80);
+      const y = 40 + rand() * (H - 80);
+      const r = 4.2 + rand() * 5.0;
+      drawStar4(ctx, x, y, r, starCols[Math.floor(rand() * starCols.length)], 0.28);
+    }
+
+    // 4. Cat-head constellation
+    const ox = 195, oy = 152, csc = 0.90;
+    const cat = [[0, 60], [8, 0], [45, 38], [95, 38], [132, 0], [140, 60], [125, 110], [70, 135], [15, 110]].map(([x, y]) => [ox + x * csc, oy + y * csc]);
+    ctx.strokeStyle = 'rgba(243,230,200,0.47)';
+    ctx.lineWidth = 0.95;
+    ctx.beginPath();
+    cat.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.closePath();
+    ctx.stroke();
+    for (const [x, y] of cat) drawStar4(ctx, x, y, 7.8, 'rgba(243,230,200,0.95)', 0.28);
+    drawStar4(ctx, ox + 48 * csc, oy + 78 * csc, 4.2, 'rgba(237,213,162,0.92)', 0.28);
+    drawStar4(ctx, ox + 92 * csc, oy + 78 * csc, 4.2, 'rgba(237,213,162,0.92)', 0.28);
+
+    // 5. Relocated crescent moon + twin companion stars
+    const mc = document.createElement('canvas');
+    mc.width = 120;
+    mc.height = 120;
+    const mctx = mc.getContext('2d');
+    if (mctx) {
+      mctx.fillStyle = 'rgba(243,230,200,0.88)';
+      mctx.beginPath(); mctx.arc(60, 60, 22, 0, Math.PI * 2); mctx.fill();
+      mctx.globalCompositeOperation = 'destination-out';
+      mctx.beginPath(); mctx.arc(70, 50, 19, 0, Math.PI * 2); mctx.fill();
+      ctx.drawImage(mc, 1150 - 60, 150 - 60);
+    }
+    drawStar4(ctx, 1134, 124, 6.2, 'rgba(237,213,162,0.92)', 0.28);
+    drawStar4(ctx, 1168, 174, 4.0, 'rgba(232,150,220,0.88)', 0.28);
+
+    ctx.restore();
+  }
+
+  async function paintCutoutCanvas(canvas, asset) {
+    if (!canvas || !asset || !asset.b64) return;
+    canvas.width = asset.w;
+    canvas.height = asset.h;
+    try {
+      const bin = atob(asset.b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, asset.w, asset.h);
+        ctx.drawImage(bmp, 0, 0);
+      }
+    } catch (e) {
+      console.warn('[hakimi-theme] canvas paint failed:', e);
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+   * Runtime Software-Raster Probe (Fallback Leg 2) & Drag/Resize Suspension (Leg 3)
+   * -------------------------------------------------------------------------- */
+  function probeGlassCapability() {
+    let software = false;
+    try {
+      const cv = document.createElement('canvas');
+      const gl = cv.getContext('webgl2') || cv.getContext('webgl') || cv.getContext('experimental-webgl');
+      if (!gl) {
+        software = true;
+      } else {
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        if (dbg) {
+          const renderer = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+          if (/swiftshader|llvmpipe|software|microsoft basic render/i.test(renderer)) {
+            software = true;
+          }
+        }
+      }
+    } catch (_) {
+      software = true;
+    }
+    if (software) {
+      document.documentElement.setAttribute('data-glass-fallback', '1');
+      if (document.body) document.body.setAttribute('data-glass-fallback', '1');
+    } else {
+      document.documentElement.removeAttribute('data-glass-fallback');
+      if (document.body) document.body.removeAttribute('data-glass-fallback');
+    }
+  }
+
+  function setupResizeSuspension() {
+    let winResizeTimer = null;
+    let pointerResizing = false;
+    let lastResizeTs = 0;
+
+    const enterResizing = () => {
+      document.documentElement.setAttribute('data-resizing', '1');
+    };
+    const leaveResizing = () => {
+      if (!pointerResizing && !winResizeTimer) {
+        document.documentElement.removeAttribute('data-resizing');
+      }
+    };
+
+    window.addEventListener('pointerdown', (ev) => {
+      const t = ev.target;
+      if (!t || !(t instanceof Element)) return;
+      const cur = getComputedStyle(t).cursor || '';
+      const isHandle = /resize/i.test(cur) ||
+        t.hasAttribute('data-panel-resize-handle-id') ||
+        t.getAttribute('role') === 'separator';
+      if (isHandle) {
+        pointerResizing = true;
+        enterResizing();
+      }
+    }, true);
+
+    const endPointerResize = () => {
+      if (!pointerResizing) return;
+      pointerResizing = false;
+      leaveResizing();
+      scheduleScan();
+    };
+    window.addEventListener('pointerup', endPointerResize, true);
+    window.addEventListener('pointercancel', endPointerResize, true);
+    window.addEventListener('blur', endPointerResize);
+
+    // Require consecutive resize events within 180ms (active window drag) so a single
+    // startup/scrollbar/capture resize never falsely flashes frosted glass off.
+    window.addEventListener('resize', () => {
+      const now = Date.now();
+      const isActiveDrag = (now - lastResizeTs) < 180;
+      lastResizeTs = now;
+      if (isActiveDrag) {
+        enterResizing();
+        if (winResizeTimer) clearTimeout(winResizeTimer);
+        winResizeTimer = setTimeout(() => {
+          winResizeTimer = null;
+          leaveResizing();
+          scheduleScan();
+        }, 160);
+      } else {
+        scheduleScan();
+      }
+    }, { passive: true });
+  }
+
+  /* --------------------------------------------------------------------------
+   * Cross-Iframe Theme State Broadcast (Syncs Right-Pane Plugins e.g. Tracker)
+   * -------------------------------------------------------------------------- */
+  function broadcastThemeState(targetWin) {
+    const payload = {
+      type: 'hakimi-theme-state',
+      active: isThemeOn(),
+      clarity: currentClarity,
+    };
+    if (targetWin && typeof targetWin.postMessage === 'function') {
+      try { targetWin.postMessage(payload, '*'); } catch (_) {}
+      return;
+    }
+    const frames = document.querySelectorAll('iframe');
+    for (let i = 0; i < frames.length; i++) {
+      const f = frames[i];
+      if (!BOUND_IFRAMES.has(f)) {
+        BOUND_IFRAMES.add(f);
+        f.addEventListener('load', () => {
+          try { if (f.contentWindow) f.contentWindow.postMessage({ type: 'hakimi-theme-state', active: isThemeOn(), clarity: currentClarity }, '*'); } catch (_) {}
+        });
+      }
+      try {
+        if (f.contentWindow) f.contentWindow.postMessage(payload, '*');
+      } catch (_) {}
+    }
+  }
+
+  window.addEventListener('message', (ev) => {
+    if (!ev || !ev.data || typeof ev.data !== 'object') return;
+    if (ev.data.type === 'hakimi-theme-query') {
+      broadcastThemeState(ev.source || null);
+    }
+  });
+
+  /* --------------------------------------------------------------------------
+   * Color & DOM Classification Helpers
+   * -------------------------------------------------------------------------- */
+  function parseDarkOpaqueBg(bgStr) {
+    if (!bgStr || bgStr === 'transparent' || bgStr === 'rgba(0, 0, 0, 0)') return false;
+    const m = bgStr.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (!m) return false;
+    const r = +m[1], g = +m[2], b = +m[3], a = m[4] === undefined ? 1 : +m[4];
+    return a > 0.72 && r < 58 && g < 58 && b < 68 && (b - r < 14);
+  }
+
+  function isDarkGradientFade(bgImg) {
+    if (!bgImg || bgImg === 'none' || !bgImg.includes('gradient')) return false;
+    return /rgb\(\s*[0-5]?\d\s*,\s*[0-5]?\d\s*,\s*[0-6]?\d/.test(bgImg) ||
+           /rgba\(\s*[0-5]?\d\s*,\s*[0-5]?\d\s*,\s*[0-6]?\d/.test(bgImg);
+  }
+
+  function isScrollableY(st) {
+    return st.overflowY === 'auto' || st.overflowY === 'scroll';
+  }
+
+  function isInsideOverlay(el) {
+    let cur = el;
+    while (cur && cur !== document.body) {
+      const role = cur.getAttribute && cur.getAttribute('role');
+      if (role && SKIP_ROLES.has(role)) return true;
+      if (cur.getAttribute && cur.getAttribute('aria-modal') === 'true') return true;
+      if (cur.hasAttribute && (
+        cur.hasAttribute('data-radix-popper-content-wrapper') ||
+        cur.hasAttribute('data-radix-portal') ||
+        cur.hasAttribute('data-floating-ui-portal')
+      )) return true;
+      if (cur.parentElement === document.body && !HK_OWN_IDS.has(cur.id)) {
+        const pos = getComputedStyle(cur).position;
+        if (pos === 'fixed') return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function isTransparentClickAwayBackdrop(el, st, r, vw, vh) {
+    if (!el || el.nodeType !== 1 || !st || !r) return false;
+    if (el.hasAttribute('data-hk-app-root') || el.id === 'root' || el.id === 'app' || HK_OWN_IDS.has(el.id)) return false;
+    return (
+      st.position === 'fixed' &&
+      r.width >= vw * 0.85 &&
+      r.height >= vh * 0.85 &&
+      getBgAlpha(st.backgroundColor) < 0.15 &&
+      !hasVisibleBorder(st)
+    );
+  }
+
+  function isLargeModalRect(r, vw, vh) {
+    if (!r) return false;
+    return (
+      r.width > 680 ||
+      r.height > Math.min(760, Math.round(vh * 0.88)) ||
+      (r.width >= vw * 0.55 && r.height >= vh * 0.55)
+    );
+  }
+
+  function isFullscreenModal(el, vw, vh) {
+    let cur = el;
+    while (cur && cur !== document.body) {
+      const role = cur.getAttribute && cur.getAttribute('role');
+      const isAriaModal = cur.getAttribute && cur.getAttribute('aria-modal') === 'true';
+      // alertdialog is ALWAYS modal; aria-modal/dialog only when the box is actually large.
+      if (role === 'alertdialog') return true;
+      if (role === 'dialog' || isAriaModal) {
+        // Compact modal popovers/drawers (e.g. 概览 at ~320x400px with aria-modal="true")
+        // are floating popovers, NOT fullscreen modals!
+        if (isLargeModalRect(cur.getBoundingClientRect(), vw, vh)) return true;
+      }
+      if (cur.parentElement === document.body && !HK_OWN_IDS.has(cur.id)) {
+        const st = getComputedStyle(cur);
+        if (st.position === 'fixed') {
+          const r = cur.getBoundingClientRect();
+          if (isTransparentClickAwayBackdrop(cur, st, r, vw, vh)) {
+            // Transparent full-screen click-away host for dropdowns/popovers — NOT a fullscreen modal!
+            cur = cur.parentElement;
+            continue;
+          }
+          // Lightly dimmed (< 0.45 alpha) click-away backdrop that hosts a compact floating
+          // popover must also stay a popover host; opaque large modals remain fullscreen.
+          if (getBgAlpha(st.backgroundColor) < 0.45 && hasCompactFloatingDescendant(cur, vw, vh)) {
+            cur = cur.parentElement;
+            continue;
+          }
+          if (r.width >= vw * 0.5 && r.height >= vh * 0.5) return true;
+        }
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function hasCompactFloatingDescendant(host, vw, vh) {
+    if (!host || host.nodeType !== 1 || !host.querySelectorAll) return false;
+    const maxH = Math.min(760, Math.round(vh * 0.88));
+    const candidates = host.querySelectorAll(
+      '[data-hk-surface="popover"], [data-hk-surface="popover-inner"], [aria-modal="true"], [role="dialog"], [role="menu"], [role="listbox"], div, section'
+    );
+    const lim = Math.min(candidates.length, 120);
+    for (let i = 0; i < lim; i++) {
+      const c = candidates[i];
+      if (!c || c === host || isPortalWrapperOnly(c)) continue;
+      const cr = c.getBoundingClientRect();
+      if (cr.width < 160 || cr.width > 680 || cr.height < 120 || cr.height > maxH) continue;
+      const surf = c.getAttribute('data-hk-surface');
+      if (
+        surf === 'popover' ||
+        surf === 'popover-inner' ||
+        c.getAttribute('aria-modal') === 'true' ||
+        c.getAttribute('role') === 'dialog' ||
+        hasOverviewContent(c)
+      ) {
+        return true;
+      }
+      const cst = getComputedStyle(c);
+      if (parseDarkOpaqueBg(cst.backgroundColor) || hasVisibleBorder(cst)) return true;
+    }
+    return false;
+  }
+
+  function isCodeBlockLike(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.tagName === 'PRE') return true;
+    // Reject prose / message containers that merely contain a nested code block
+    if (
+      el.matches('[class*="prose"], [class*="markdown"], article, [data-role], [data-message-author]') ||
+      Boolean(el.querySelector('p, ul, ol, h1, h2, h3, h4, blockquote, table'))
+    ) {
+      return false;
+    }
+    const cls = typeof el.className === 'string' ? el.className : '';
+    if (/\b(shiki|hljs|code-block|codeblock|prism|diff-view|monaco-editor)\b/i.test(cls)) return true;
+    // Wrapper div that directly hosts a <pre> (e.g. code header + <pre> body)
+    if (el.querySelector(':scope > pre') || (el.children.length <= 3 && el.querySelector(':scope > div > pre'))) {
+      if (!el.querySelector('textarea, [contenteditable="true"], iframe, webview')) return true;
+    }
+    return false;
+  }
+
+  function hasProtectedSurfaceAncestor(el, includeAiProse = true, allowChatPane = false) {
+    const setRef = includeAiProse ? PROSE_PROTECTED : NON_PROSE_PROTECTED;
+    let cur = el.parentElement;
+    while (cur && cur !== document.body) {
+      const s = cur.getAttribute && cur.getAttribute('data-hk-surface');
+      if (s && setRef.has(s)) {
+        if (allowChatPane && s === 'pane' && cur.getAttribute('data-hk-chat-pane') === '1') {
+          cur = cur.parentElement;
+          continue;
+        }
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function containsMultipleMessageGroups(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.matches('[class*="prose"], [class*="markdown"], article, [data-role="user"], [data-message-author="user"], [data-role="assistant"], [data-message-author="assistant"]')) {
+      return false;
+    }
+    if (el.querySelectorAll('[data-hk-surface="bubble"], [data-hk-surface="ai-prose"]').length >= 2) {
+      return true;
+    }
+    let container = el;
+    for (let hop = 0; hop < 2 && container.children.length === 1; hop++) {
+      container = container.children[0];
+    }
+    if (container.children.length < 2) return false;
+    let msgChildCount = 0;
+    for (let i = 0; i < container.children.length; i++) {
+      const ch = container.children[i];
+      if (
+        ch.matches('[data-hk-surface="bubble"], [data-hk-surface="ai-prose"], article, [class*="prose"], [class*="markdown"]') ||
+        Boolean(ch.querySelector('p, pre, [data-hk-surface="bubble"], [data-hk-surface="ai-prose"]'))
+      ) {
+        msgChildCount++;
+        if (msgChildCount >= 2) return true;
+      }
+    }
+    return false;
+  }
+
+  function ensurePositionedForBefore(el, st) {
+    // NEVER set position: relative when element is already fixed/absolute/sticky!
+    if (st.position === 'static') {
+      setAttrIfChanged(el, 'data-hk-pos-rel', '1');
+    } else if (st.position !== 'relative') {
+      removeAttrIfPresent(el, 'data-hk-pos-rel');
+    }
+    // Only establish z-index: 0 when element has z-index: auto; NEVER clobber numeric z-index!
+    if (st.zIndex === 'auto') {
+      setAttrIfChanged(el, 'data-hk-z0', '1');
+    } else if (st.zIndex !== '0') {
+      removeAttrIfPresent(el, 'data-hk-z0');
+    }
+  }
+
+  function markAppRoot(vw, vh) {
+    if (!document.body) return;
+    const kids = document.body.children;
+    for (let i = 0; i < kids.length; i++) {
+      const k = kids[i];
+      if (HK_OWN_IDS.has(k.id)) continue;
+      const role = k.getAttribute && k.getAttribute('role');
+      const isPortal = (role && SKIP_ROLES.has(role)) ||
+        k.getAttribute('aria-modal') === 'true' ||
+        k.hasAttribute('data-radix-portal') ||
+        k.hasAttribute('data-radix-popper-content-wrapper') ||
+        k.hasAttribute('data-floating-ui-portal');
+      const st = getComputedStyle(k);
+      if (isPortal || st.position === 'fixed' || st.position === 'absolute') {
+        if (k.hasAttribute('data-hk-app-root')) k.removeAttribute('data-hk-app-root');
+        continue;
+      }
+      const r = k.getBoundingClientRect();
+      if (k.id === 'root' || k.id === 'app' || (r.width >= vw * 0.7 && r.height >= vh * 0.7)) {
+        if (k.getAttribute('data-hk-app-root') !== '1') k.setAttribute('data-hk-app-root', '1');
+      }
+    }
+  }
+
+  function ensureProseObserver() {
+    if (proseIO || typeof IntersectionObserver === 'undefined') return proseIO;
+    proseIO = new IntersectionObserver(
+      (entries) => {
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
+          if (entry.isIntersecting) visibleProseSet.add(entry.target);
+          else visibleProseSet.delete(entry.target);
+        }
+        syncProseFrostCap();
+      },
+      { root: null, threshold: [0, 0.05] }
+    );
+    return proseIO;
+  }
+
+  function syncProseFrostCap() {
+    if (!document.body || !isThemeOn()) return;
+    const vh = window.innerHeight || 1080;
+    const allProse = Array.from(document.body.querySelectorAll('[data-hk-surface="ai-prose"]'));
+    const io = ensureProseObserver();
+    const inView = [];
+    const outView = [];
+
+    for (let i = 0; i < allProse.length; i++) {
+      const el = allProse[i];
+      if (el.closest('[data-hk-surface="pane"]')) {
+        removeAttrIfPresent(el, 'data-hk-frost');
+        continue;
+      }
+      if (io && !OBSERVED_PROSE.has(el)) {
+        OBSERVED_PROSE.add(el);
+        io.observe(el);
+      }
+      const r = el.getBoundingClientRect();
+      const geomVisible = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh;
+      if (visibleProseSet.has(el) || geomVisible) {
+        inView.push({ el, bottom: r.bottom });
+      } else {
+        outView.push({ el, bottom: r.bottom });
+      }
+    }
+
+    // Prioritize bottom-most (most recent) viewport-visible AI cards, capped strictly <= MAX_FROST_PROSE (6)
+    inView.sort((a, b) => b.bottom - a.bottom);
+    outView.sort((a, b) => b.bottom - a.bottom);
+
+    const chosen = new Set();
+    for (let i = 0; i < inView.length && chosen.size < MAX_FROST_PROSE; i++) {
+      chosen.add(inView[i].el);
+    }
+    for (let i = 0; i < outView.length && chosen.size < MAX_FROST_PROSE; i++) {
+      chosen.add(outView[i].el);
+    }
+
+    for (let i = 0; i < allProse.length; i++) {
+      const el = allProse[i];
+      if (chosen.has(el)) {
+        ensurePositionedForBefore(el, getComputedStyle(el));
+        setAttrIfChanged(el, 'data-hk-frost', '1');
+      } else {
+        removeAttrIfPresent(el, 'data-hk-frost');
+      }
+    }
+  }
+
+  const OVERLAY_FAST_SEL = '[role="menu"], [role="menubar"], [role="listbox"], [role="combobox"], [role="tooltip"], [role="dialog"], [data-radix-menu-content], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal]';
+
+  function isPortalWrapperOnly(el) {
+    return Boolean(el && el.hasAttribute && (
+      el.hasAttribute('data-radix-portal') ||
+      el.hasAttribute('data-radix-popper-content-wrapper') ||
+      el.hasAttribute('data-floating-ui-portal')
+    ));
+  }
+
+  function isFloatingSubmenu(el, st, rect) {
+    if (!el || el.nodeType !== 1 || isPortalWrapperOnly(el)) return false;
+    if (
+      el.matches &&
+      el.matches('[role="menu"], [role="listbox"], [role="dialog"], [data-radix-menu-content], [data-radix-popper-content-wrapper] > *, [data-floating-ui-portal] > *')
+    ) {
+      return true;
+    }
+    const isPositionedFloat = Boolean(st && (st.position === 'fixed' || st.position === 'absolute'));
+    if (isPositionedFloat && rect && rect.width >= 96 && rect.height >= 40) {
+      return el.getAttribute('data-hk-surface') === 'popover' || parseDarkOpaqueBg(st.backgroundColor);
+    }
+    return false;
+  }
+
+  function getBgAlpha(bg) {
+    if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)') return 0;
+    const m = bg.match(/rgba?\(\d+,\s*\d+,\s*\d+(?:,\s*([\d.]+))?\)/);
+    if (!m) return 0;
+    return m[1] === undefined ? 1 : parseFloat(m[1]);
+  }
+
+  function hasVisibleBorder(st) {
+    if (!st) return false;
+    return (
+      parseFloat(st.borderTopWidth) >= 0.5 &&
+      st.borderTopStyle !== 'none' &&
+      getBgAlpha(st.borderTopColor) > 0.01
+    );
+  }
+
+  function hasVisibleInputOrFrame(el) {
+    if (!el || el.nodeType !== 1 || !el.querySelector) return false;
+    const nodes = el.querySelectorAll('textarea, [contenteditable="true"], iframe, webview');
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
+      if (node.classList && node.classList.contains('xterm-helper-textarea')) continue;
+      const ns = getComputedStyle(node);
+      if (ns.display === 'none' || ns.visibility === 'hidden' || parseFloat(ns.opacity) === 0) continue;
+      const nr = node.getBoundingClientRect();
+      // Ignore 0x0 / 1x1 / sr-only helper textareas & hidden frames.
+      if (nr.width < 30 || nr.height < 16) continue;
+      return true;
+    }
+    return false;
+  }
+
+  function hasOverviewContent(el) {
+    if (!el || !el.textContent) return false;
+    const txt = el.textContent;
+    const hasOverview = txt.includes('概览') || /overview/i.test(txt);
+    if (!hasOverview) return false;
+    return txt.includes('审查') || /review/i.test(txt) || txt.includes('插件') || /plugins?/i.test(txt);
+  }
+
+  function isCompactOverviewSurface(el, st, rect) {
+    if (!el || el.nodeType !== 1 || !rect) return false;
+    if (HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || (stageEl && stageEl.contains(el))) return false;
+    if (el.hasAttribute('data-hk-app-root') || el.id === 'root' || el.id === 'app') return false;
+    if (rect.width < 160 || rect.width > 680 || rect.height < 120 || rect.height > 760) return false;
+    if (el.getAttribute('data-hk-surface') === 'stage') return false;
+    if (!st) st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return false;
+    if (el.closest('[data-hk-surface="pane"], [data-hk-surface="sidebar"], [data-hk-surface="ai-prose"], [data-hk-surface="card"]')) return false;
+    if (!parseDarkOpaqueBg(st.backgroundColor) && !hasVisibleBorder(st)) return false;
+    return hasOverviewContent(el);
+  }
+
+  function tagPopoverInner(el, popRect) {
+    if (!el || el.nodeType !== 1 || !el.children) return;
+    const pr = popRect || el.getBoundingClientRect();
+    if (!pr || pr.width < 96 || pr.height < 28) return;
+    for (let i = 0; i < el.children.length; i++) {
+      const child = el.children[i];
+      if (!child || (child.tagName !== 'DIV' && child.tagName !== 'SECTION')) continue;
+      const prev = child.getAttribute('data-hk-surface');
+      // Preserve nested floating submenus (e.g. 插件 -> Swarm) as their own popover surface.
+      if (prev === 'popover') continue;
+      if (child.matches('button, a, input, textarea, select, [role="menu"], [role="listbox"], [role="menuitem"]')) {
+        if (prev === 'popover-inner') removeAttrIfPresent(child, 'data-hk-surface');
+        continue;
+      }
+      const cst = getComputedStyle(child);
+      const cr = child.getBoundingClientRect();
+      const covers =
+        cr.width >= pr.width * 0.65 &&
+        cr.height >= pr.height * 0.65;
+      const isSub = isFloatingSubmenu(child, cst, cr);
+      // Keep an existing tag idempotently: CSS intentionally makes it transparent, so the
+      // next scan must NOT mistake that transparent computed bg for "no longer qualifying"
+      // (which would alternate opaque/transparent on every scan).
+      const keepInner = prev === 'popover-inner' && covers && !isSub;
+      if ((covers && !isSub && parseDarkOpaqueBg(cst.backgroundColor)) || keepInner) {
+        setAttrIfChanged(child, 'data-hk-surface', 'popover-inner');
+      } else if (prev === 'popover-inner') {
+        removeAttrIfPresent(child, 'data-hk-surface');
+      }
+    }
+  }
+
+  function stampPopoverSurface(el, st, rect) {
+    setAttrIfChanged(el, 'data-hk-surface', 'popover');
+    ensurePositionedForBefore(el, st || getComputedStyle(el));
+    tagPopoverInner(el, rect);
+  }
+
+  function hasFloatingPortalAncestor(el) {
+    const vw = window.innerWidth || 1920;
+    const vh = window.innerHeight || 1080;
+    const maxWrapH = Math.min(760, Math.round(vh * 0.88));
+    let cur = el ? el.parentElement : null;
+    // Walk deeper through portal/overlay wrappers (6 levels), but never past the app root.
+    for (let d = 0; d < 6 && cur && cur !== document.body; d++, cur = cur.parentElement) {
+      if (isPortalWrapperOnly(cur)) return true;
+      const isAppRoot = cur.hasAttribute('data-hk-app-root') || cur.id === 'root' || cur.id === 'app';
+      const cst = getComputedStyle(cur);
+      const isPositioned = cst.position === 'fixed' || cst.position === 'absolute';
+      if (isPositioned) {
+        const wr = cur.getBoundingClientRect();
+        if (isTransparentClickAwayBackdrop(cur, cst, wr, vw, vh)) return true;
+        const isTransparentWrap = getBgAlpha(cst.backgroundColor) < 0.05 && !hasVisibleBorder(cst);
+        const isCompactFloatWrap =
+          (wr.width === 0 && wr.height === 0) ||
+          (wr.width <= 680 && wr.height <= maxWrapH);
+        if (isCompactFloatWrap && (isTransparentWrap || cur.parentElement === document.body)) {
+          return true;
+        }
+        // A compact fixed/absolute overlay wrapper inside #root still hosts floating cards;
+        // catch the card directly instead of stopping dead at the app root.
+        if (
+          isCompactFloatWrap &&
+          !isAppRoot &&
+          (getBgAlpha(cst.backgroundColor) < 0.45 || hasCompactFloatingDescendant(cur, vw, vh))
+        ) {
+          return true;
+        }
+      }
+      if (isAppRoot) break;
+    }
+    return false;
+  }
+
+  function isFloatingHoverCardOrTooltip(el, st, rect, sidebarRight) {
+    if (!el || el.nodeType !== 1 || isPortalWrapperOnly(el)) return false;
+    if (HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || (stageEl && stageEl.contains(el))) return false;
+    if (el.matches && el.matches('button, a, input, textarea, select, pre, code')) return false;
+    if (isCodeBlockLike(el)) return false;
+
+    const selfSurf = el.getAttribute('data-hk-surface');
+    if (
+      selfSurf === 'composer' ||
+      selfSurf === 'chrome' ||
+      selfSurf === 'page-header' ||
+      selfSurf === 'pane' ||
+      selfSurf === 'sidebar' ||
+      selfSurf === 'code' ||
+      selfSurf === 'ai-prose' ||
+      selfSurf === 'bubble'
+    ) {
+      return false;
+    }
+
+    const vw = window.innerWidth || 1920;
+    const vh = window.innerHeight || 1080;
+    // Semantic Overview fallback: a compact floating 概览/Overview panel must ALWAYS be a popover,
+    // even when it is role="dialog" aria-modal="true" or contains hidden 0x0 helper textareas.
+    if (isCompactOverviewSurface(el, st, rect)) return true;
+    if (isFullscreenModal(el, vw, vh)) return false;
+    if (isTransparentClickAwayBackdrop(el, st, rect, vw, vh)) return false;
+    if (el.closest('[data-hk-surface="composer"], [data-hk-surface="chrome"], [data-hk-surface="code"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"]')) {
+      return false;
+    }
+    if (hasVisibleInputOrFrame(el)) return false;
+
+    const sbRight = typeof sidebarRight === 'number' ? sidebarRight : (lastLayout.sidebarRight || 0);
+    const inSidebarAnc = Boolean(el.closest('[data-hk-surface="sidebar"]'));
+    if (inSidebarAnc && (!rect || rect.left < Math.max(120, sbRight - 16))) return false;
+
+    const isPositionedFloat = Boolean(st && (st.position === 'fixed' || st.position === 'absolute'));
+    const inOverlay = isInsideOverlay(el) || hasFloatingPortalAncestor(el);
+    if (!isPositionedFloat && !inOverlay) return false;
+
+    const maxFloatH = Math.min(760, Math.round(vh * 0.88));
+    if (!rect || rect.width < 100 || rect.width > 680 || rect.height < 36 || rect.height > maxFloatH) return false;
+
+    const rad = parseFloat(st.borderRadius) || 0;
+    const bgAlpha = getBgAlpha(st.backgroundColor);
+    const hasNativeBlur =
+      (st.backdropFilter && st.backdropFilter !== 'none') ||
+      (st.webkitBackdropFilter && st.webkitBackdropFilter !== 'none');
+    const hasVisualBox =
+      rad >= 6 &&
+      (parseDarkOpaqueBg(st.backgroundColor) || hasVisibleBorder(st) || bgAlpha >= 0.05 || hasNativeBlur);
+    if (!hasVisualBox) return false;
+
+    const txt = (el.textContent || '').trim();
+    return txt.length >= 2;
+  }
+
+  function shouldStampTooltipFlag(el, rect) {
+    if (isTooltipSurface(el, rect)) return true;
+    if (el.matches && el.matches('[role="menu"], [role="menubar"], [role="listbox"], [role="combobox"], [role="dialog"], [data-radix-menu-content]')) return false;
+    if (el.parentElement && el.parentElement.closest('[data-hk-surface="popover"]')) return false;
+    if (rect && rect.height > 240) return false;
+    return !Boolean(el.querySelector && el.querySelector('[role="menuitem"], [role="option"], button, a, input'));
+  }
+
+  function isOverlayCandidateNode(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (HK_OWN_IDS.has(node.id) || node.id === 'stability-result' || node.id === 'root' || node.id === 'app' || node.hasAttribute('data-hk-app-root') || (stageEl && stageEl.contains(node))) return false;
+    if (node.matches && node.matches(OVERLAY_FAST_SEL)) return true;
+    if (isInsideOverlay(node) || hasFloatingPortalAncestor(node)) return true;
+    if (node.querySelector && node.querySelector(OVERLAY_FAST_SEL)) return true;
+    if (node.parentElement === document.body) return true;
+    if (node.parentElement && node.parentElement.parentElement === document.body) return true;
+    const st = getComputedStyle(node);
+    if (st.position === 'fixed' || st.position === 'absolute') return true;
+    const fc = node.firstElementChild;
+    if (fc && fc.nodeType === 1) {
+      const fst = getComputedStyle(fc);
+      if (fst.position === 'fixed' || fst.position === 'absolute') return true;
+    }
+    return false;
+  }
+
+  function isTooltipSurface(el, rect) {
+    if (!el || el.nodeType !== 1 || isPortalWrapperOnly(el)) return false;
+    const selfTooltip = el.getAttribute && el.getAttribute('role') === 'tooltip';
+    const isPortalChild = Boolean(el.parentElement && isPortalWrapperOnly(el.parentElement));
+    const wrapsTooltip = isPortalChild && Boolean(el.querySelector && el.querySelector('[role="tooltip"]'));
+    if (!selfTooltip && !wrapsTooltip) return false;
+    // Ignore tiny 1x1 visually-hidden Radix sr-only [role="tooltip"] spans once measured
+    if (rect && (rect.width > 0 || rect.height > 0) && (rect.width < 40 || rect.height < 18)) return false;
+    return true;
+  }
+
+  function classifyOverlaySubtree(rootNode, fromRaf) {
+    if (!isThemeOn() || !rootNode || rootNode.nodeType !== 1 || !rootNode.isConnected) return;
+    if (HK_OWN_IDS.has(rootNode.id) || rootNode.id === 'stability-result' || (stageEl && stageEl.contains(rootNode))) return;
+
+    const vw = window.innerWidth || 1920;
+    const vh = window.innerHeight || 1080;
+    if (isFullscreenModal(rootNode, vw, vh)) return;
+
+    const list = [rootNode];
+    if (rootNode.querySelectorAll) {
+      const desc = rootNode.querySelectorAll('div, section, ul, nav, menu, [role="tooltip"]');
+      const lim = Math.min(desc.length, 60);
+      for (let i = 0; i < lim; i++) list.push(desc[i]);
+    }
+
+    let sawUnmeasured = false;
+    for (let i = 0; i < list.length; i++) {
+      const el = list[i];
+      if (!el || HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || (stageEl && stageEl.contains(el))) continue;
+      if (isPortalWrapperOnly(el)) continue;
+      if (isFullscreenModal(el, vw, vh)) continue;
+
+      const curSurf = el.getAttribute('data-hk-surface');
+      const st = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      if (isTransparentClickAwayBackdrop(el, st, rect, vw, vh)) continue;
+      const overviewLike = isCompactOverviewSurface(el, st, rect);
+      const inOverlay = isInsideOverlay(el);
+      const floatingHover = isFloatingHoverCardOrTooltip(el, st, rect, lastLayout.sidebarRight || 0);
+      if (!inOverlay && !floatingHover && !overviewLike) continue;
+
+      const hasPopoverAncestor = Boolean(el.parentElement && el.parentElement.closest('[data-hk-surface="popover"]'));
+      const floatingSub = isFloatingSubmenu(el, st, rect);
+
+      // Skip normal in-flow inner rows/cards inside a popover (anti-nested-glass),
+      // while ALLOWING floating secondary submenus (e.g. "用量" / thinking-level menus)!
+      if (hasPopoverAncestor && !floatingSub) continue;
+
+      // Semantic Overview fallback: ALWAYS popover + transparent inner body cleanup.
+      if (overviewLike) {
+        stampPopoverSurface(el, st, rect);
+        continue;
+      }
+
+      const isTooltip = isTooltipSurface(el, rect);
+      const isPortalChild = Boolean(el.parentElement && isPortalWrapperOnly(el.parentElement));
+      const isDark = curSurf === 'popover' || parseDarkOpaqueBg(st.backgroundColor) || (isPortalChild && parseSubtleDarkBg(st.backgroundColor));
+
+      if (rect.width === 0 || rect.height === 0) {
+        sawUnmeasured = true;
+        const isSemanticPopup = isTooltip || floatingSub ||
+          (el.matches && el.matches('[role="menu"], [role="listbox"], [role="tooltip"], [data-radix-menu-content]')) ||
+          isPortalChild;
+        if ((isTooltip || isDark) && isSemanticPopup) {
+          stampPopoverSurface(el, st, rect);
+          if (isTooltip) setAttrIfChanged(el, 'data-hk-tooltip', '1');
+        }
+        continue;
+      }
+
+      if (isTooltip && rect.width >= 60 && rect.height >= 24) {
+        stampPopoverSurface(el, st, rect);
+        setAttrIfChanged(el, 'data-hk-tooltip', '1');
+        continue;
+      }
+
+      if (floatingHover) {
+        stampPopoverSurface(el, st, rect);
+        if (shouldStampTooltipFlag(el, rect)) setAttrIfChanged(el, 'data-hk-tooltip', '1');
+        continue;
+      }
+
+      if (isDark && ((isPortalChild && rect.width >= 60 && rect.height >= 24) || (rect.width >= 96 && rect.height >= 28))) {
+        stampPopoverSurface(el, st, rect);
+      }
+    }
+
+    if (sawUnmeasured && !fromRaf) {
+      requestAnimationFrame(() => classifyOverlaySubtree(rootNode, true));
+    }
+  }
+
+  function parseSubtleDarkBg(bg) {
+    if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)') return false;
+    const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (!m) return false;
+    const r = +m[1], g = +m[2], b = +m[3], a = m[4] === undefined ? 1 : +m[4];
+    if (a < 0.08) return false;
+    return Math.max(r, g, b) <= 68;
+  }
+
+  function hasTopSearchInput(el, topChromeBottom) {
+    const topInp = el.querySelector('input[type="text"], input[type="search"], input[type="url"], input:not([type])');
+    if (!topInp) return false;
+    const ir = topInp.getBoundingClientRect();
+    return ir.width >= 80 && ir.height >= 20 && ir.height <= 64 && ir.top <= topChromeBottom + 160;
+  }
+
+  let layoutRO = null;
+  let roTargets = new Set();
+  function syncLayoutObserver(targets) {
+    if (typeof ResizeObserver !== 'function') return;
+    if (!layoutRO) {
+      layoutRO = new ResizeObserver((entries) => {
+        for (let i = 0; i < entries.length; i++) {
+          const ent = entries[i];
+          const w = Math.round(ent.contentRect ? ent.contentRect.width : ent.target.getBoundingClientRect().width);
+          const prevW = ent.target.__hkLastW;
+          ent.target.__hkLastW = w;
+          if (prevW !== undefined && Math.abs(w - prevW) >= 2) {
+            scheduleScan();
+            break;
+          }
+        }
+      });
+    }
+    const nextSet = new Set(targets.filter(Boolean));
+    roTargets.forEach((el) => {
+      if (!nextSet.has(el)) {
+        try { layoutRO.unobserve(el); } catch (_) {}
+      }
+    });
+    nextSet.forEach((el) => {
+      if (!roTargets.has(el)) {
+        el.__hkLastW = Math.round(el.getBoundingClientRect().width);
+        try { layoutRO.observe(el); } catch (_) {}
+      }
+    });
+    roTargets = nextSet;
+  }
+
+  /* --------------------------------------------------------------------------
+   * Main Heuristic Layout & Surface Classifier (v6.7.3 Overview Popover & Inner-Clear Fix)
+   * -------------------------------------------------------------------------- */
+  function scanAndLayout() {
+    if (!isThemeOn() || !stageEl) return;
+    const vw = window.innerWidth || 1920;
+    const vh = window.innerHeight || 1080;
+    markAppRoot(vw, vh);
+
+    let sidebarRight = 0;
+    let topChromeBottom = 34;
+    let rightPaneLeft = vw;
+    let sidebarEl = null;
+    let sidebarHeight = 0;
+    let separatorRightX = null;
+    const rightPanes = [];
+
+    const nodes = document.body
+      ? document.body.querySelectorAll('div, main, section, aside, nav, header, footer, article, button, form, pre')
+      : [];
+
+    // Pass 1A: Left Sidebar & Top Chrome
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (HK_OWN_IDS.has(el.id) || stageEl.contains(el)) continue;
+      if (isFullscreenModal(el, vw, vh)) {
+        if (el.hasAttribute('data-hk-surface')) el.removeAttribute('data-hk-surface');
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 18 || rect.height < 8) continue;
+
+      const curSurf = el.getAttribute('data-hk-surface');
+      const st = getComputedStyle(el);
+
+      // Left Sidebar detection — pick OUTERMOST (tallest/earliest) container, mark nested wrappers transparent
+      if (rect.left <= 16 && rect.width >= 160 && rect.width <= 400 && rect.height >= vh * 0.55) {
+        const isSidebarLike = (curSurf === 'sidebar' || curSurf === 'sidebar-inner') ||
+          el.tagName === 'ASIDE' || el.tagName === 'NAV' || parseDarkOpaqueBg(st.backgroundColor);
+        if (isSidebarLike) {
+          if (!sidebarEl) {
+            sidebarEl = el;
+            sidebarHeight = rect.height;
+            if (curSurf !== 'sidebar') el.setAttribute('data-hk-surface', 'sidebar');
+            sidebarRight = Math.max(sidebarRight, Math.round(rect.right));
+          } else if (sidebarEl.contains(el)) {
+            if (curSurf !== 'sidebar-inner') el.setAttribute('data-hk-surface', 'sidebar-inner');
+          } else if (rect.height > sidebarHeight) {
+            sidebarEl.setAttribute('data-hk-surface', 'sidebar-inner');
+            sidebarEl = el;
+            sidebarHeight = rect.height;
+            el.setAttribute('data-hk-surface', 'sidebar');
+            sidebarRight = Math.max(sidebarRight, Math.round(rect.right));
+          }
+          continue;
+        }
+      }
+
+      // Top Chrome bar
+      if (rect.top <= 4 && rect.left <= 30 && rect.width >= vw * 0.72 && rect.height >= 24 && rect.height <= 80) {
+        if (curSurf === 'chrome' || parseDarkOpaqueBg(st.backgroundColor)) {
+          if (curSurf !== 'chrome') el.setAttribute('data-hk-surface', 'chrome');
+          topChromeBottom = Math.max(topChromeBottom, Math.round(rect.bottom));
+          continue;
+        }
+      }
+    }
+
+    // Pass 1B: Composer detection BEFORE Right Sidebar so native right sidebars
+    //          containing xterm/terminal <textarea> are NEVER disqualified, AND
+    //          right-side subagent/side-chat composers are also styled cleanly!
+    const detectedComposers = [];
+    const inputs = document.body ? document.body.querySelectorAll('textarea, [contenteditable="true"]') : [];
+    for (let i = 0; i < inputs.length; i++) {
+      const inp = inputs[i];
+      if (HK_OWN_IDS.has(inp.id) || stageEl.contains(inp)) continue;
+      if (inp.classList && inp.classList.contains('xterm-helper-textarea')) continue;
+      const ir = inp.getBoundingClientRect();
+      if (ir.width < 30 || ir.height < 16) continue;
+      let cur = inp.parentElement;
+      for (let depth = 0; depth < 6 && cur && cur !== document.body; depth++, cur = cur.parentElement) {
+        const cr = cur.getBoundingClientRect();
+        const cst = getComputedStyle(cur);
+        const hasBorder = parseFloat(cst.borderTopWidth) > 0 || parseFloat(cst.borderRadius) >= 10;
+        if (
+          hasBorder &&
+          cr.height >= 48 &&
+          cr.height <= 380 &&
+          cr.width >= 200 &&
+          cr.width <= 1040 &&
+          cr.bottom > vh * 0.50
+        ) {
+          if (cur.getAttribute('data-hk-surface') !== 'composer') cur.setAttribute('data-hk-surface', 'composer');
+          ensurePositionedForBefore(cur, cst);
+          detectedComposers.push({ el: cur, rect: cr });
+          break;
+        }
+      }
+    }
+    // Primary (leftmost) composer identifies the MAIN chat column so subagent/side-chat
+    // panes to its right never steal the hero or gold frame!
+    let mainComposerItem = null;
+    for (let i = 0; i < detectedComposers.length; i++) {
+      const c = detectedComposers[i];
+      if (!mainComposerItem || c.rect.left < mainComposerItem.rect.left) {
+        mainComposerItem = c;
+      }
+    }
+    const mainComposerEl = mainComposerItem ? mainComposerItem.el : null;
+    const mainComposerRect = mainComposerItem ? mainComposerItem.rect : null;
+
+    // Pass 1C: Leftmost split boundary (mainChatRight) + Right Sidebar / Subagent / Side-Chat Panes
+    const minRightLeft = Math.max(vw * 0.25, sidebarRight + 220);
+    const sepNodes = document.body
+      ? document.body.querySelectorAll('[data-panel-resize-handle-id], [role="separator"], [data-resize-handle], [class*="resize-handle" i], [class*="resizer" i]')
+      : [];
+    for (let i = 0; i < sepNodes.length; i++) {
+      const sep = sepNodes[i];
+      if (HK_OWN_IDS.has(sep.id) || stageEl.contains(sep)) continue;
+      const sr = sep.getBoundingClientRect();
+      if (
+        sr.height >= vh * 0.40 &&
+        sr.width >= 1 &&
+        sr.width <= 20 &&
+        sr.left >= minRightLeft &&
+        sr.right < vw - 160
+      ) {
+        separatorRightX = separatorRightX === null ? Math.round(sr.left) : Math.min(separatorRightX, Math.round(sr.left));
+      }
+    }
+
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (HK_OWN_IDS.has(el.id) || stageEl.contains(el)) continue;
+      if (sidebarEl && (el === sidebarEl || sidebarEl.contains(el))) continue;
+      if (isFullscreenModal(el, vw, vh)) continue;
+
+      const curSurf = el.getAttribute('data-hk-surface');
+      if (curSurf === 'composer' || curSurf === 'chrome' || curSurf === 'sidebar') continue;
+
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 180 || rect.height < vh * 0.40) continue;
+      if (rect.left < minRightLeft || rect.left >= vw - 160) continue;
+      if (mainComposerEl && (el === mainComposerEl || el.contains(mainComposerEl))) continue;
+
+      const isDockedRightEdge = rect.right >= vw - 24 && rect.width <= vw * 0.72;
+      const isMidRightColumn = !isDockedRightEdge && rect.width <= vw * 0.62;
+      if (!isDockedRightEdge && !isMidRightColumn) continue;
+
+      const st = getComputedStyle(el);
+      const hasEmbeddedFrame = Boolean(el.querySelector('iframe, webview'));
+      const hasSecondaryComposer = Boolean(el.querySelector('[data-hk-surface="composer"]'));
+      const hasVisibleLeftBorder =
+        parseFloat(st.borderLeftWidth) >= 1 &&
+        st.borderLeftColor !== 'rgba(0, 0, 0, 0)' &&
+        st.borderLeftColor !== 'transparent';
+      const nearSeparator = separatorRightX !== null && Math.abs(rect.left - separatorRightX) <= 16;
+      const rightOfMainComposer = Boolean(mainComposerRect && rect.left >= mainComposerRect.right - 20);
+      const isPanelAttr = el.tagName === 'ASIDE' || el.hasAttribute('data-panel') || el.hasAttribute('data-panel-id');
+
+      if (isDockedRightEdge) {
+        const isRightDockedPanel =
+          hasEmbeddedFrame ||
+          hasSecondaryComposer ||
+          curSurf === 'pane' ||
+          curSurf === 'pane-inner' ||
+          isPanelAttr ||
+          parseDarkOpaqueBg(st.backgroundColor) ||
+          parseSubtleDarkBg(st.backgroundColor) ||
+          hasVisibleLeftBorder ||
+          nearSeparator ||
+          hasTopSearchInput(el, topChromeBottom);
+        if (isRightDockedPanel) {
+          rightPanes.push({ el, rect, hasEmbeddedFrame });
+        }
+      } else if (isMidRightColumn) {
+        // Middle-right subagent / side-chat column sitting between Main Chat and far-right aux list
+        const isSplitSubagentPanel =
+          (isPanelAttr || hasVisibleLeftBorder || nearSeparator || hasSecondaryComposer || rightOfMainComposer) &&
+          (isPanelAttr || nearSeparator || hasSecondaryComposer || hasVisibleLeftBorder || parseDarkOpaqueBg(st.backgroundColor) || parseSubtleDarkBg(st.backgroundColor));
+        if (isSplitSubagentPanel && (nearSeparator || isPanelAttr || hasSecondaryComposer || rightOfMainComposer)) {
+          rightPanes.push({ el, rect, hasEmbeddedFrame });
+        }
+      }
+    }
+
+    // Resolve outermost non-overlapping right-side pane roots (supports 1 unified right pane OR sibling subagent + aux panes!)
+    const promotedRightEls = [];
+    for (let i = 0; i < rightPanes.length; i++) {
+      let outerEl = rightPanes[i].el;
+      let parent = outerEl.parentElement;
+      for (let depth = 0; depth < 3 && parent && parent !== document.body; depth++, parent = parent.parentElement) {
+        if (HK_OWN_IDS.has(parent.id) || stageEl.contains(parent)) break;
+        if (parent.getAttribute('data-hk-app-root') === '1') break;
+        if (mainComposerEl && (parent === mainComposerEl || parent.contains(mainComposerEl))) break;
+        const pr = parent.getBoundingClientRect();
+        if (
+          pr.left >= minRightLeft &&
+          pr.left < vw - 160 &&
+          pr.width >= 180 &&
+          pr.width <= vw * 0.72 &&
+          pr.height >= vh * 0.40 &&
+          (separatorRightX === null || pr.left >= separatorRightX - 4)
+        ) {
+          outerEl = parent;
+        } else {
+          break;
+        }
+      }
+      if (!promotedRightEls.includes(outerEl)) promotedRightEls.push(outerEl);
+    }
+
+    // Keep only outermost non-contained pane roots
+    const rightPaneRoots = promotedRightEls
+      .filter((el) => !promotedRightEls.some((other) => other !== el && other.contains(el)))
+      .map((el) => ({
+        el,
+        rect: el.getBoundingClientRect(),
+        hasEmbeddedFrame: Boolean(el.querySelector('iframe, webview')),
+        hasChatComposer: Boolean(el.querySelector('[data-hk-surface="composer"]')),
+      }));
+
+    const isInsideAnyRightPane = (node) => rightPaneRoots.some((p) => node === p.el || p.el.contains(node));
+
+    // Clean up stale pane / pane-inner tags when right sidebar or subagent closes
+    const prevPanes = document.body ? document.body.querySelectorAll('[data-hk-surface="pane"], [data-hk-surface="pane-inner"]') : [];
+    for (let i = 0; i < prevPanes.length; i++) {
+      const pe = prevPanes[i];
+      if (!isInsideAnyRightPane(pe)) {
+        removeAttrIfPresent(pe, 'data-hk-surface');
+        removeAttrIfPresent(pe, 'data-hk-has-iframe');
+        removeAttrIfPresent(pe, 'data-hk-chat-pane');
+        removeAttrIfPresent(pe, 'data-hk-pos-rel');
+        removeAttrIfPresent(pe, 'data-hk-z0');
+      }
+    }
+
+    for (let rIdx = 0; rIdx < rightPaneRoots.length; rIdx++) {
+      const rp = rightPaneRoots[rIdx];
+      const paneEl = rp.el;
+      if (paneEl.getAttribute('data-hk-surface') !== 'pane') paneEl.setAttribute('data-hk-surface', 'pane');
+      ensurePositionedForBefore(paneEl, getComputedStyle(paneEl));
+      if (rp.hasEmbeddedFrame) paneEl.setAttribute('data-hk-has-iframe', '1');
+      else paneEl.removeAttribute('data-hk-has-iframe');
+      if (rp.hasChatComposer) paneEl.setAttribute('data-hk-chat-pane', '1');
+      else paneEl.removeAttribute('data-hk-chat-pane');
+
+      rightPaneLeft = Math.min(rightPaneLeft, Math.round(rp.rect.left));
+
+      // Make intermediate opaque dark wrappers inside the right pane transparent
+      // (preserve composer and page-header!)
+      const pNodes = paneEl.querySelectorAll('div, section, main, aside');
+      for (let i = 0; i < pNodes.length; i++) {
+        const pn = pNodes[i];
+        const pnSurf = pn.getAttribute('data-hk-surface');
+        if (pnSurf === 'composer' || pnSurf === 'page-header' || pnSurf === 'popover' || pnSurf === 'code') continue;
+        const pr = pn.getBoundingClientRect();
+        if (pr.height < vh * 0.35 || pr.width < 160) continue;
+        const pst = getComputedStyle(pn);
+        if (pnSurf === 'pane-inner' || parseDarkOpaqueBg(pst.backgroundColor)) {
+          if (pnSurf !== 'pane-inner') pn.setAttribute('data-hk-surface', 'pane-inner');
+        }
+      }
+      // Ensure embedded iframes/webviews allow transparency
+      const frames = paneEl.querySelectorAll('iframe, webview');
+      for (let i = 0; i < frames.length; i++) {
+        const fr = frames[i];
+        if (fr.getAttribute('allowtransparency') !== 'true') fr.setAttribute('allowtransparency', 'true');
+      }
+    }
+
+    if (separatorRightX !== null) {
+      rightPaneLeft = Math.min(rightPaneLeft, separatorRightX);
+    }
+
+    const rightOpen = rightPaneRoots.length > 0 || rightPaneLeft < vw - 120;
+    if (rightOpen) setAttrIfChanged(stageEl, 'data-hk-right-open', '1');
+    else removeAttrIfPresent(stageEl, 'data-hk-right-open');
+
+    syncLayoutObserver([sidebarEl, ...rightPaneRoots.map((p) => p.el)]);
+
+    const chatLeft = sidebarRight;
+    const chatRight = rightPaneLeft;
+    const chatWidth = Math.max(240, chatRight - chatLeft);
+
+    // Pass 3: Code blocks, Popovers, User Bubbles (uncapped height!), Cards, Fades, and STRICT Stage
+    const bubbleEls = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || stageEl.contains(el)) continue;
+      if (isFullscreenModal(el, vw, vh)) continue;
+
+      const curSurf = el.getAttribute('data-hk-surface');
+      if (curSurf === 'composer' || curSurf === 'chrome' || curSurf === 'sidebar' || curSurf === 'pane') continue;
+      // Inner opaque body of a frosted popover stays transparent; never reclassify it as stage/card.
+      if (curSurf === 'popover-inner') continue;
+
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 18 || rect.height < 8) continue;
+      const st = getComputedStyle(el);
+      if (isTransparentClickAwayBackdrop(el, st, rect, vw, vh)) continue;
+
+      // Allow floating fixed/absolute hover cards mounted inside sidebarEl that protrude right of sidebarRight!
+      const inSidebar = Boolean(sidebarEl && (el === sidebarEl || sidebarEl.contains(el)));
+      const isFloatingOutOfSidebar =
+        inSidebar &&
+        (st.position === 'fixed' || st.position === 'absolute') &&
+        rect.left >= Math.max(120, sidebarRight - 16);
+      if (inSidebar && !isFloatingOutOfSidebar) continue;
+      const rightPaneAnc = el.closest('[data-hk-surface="pane"]');
+      const inRightPane = Boolean(rightPaneAnc);
+      const inRightChatPane = Boolean(rightPaneAnc && rightPaneAnc.getAttribute('data-hk-chat-pane') === '1');
+
+      // Overlay floating popovers / dropdown menus / tooltips + plain-DOM floating hover cards -> ::before frosted glass
+      const overviewLike = isCompactOverviewSurface(el, st, rect);
+      const inOverlay = isInsideOverlay(el);
+      const floatingHover = isFloatingHoverCardOrTooltip(el, st, rect, sidebarRight);
+      if (inOverlay || floatingHover || overviewLike) {
+        const hasPopoverAncestor = Boolean(el.parentElement && el.parentElement.closest('[data-hk-surface="popover"]'));
+        const allowPopover = !isPortalWrapperOnly(el) && (!hasPopoverAncestor || isFloatingSubmenu(el, st, rect));
+        const isTooltip = isTooltipSurface(el, rect);
+        const isPortalChild = Boolean(el.parentElement && isPortalWrapperOnly(el.parentElement));
+        if (allowPopover && isTooltip && rect.width >= 60 && rect.height >= 24) {
+          stampPopoverSurface(el, st, rect);
+          setAttrIfChanged(el, 'data-hk-tooltip', '1');
+        } else if (allowPopover && floatingHover) {
+          stampPopoverSurface(el, st, rect);
+          if (shouldStampTooltipFlag(el, rect)) setAttrIfChanged(el, 'data-hk-tooltip', '1');
+        } else if (
+          allowPopover &&
+          inOverlay &&
+          (curSurf === 'popover' || parseDarkOpaqueBg(st.backgroundColor) || (isPortalChild && parseSubtleDarkBg(st.backgroundColor))) &&
+          ((isPortalChild && rect.width >= 60 && rect.height >= 24) || (rect.width >= 96 && rect.height >= 28))
+        ) {
+          stampPopoverSurface(el, st, rect);
+        }
+        continue;
+      }
+      if (inSidebar) continue;
+
+      // Explicit Code Blocks & Diffs (ANY height — NEVER stripped to stage!)
+      if (isCodeBlockLike(el) && rect.width >= 80 && rect.height >= 24) {
+        if (!el.closest('[data-hk-surface="code"]')) {
+          if (curSurf !== 'code') el.setAttribute('data-hk-surface', 'code');
+        }
+        continue;
+      }
+
+      // Scroll-edge gradient fades
+      if (!inRightPane && rect.width >= vw * 0.18 && rect.height <= 160 && isDarkGradientFade(st.backgroundImage)) {
+        if (curSurf !== 'fade') el.setAttribute('data-hk-surface', 'fade');
+        continue;
+      }
+
+      // Top bar icon buttons (strictly inside full-width window titlebar)
+      if (!inRightPane && rect.top <= topChromeBottom + 4 && rect.height <= 46 && rect.width <= 180 && parseDarkOpaqueBg(st.backgroundColor)) {
+        if (curSurf !== 'chrome-btn') el.setAttribute('data-hk-surface', 'chrome-btn');
+        continue;
+      }
+
+      const isAlreadyTaggedDark = (
+        curSurf === 'bubble' ||
+        curSurf === 'card' ||
+        curSurf === 'stage' ||
+        curSurf === 'chrome' ||
+        curSurf === 'page-header'
+      );
+      const isStickyDark = st.position === 'sticky' && parseSubtleDarkBg(st.backgroundColor);
+      if (!isAlreadyTaggedDark && !parseDarkOpaqueBg(st.backgroundColor) && !isStickyDark) continue;
+
+      const rad = parseFloat(st.borderRadius) || 0;
+      const isExplicitUser = el.getAttribute('data-role') === 'user' || el.getAttribute('data-message-author') === 'user';
+      const inChatColumn = rect.left >= chatLeft - 8 && rect.right <= chatRight + 8;
+
+      // Nested opaque layout strips / tablist containers inside an already-tagged page-header become transparent stage
+      const parentPageHeader = el.parentElement ? el.parentElement.closest('[data-hk-surface="page-header"]') : null;
+      if (parentPageHeader) {
+        if (
+          !isExplicitUser &&
+          !inOverlay &&
+          !floatingHover &&
+          !overviewLike &&
+          !isFloatingHoverCardOrTooltip(el, st, rect, sidebarRight) &&
+          rad < 10 &&
+          rect.width >= 60 &&
+          !isCodeBlockLike(el) &&
+          el.tagName !== 'BUTTON' &&
+          el.getAttribute('role') !== 'tab'
+        ) {
+          setAttrIfChanged(el, 'data-hk-surface', 'stage');
+        }
+        continue;
+      }
+
+      // Center-column AND Right/Subagent top/sticky page headers (e.g. Customizations header, chat breadcrumbs,
+      // and right-side subagent/side-chat header bars) -> cohesive translucent star-indigo page-header!
+      const inWorkspaceHeaderZone = rect.left >= chatLeft - 8 && (inChatColumn || inRightPane || rect.left >= chatRight - 8);
+      const minHeaderW = inChatColumn ? Math.max(220, chatWidth * 0.40) : 180;
+      const isCenterTopHeader =
+        inWorkspaceHeaderZone &&
+        !isExplicitUser &&
+        !isCodeBlockLike(el) &&
+        // Built-in sidebar browser (omnibox pill / URL toolbar) is NEVER a page header:
+        // its transparent raw-URL input must not be repainted as an opaque page-header input.
+        !el.closest('[data-testid="builtin-browser-pane"]') &&
+        !el.querySelector('[data-testid="browser-url-bar"], [data-testid="browser-omnibox-pill"]') &&
+        !el.closest('[data-hk-surface="composer"], [data-hk-surface="code"], [data-hk-surface="ai-prose"]') &&
+        !el.querySelector('[data-hk-surface="composer"], textarea, [contenteditable="true"]') &&
+        rect.top >= topChromeBottom - 4 &&
+        rect.top <= topChromeBottom + 140 &&
+        rect.height >= 28 &&
+        rect.height <= 180 &&
+        rect.width >= minHeaderW &&
+        (rad < 12 || st.position === 'sticky' || Boolean(el.querySelector('input, [role="tablist"], [role="tab"]')));
+
+      if (isCenterTopHeader) {
+        setAttrIfChanged(el, 'data-hk-surface', 'page-header');
+        ensurePositionedForBefore(el, st);
+        clearMiss(el);
+        continue;
+      }
+
+      // Inside plain non-chat right sidebars (e.g. native inspector / iframe tracker), stop after popover/code/page-header
+      if (inRightPane && !inRightChatPane) continue;
+
+      const containsComposer = Boolean(el.querySelector('[data-hk-surface="composer"], textarea, [contenteditable="true"]'));
+      const hasInputOrFrame = containsComposer || Boolean(el.querySelector('iframe, webview'));
+      const multiMsg = containsMultipleMessageGroups(el);
+
+      // (a) Large-container / composer-ancestor / multi-message rule FIRST -> ALWAYS stage (transparent!)
+      //     regardless of border-radius or border so large rounded chat panels NEVER hide the background!
+      const isLargeChatContainer =
+        !isCodeBlockLike(el) &&
+        !isExplicitUser &&
+        rect.height >= vh * 0.45 &&
+        rect.width >= Math.max(260, chatWidth * 0.6);
+      const isFeedOrComposerWrapper =
+        !isCodeBlockLike(el) &&
+        !isExplicitUser &&
+        (containsComposer || multiMsg) &&
+        rect.width >= 240 &&
+        rect.height >= 120;
+
+      if (isLargeChatContainer || isFeedOrComposerWrapper) {
+        setAttrIfChanged(el, 'data-hk-surface', 'stage');
+        clearMiss(el);
+        continue;
+      }
+
+      // (b) Capped User Bubbles & In-flow Cards (tall code blocks already handled above by isCodeBlockLike)
+      const insideProtected = Boolean(el.closest('[data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="ai-prose"]'));
+      const looksLikeUserBubble = isExplicitUser || (
+        inChatColumn &&
+        rad >= 12 &&
+        rect.width <= Math.min(820, chatWidth * 0.84) &&
+        !el.querySelector('pre, table') &&
+        rect.left > chatLeft + chatWidth * 0.12
+      );
+      const fitsCompactBubble =
+        inChatColumn &&
+        rad >= 12 &&
+        rect.height <= 220 &&
+        rect.width <= Math.min(640, chatWidth * 0.78) &&
+        !el.querySelector('pre, table');
+      const canBeCardOrBubble =
+        !insideProtected &&
+        !hasInputOrFrame &&
+        !isScrollableY(st) &&
+        rad >= 8 &&
+        rect.width >= 44 &&
+        rect.width <= Math.min(960, chatWidth * 0.94) &&
+        (rect.height < vh * 0.45 || isExplicitUser || looksLikeUserBubble);
+
+      if (canBeCardOrBubble) {
+        clearMiss(el);
+        if (looksLikeUserBubble || fitsCompactBubble) {
+          setAttrIfChanged(el, 'data-hk-surface', 'bubble');
+          bubbleEls.push({ el, bottom: rect.bottom, height: rect.height });
+        } else {
+          setAttrIfChanged(el, 'data-hk-surface', 'card');
+        }
+        continue;
+      }
+
+      // (c) Stale-tag cleanup with 3-scan hysteresis when card/bubble/page-header no longer meets criteria
+      if (curSurf === 'card' || curSurf === 'bubble' || curSurf === 'page-header') {
+        recordMissAndMaybeClear(el, () => {
+          removeAttrIfPresent(el, 'data-hk-surface');
+          if (curSurf === 'page-header') {
+            removeAttrIfPresent(el, 'data-hk-pos-rel');
+            removeAttrIfPresent(el, 'data-hk-z0');
+          }
+        });
+      }
+    }
+
+    // Pass 4: AI Prose & Markdown Replies Detection (idempotent 4a + 4b, 3-scan hysteresis)
+    const aiProseEls = [];
+    const seenProse = new Set();
+
+    function getProseBounds(el) {
+      const chatPane = el.closest('[data-hk-surface="pane"][data-hk-chat-pane="1"]');
+      if (chatPane) {
+        const pr = chatPane.getBoundingClientRect();
+        return { left: pr.left, right: pr.right, width: Math.max(200, pr.width), inChatPane: true };
+      }
+      return { left: chatLeft, right: chatRight, width: chatWidth, inChatPane: false };
+    }
+
+    function isInNonChatRightPane(el) {
+      const p = el.closest('[data-hk-surface="pane"]');
+      return Boolean(p && p.getAttribute('data-hk-chat-pane') !== '1');
+    }
+
+    function isValidProseContainer(el, allowPadTolerance) {
+      if (!el || HK_OWN_IDS.has(el.id) || stageEl.contains(el)) return false;
+      if (sidebarEl && (el === sidebarEl || sidebarEl.contains(el))) return false;
+      if (isInNonChatRightPane(el)) return false;
+      if (isInsideOverlay(el) || isFullscreenModal(el, vw, vh)) return false;
+      if (hasProtectedSurfaceAncestor(el, false, true)) return false;
+      if (el.querySelector('textarea, [contenteditable="true"], iframe, webview')) return false;
+      const cur = el.getAttribute('data-hk-surface');
+      if (cur && cur !== 'ai-prose') return false;
+      const st = getComputedStyle(el);
+      if (isScrollableY(st)) return false;
+      const r = el.getBoundingClientRect();
+      const bounds = getProseBounds(el);
+      const padTol = (allowPadTolerance && el.getAttribute('data-hk-pad') === '1') ? 28 : 8;
+      if (r.width < 60 || r.height < 16) return false;
+      if (r.left < bounds.left - padTol || r.right > bounds.right + padTol) return false;
+      const txt = (el.textContent || '').trim();
+      return txt.length >= 2;
+    }
+
+    function markProseSeen(el, st, rect) {
+      setAttrIfChanged(el, 'data-hk-surface', 'ai-prose');
+      clearMiss(el);
+      ensurePositionedForBefore(el, st);
+      if (el.getAttribute('data-hk-pad') !== '1' && parseFloat(st.paddingLeft) < 8) {
+        setAttrIfChanged(el, 'data-hk-pad', '1');
+      }
+      if (!seenProse.has(el)) {
+        seenProse.add(el);
+        aiProseEls.push({ el, bottom: rect.bottom });
+      }
+    }
+
+    // 4a. Semantic markdown/prose containers first (never hop inner <-> outer if outer is already ai-prose!)
+    const semanticProse = document.body
+      ? document.body.querySelectorAll('[class*="prose"], [class*="markdown"], [data-role="assistant"], [data-message-author="assistant"], article')
+      : [];
+    for (let i = 0; i < semanticProse.length; i++) {
+      const el = semanticProse[i];
+      if (HK_OWN_IDS.has(el.id) || stageEl.contains(el)) continue;
+      if (sidebarEl && (el === sidebarEl || sidebarEl.contains(el))) continue;
+      if (isInNonChatRightPane(el)) continue;
+      if (isInsideOverlay(el) || isFullscreenModal(el, vw, vh)) continue;
+      if (hasProtectedSurfaceAncestor(el, false, true)) continue;
+
+      // If an outer ancestor is already tagged ai-prose, preserve the outer one & mark it seen!
+      const outerProse = el.parentElement ? el.parentElement.closest('[data-hk-surface="ai-prose"]') : null;
+      if (outerProse) {
+        if (isValidProseContainer(outerProse, true)) {
+          markProseSeen(outerProse, getComputedStyle(outerProse), outerProse.getBoundingClientRect());
+        }
+        continue;
+      }
+
+      if (!isValidProseContainer(el, true)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 90 || rect.height < 18) continue;
+      markProseSeen(el, getComputedStyle(el), rect);
+    }
+
+    // 4b. Structural fallback for utility-class AI prose blocks lacking "prose"/"markdown" class names
+    //     Idempotent: when leaf is already inside an ai-prose ancestor, mark that ancestor seen instead of skipping!
+    const mdLeaves = document.body
+      ? document.body.querySelectorAll('p, ul, ol, blockquote, h1, h2, h3, table')
+      : [];
+    for (let i = 0; i < mdLeaves.length; i++) {
+      const leaf = mdLeaves[i];
+      if (stageEl.contains(leaf)) continue;
+      if (sidebarEl && sidebarEl.contains(leaf)) continue;
+      if (isInNonChatRightPane(leaf)) continue;
+      if (isInsideOverlay(leaf)) continue;
+      if (hasProtectedSurfaceAncestor(leaf, false, true)) continue;
+      if (leaf.closest('[data-hk-surface="bubble"], [data-hk-surface="card"], [data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="popover"], [data-hk-surface="chrome"], [data-hk-surface="page-header"], pre')) continue;
+
+      const existingProse = leaf.closest('[data-hk-surface="ai-prose"]');
+      if (existingProse) {
+        if (isValidProseContainer(existingProse, true)) {
+          markProseSeen(existingProse, getComputedStyle(existingProse), existingProse.getBoundingClientRect());
+        }
+        continue;
+      }
+
+      const bounds = getProseBounds(leaf);
+      const lr = leaf.getBoundingClientRect();
+      if (lr.width < 60 || lr.height < 12 || lr.left < bounds.left - 8 || lr.right > bounds.right + 8) continue;
+
+      // Climb to the compact message/prose block wrapper without crossing scroll containers or multi-turn feeds
+      let candidate = leaf;
+      let cur = leaf.parentElement;
+      for (let depth = 0; depth < 4 && cur && cur !== document.body; depth++, cur = cur.parentElement) {
+        const cs = cur.getAttribute('data-hk-surface');
+        if (cs === 'stage' || (cs && PROSE_PROTECTED.has(cs))) break;
+        if (cur.getAttribute('data-hk-app-root') === '1' || cur.tagName === 'MAIN') break;
+        const cst = getComputedStyle(cur);
+        if (isScrollableY(cst)) break;
+        if (cur.querySelector('textarea, [contenteditable="true"], iframe, webview, [data-hk-surface="bubble"], [data-hk-surface="ai-prose"]')) break;
+        const cr = cur.getBoundingClientRect();
+        if (cr.width > Math.min(960, bounds.width * 0.92) || cr.left < bounds.left - 4 || cr.right > bounds.right + 4) break;
+        candidate = cur;
+      }
+
+      if (seenProse.has(candidate) || hasProtectedSurfaceAncestor(candidate, true, true)) continue;
+      const cr = candidate.getBoundingClientRect();
+      const cst = getComputedStyle(candidate);
+      if (cr.width < 80 || cr.height < 18) continue;
+
+      markProseSeen(candidate, cst, cr);
+    }
+
+    // (c) Stale-tag cleanup for ai-prose with 3-scan hysteresis (prevents transient oscillation!)
+    const allProseTagged = document.body ? document.body.querySelectorAll('[data-hk-surface="ai-prose"]') : [];
+    for (let i = 0; i < allProseTagged.length; i++) {
+      const el = allProseTagged[i];
+      if (!seenProse.has(el) || hasProtectedSurfaceAncestor(el, true, true)) {
+        recordMissAndMaybeClear(el, () => {
+          removeAttrIfPresent(el, 'data-hk-surface');
+          removeAttrIfPresent(el, 'data-hk-pad');
+          removeAttrIfPresent(el, 'data-hk-frost');
+          removeAttrIfPresent(el, 'data-hk-pos-rel');
+          removeAttrIfPresent(el, 'data-hk-z0');
+          visibleProseSet.delete(el);
+          if (proseIO) { try { proseIO.unobserve(el); } catch (_) {} }
+        });
+      }
+    }
+
+    // Apply viewport/recent <= 6 cap for ::before L2 frosted glass on AI reply cards
+    syncProseFrostCap();
+
+    // (d) Update latest-message contrast lift marker: short user bubbles ONLY (NEVER ai-prose!),
+    //     only mutating attributes when the target element actually changes.
+    let nextLatestBubble = null;
+    const shortBubbles = bubbleEls.filter((b) => b.height <= 220);
+    if (shortBubbles.length > 0) {
+      let latest = shortBubbles[0];
+      for (let i = 1; i < shortBubbles.length; i++) {
+        if (shortBubbles[i].bottom >= latest.bottom) latest = shortBubbles[i];
+      }
+      nextLatestBubble = latest.el;
+    }
+    const prevLatest = document.querySelectorAll('[data-hk-latest="1"]');
+    for (let i = 0; i < prevLatest.length; i++) {
+      if (prevLatest[i] !== nextLatestBubble) removeAttrIfPresent(prevLatest[i], 'data-hk-latest');
+    }
+    if (nextLatestBubble) setAttrIfChanged(nextLatestBubble, 'data-hk-latest', '1');
+
+    // Pass 5: Left Sidebar rows & active item (FIXED: cleans up stale sidebar-active on every scan!)
+    if (sidebarEl) {
+      const sNodes = sidebarEl.querySelectorAll('div, button, a, li, section, header');
+      for (let i = 0; i < sNodes.length; i++) {
+        const se = sNodes[i];
+        const prevSurf = se.getAttribute('data-hk-surface');
+        if (prevSurf === 'sidebar' || prevSurf === 'sidebar-inner') continue;
+
+        const sr = se.getBoundingClientRect();
+        if (sr.height < 18 || sr.height > 72 || sr.width < 40) {
+          if (prevSurf === 'sidebar-active' || prevSurf === 'sidebar-row') {
+            se.removeAttribute('data-hk-surface');
+          }
+          continue;
+        }
+
+        const sst = getComputedStyle(se);
+        const rad = parseFloat(sst.borderRadius) || 0;
+        const hasBorder = parseFloat(sst.borderTopWidth) > 0 && sst.borderTopColor !== 'rgba(0, 0, 0, 0)';
+        const bgM = sst.backgroundColor && sst.backgroundColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        const bgAlpha = bgM ? (bgM[4] === undefined ? 1 : +bgM[4]) : 0;
+        const isNeutralBg = Boolean(bgM && bgAlpha > 0.05 && Math.abs(+bgM[3] - +bgM[1]) < 16);
+        const hasFormInput = Boolean(se.querySelector('input, textarea'));
+
+        const explicitActive =
+          se.getAttribute('aria-selected') === 'true' ||
+          se.getAttribute('aria-current') === 'page' ||
+          se.getAttribute('aria-current') === 'true' ||
+          se.getAttribute('data-active') === 'true' ||
+          se.getAttribute('data-state') === 'active';
+
+        // Narrow heuristic fallback so search boxes & toolbar buttons don't get stuck as active.
+        // Track className snapshot while active to avoid 150ms flicker AND cleanly clear when selection changes.
+        const clsStr = typeof se.className === 'string' ? se.className : '';
+        const prevActiveCls = se.getAttribute('data-hk-active-cls');
+        const keptHeuristicActive = prevSurf === 'sidebar-active' && prevActiveCls !== null && clsStr === prevActiveCls;
+        const freshHeuristicActive = !hasFormInput && sr.height <= 56 && sr.width >= 110 && rad >= 6 && hasBorder && isNeutralBg;
+        const isActiveNow = explicitActive || keptHeuristicActive || freshHeuristicActive;
+
+        if (isActiveNow) {
+          if (prevSurf !== 'sidebar-active') se.setAttribute('data-hk-surface', 'sidebar-active');
+          if (!explicitActive && freshHeuristicActive && prevActiveCls === null) {
+            se.setAttribute('data-hk-active-cls', clsStr);
+          } else if (explicitActive && prevActiveCls !== null) {
+            se.removeAttribute('data-hk-active-cls');
+          }
+        } else if (prevSurf === 'sidebar-active') {
+          // CRITICAL FIX: Clean up stale sidebar-active when user switches items!
+          se.removeAttribute('data-hk-surface');
+          se.removeAttribute('data-hk-active-cls');
+        } else if (parseDarkOpaqueBg(sst.backgroundColor)) {
+          if (prevSurf !== 'sidebar-row') se.setAttribute('data-hk-surface', 'sidebar-row');
+        }
+      }
+    }
+
+    // Pass 6: Full-width Stage geometry (extends behind Left & Right sidebars!)
+    //         + Chat Decor Frame locked to the center chat viewport!
+    const stageTop = topChromeBottom;
+    const stageW = Math.max(300, vw);
+    const stageH = Math.max(300, vh - stageTop);
+
+    stageEl.style.left = '0px';
+    stageEl.style.top = stageTop + 'px';
+    stageEl.style.width = stageW + 'px';
+    stageEl.style.height = stageH + 'px';
+
+    if (decorFrameEl) {
+      decorFrameEl.style.setProperty('--hk-chat-left', chatLeft + 'px');
+      decorFrameEl.style.setProperty('--hk-chat-width', chatWidth + 'px');
+    }
+
+    lastLayout = {
+      chatLeft,
+      chatRight,
+      sidebarRight,
+      rightPaneLeft,
+      topChromeBottom,
+      rightOpen,
+      separatorRightX,
+      stage: { left: 0, top: stageTop, width: stageW, height: stageH },
+    };
+
+    renderCrispStarfield(stageW, stageH);
+    broadcastThemeState();
+  }
+
+  function dumpDiagnostics() {
+    const vw = window.innerWidth || 1920;
+    const vh = window.innerHeight || 1080;
+    const minW = vw * 0.30;
+    const minH = vh * 0.30;
+    const elements = [];
+    const floatingOverlays = [];
+    const overviewMatches = [];
+    const all = document.body ? document.body.querySelectorAll('*') : [];
+    for (let i = 0; i < all.length; i++) {
+      const el = all[i];
+      if (stageEl && (el === stageEl || stageEl.contains(el))) continue;
+      if (HK_OWN_IDS.has(el.id)) continue;
+      const r = el.getBoundingClientRect();
+      const st = getComputedStyle(el);
+      const clsRaw = typeof el.className === 'string' ? el.className : (el.className && el.className.baseVal ? el.className.baseVal : '');
+
+      // Semantic Overview diagnostic (概览/Overview + 审查/Review or 插件/Plugins, compact 160..680 x 120..760)
+      if (
+        (el.tagName === 'DIV' || el.tagName === 'SECTION') &&
+        overviewMatches.length < 8 &&
+        r.width >= 160 && r.width <= 680 &&
+        r.height >= 120 && r.height <= 760 &&
+        st.display !== 'none' && st.visibility !== 'hidden' && parseFloat(st.opacity) > 0 &&
+        hasOverviewContent(el)
+      ) {
+        const ancestors = [];
+        let p = el.parentElement;
+        for (let d = 0; d < 6 && p; d++, p = p.parentElement) {
+          const pst = getComputedStyle(p);
+          const pcls = typeof p.className === 'string' ? p.className : (p.className && p.className.baseVal ? p.className.baseVal : '');
+          const pr = p.getBoundingClientRect();
+          ancestors.push({
+            tag: p.tagName,
+            id: p.id || '',
+            className: pcls.slice(0, 120),
+            position: pst.position,
+            zIndex: pst.zIndex,
+            rect: {
+              left: Math.round(pr.left),
+              top: Math.round(pr.top),
+              width: Math.round(pr.width),
+              height: Math.round(pr.height),
+            },
+          });
+          if (p === document.body) break;
+        }
+        overviewMatches.push({
+          tag: el.tagName,
+          id: el.id || '',
+          className: clsRaw.slice(0, 120),
+          rect: {
+            left: Math.round(r.left),
+            top: Math.round(r.top),
+            width: Math.round(r.width),
+            height: Math.round(r.height),
+            right: Math.round(r.right),
+            bottom: Math.round(r.bottom),
+          },
+          position: st.position,
+          zIndex: st.zIndex,
+          role: el.getAttribute('role') || '',
+          ariaModal: el.getAttribute('aria-modal'),
+          bg: st.backgroundColor,
+          'data-hk-surface': el.getAttribute('data-hk-surface'),
+          ancestors,
+        });
+      }
+      const isExternalPortalChild = (() => {
+        let topAnc = el;
+        while (topAnc.parentElement && topAnc.parentElement !== document.body) topAnc = topAnc.parentElement;
+        return (
+          topAnc !== el &&
+          topAnc.parentElement === document.body &&
+          topAnc.id !== 'root' &&
+          topAnc.id !== 'app' &&
+          !topAnc.hasAttribute('data-hk-app-root') &&
+          !HK_OWN_IDS.has(topAnc.id)
+        );
+      })();
+      if (
+        (
+          ((st.position === 'fixed' || st.position === 'absolute') && r.width >= 80 && r.width <= 680 && r.height >= 30 && r.height <= 760) ||
+          (isExternalPortalChild && r.width >= 100 && r.width <= 700 && r.height >= 36 && r.height <= 800 && (getBgAlpha(st.backgroundColor) >= 0.05 || hasVisibleBorder(st)))
+        ) &&
+        floatingOverlays.length < 30
+      ) {
+        floatingOverlays.push({
+          tagName: el.tagName,
+          id: el.id || '',
+          role: el.getAttribute('role') || '',
+          className: clsRaw.slice(0, 120),
+          position: st.position,
+          zIndex: st.zIndex,
+          rect: {
+            left: Math.round(r.left),
+            top: Math.round(r.top),
+            width: Math.round(r.width),
+            height: Math.round(r.height),
+            right: Math.round(r.right),
+            bottom: Math.round(r.bottom),
+          },
+          backgroundColor: st.backgroundColor,
+          borderRadius: st.borderRadius,
+          borderTopWidth: st.borderTopWidth,
+          backdropFilter: st.backdropFilter,
+          'data-hk-surface': el.getAttribute('data-hk-surface'),
+          'data-hk-tooltip': el.getAttribute('data-hk-tooltip'),
+          textSample: (el.textContent || '').trim().slice(0, 60),
+        });
+      }
+      if (r.width < minW || r.height < minH) continue;
+      elements.push({
+        tagName: el.tagName,
+        className: clsRaw.slice(0, 120),
+        rect: {
+          left: Math.round(r.left),
+          top: Math.round(r.top),
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+          right: Math.round(r.right),
+          bottom: Math.round(r.bottom),
+        },
+        backgroundColor: st.backgroundColor,
+        backgroundImage: (st.backgroundImage || '').slice(0, 80),
+        borderRadius: st.borderRadius,
+        borderTopWidth: st.borderTopWidth,
+        'data-hk-surface': el.getAttribute('data-hk-surface'),
+      });
+    }
+    const stRect = stageEl ? stageEl.getBoundingClientRect() : null;
+    const dfRect = decorFrameEl ? decorFrameEl.getBoundingClientRect() : null;
+    const heroEl = stageEl ? stageEl.querySelector('.hk-hero-unit') : null;
+    const hrRect = heroEl ? heroEl.getBoundingClientRect() : null;
+    return {
+      version: '6.7.3-crystal-glass',
+      active: isThemeOn(),
+      clarity: currentClarity,
+      viewport: { width: vw, height: vh },
+      stage: stRect
+        ? { left: Math.round(stRect.left), top: Math.round(stRect.top), width: Math.round(stRect.width), height: Math.round(stRect.height) }
+        : lastLayout.stage,
+      decorFrameRect: dfRect
+        ? { left: Math.round(dfRect.left), top: Math.round(dfRect.top), width: Math.round(dfRect.width), height: Math.round(dfRect.height), right: Math.round(dfRect.right), bottom: Math.round(dfRect.bottom) }
+        : null,
+      heroRect: hrRect
+        ? { left: Math.round(hrRect.left), top: Math.round(hrRect.top), width: Math.round(hrRect.width), height: Math.round(hrRect.height), right: Math.round(hrRect.right), bottom: Math.round(hrRect.bottom) }
+        : null,
+      chatLeft: lastLayout.chatLeft,
+      chatRight: lastLayout.chatRight,
+      sidebarRight: lastLayout.sidebarRight,
+      rightPaneLeft: lastLayout.rightPaneLeft,
+      rightOpen: Boolean(lastLayout.rightOpen),
+      separatorRightX: lastLayout.separatorRightX ?? null,
+      floatingOverlays,
+      overviewMatches,
+      elements,
+    };
+  }
+
+  let scanTimer = null;
+  function scheduleScan() {
+    if (scanTimer) return;
+    scanTimer = setTimeout(() => {
+      scanTimer = null;
+      requestAnimationFrame(scanAndLayout);
+    }, 150);
+  }
+
+  function setClarity(val, announce) {
+    currentClarity = clampClarity(val);
+    document.documentElement.style.setProperty('--hk-bg-clarity', String(currentClarity));
+    try { localStorage.setItem(CLARITY_KEY, String(currentClarity)); } catch (_) {}
+    broadcastThemeState();
+    if (announce) {
+      showHkToast('✦ 背景清晰度：' + currentClarity.toFixed(2));
+    }
+  }
+
+  function cycleClarity() {
+    let idx = CLARITY_PRESETS.findIndex((p) => Math.abs(p.value - currentClarity) < 0.06);
+    const next = CLARITY_PRESETS[(idx + 1) % CLARITY_PRESETS.length];
+    setClarity(next.value, false);
+    showHkToast('✦ 衬底透明度：' + next.label);
+  }
+
+  function setEnabled(on) {
+    document.documentElement.classList.toggle('hakimi-theme-on', on);
+    try { localStorage.setItem(STORAGE_KEY, on ? '1' : '0'); } catch (_) {}
+    const btn = document.getElementById('hakimi-theme-toggle');
+    if (btn) btn.textContent = on ? '✦ 星轨 v6.7.3' : '✧ 原版';
+    broadcastThemeState();
+    if (on) scheduleScan();
+  }
+
+  function mount() {
+    if (document.getElementById('hakimi-theme-style')) return;
+
+    const style = document.createElement('style');
+    style.id = 'hakimi-theme-style';
+    style.textContent = CSS_TEXT;
+    document.head.append(style);
+
+    probeGlassCapability();
+    setupResizeSuspension();
+
+    stageEl = document.createElement('div');
+    stageEl.id = 'hakimi-theme-stage';
+    stageEl.innerHTML =
+      '<canvas class="hk-bg-canvas" data-asset="backdrop"></canvas>' +
+      '<canvas class="hk-stars-canvas"></canvas>' +
+      BG_SVG +
+      '<div class="hk-meteor"></div>' +
+      '<div class="hk-chat-decor-frame">' +
+      '  <div class="hk-props-layer">' +
+      '    <canvas class="hk-prop hk-ribbon" data-asset="ribbon"></canvas>' +
+      '    <div class="hk-pendant-wrap"><div class="hk-pendant-cord"></div><canvas class="hk-pendant" data-asset="pendant"></canvas></div>' +
+      '    <div class="hk-hourglass-unit">' +
+      '      <div class="hk-hg-thread"></div>' +
+             HG_ANCHOR_SVG +
+      '      <div class="hk-hg-glow"></div>' +
+             HG_RING_SVG +
+      '      <canvas class="hk-hourglass" data-asset="hourglass"></canvas>' +
+      '    </div>' +
+      '    <div class="hk-bl-group">' +
+      '      <canvas class="hk-cat" data-asset="cat"></canvas>' +
+      '      <div class="hk-lantern-wrap"><div class="hk-lantern-glow"></div><canvas class="hk-lantern" data-asset="lantern"></canvas></div>' +
+      '    </div>' +
+      '    <div class="hk-hero-unit">' +
+             HERO_BACK_SVG +
+      '      <canvas class="hk-hero" data-asset="hero"></canvas>' +
+             HERO_FRONT_SVG +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="hk-reading-veil"></div>' +
+         FRAME_SVG +
+      '</div>' +
+      BOKEH_HTML;
+    document.body.prepend(stageEl);
+
+    decorFrameEl = stageEl.querySelector('.hk-chat-decor-frame');
+    starsCanvasEl = stageEl.querySelector('.hk-stars-canvas');
+
+    stageEl.querySelectorAll('canvas[data-asset]').forEach((cv) => {
+      const key = cv.getAttribute('data-asset');
+      paintCutoutCanvas(cv, ASSETS[key]);
+    });
+
+    const btn = document.createElement('button');
+    btn.id = 'hakimi-theme-toggle';
+    btn.type = 'button';
+    btn.title = '左键切换哈基米星轨皮肤 v1.2；右键或 Shift+左键切换清晰度；Ctrl+Alt+Shift+H 复制诊断信息';
+    btn.addEventListener('click', (ev) => {
+      if (ev.shiftKey) {
+        ev.preventDefault();
+        cycleClarity();
+        return;
+      }
+      setEnabled(!isThemeOn());
+    });
+    btn.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cycleClarity();
+    });
+    document.body.append(btn);
+
+    let savedClarity = 1.0;
+    try {
+      const raw = localStorage.getItem(CLARITY_KEY);
+      if (raw !== null) savedClarity = clampClarity(raw);
+    } catch (_) {}
+    setClarity(savedClarity, false);
+
+    let saved = '1';
+    try { saved = localStorage.getItem(STORAGE_KEY) ?? '1'; } catch (_) {}
+    setEnabled(saved !== '0');
+
+    setupFileContextMenu();
+
+    // Expose lightweight control & diagnostics API for DevTools / user tweaking
+    try {
+      window.__hakimiTheme = {
+        version: '1.2.0-crystal-glass',
+        setEnabled,
+        setClarity: (v) => setClarity(v, true),
+        getState: () => ({ active: isThemeOn(), clarity: currentClarity }),
+        rescan: scanAndLayout,
+        dump: dumpDiagnostics,
+      };
+    } catch (_) {}
+
+    // Diagnostics hotkey: Ctrl+Alt+Shift+H copies large-element layout/surface JSON to clipboard
+    document.addEventListener('keydown', async (ev) => {
+      if (ev.ctrlKey && ev.altKey && ev.shiftKey && (ev.key === 'H' || ev.key === 'h' || ev.code === 'KeyH')) {
+        ev.preventDefault();
+        const payload = JSON.stringify(dumpDiagnostics(), null, 2);
+        await copyText(payload);
+        showHkToast('已复制 Hakimi 诊断信息');
+      }
+    }, true);
+
+    // Scan-loop guard + synchronous microtask fast-path for newly mounted popovers/portals (0ms before Frame 1!)
+    const isOwnNode = (n) => Boolean(n && n.nodeType === 1 && (HK_OWN_IDS.has(n.id) || (stageEl && stageEl.contains(n))));
+    const mo = new MutationObserver((records) => {
+      let needScan = false;
+      for (let i = 0; i < records.length; i++) {
+        const rec = records[i];
+        if (isOwnNode(rec.target)) continue;
+        if (rec.type === 'childList') {
+          let hasExternal = false;
+          for (let j = 0; j < rec.addedNodes.length; j++) {
+            const added = rec.addedNodes[j];
+            if (isOwnNode(added)) continue;
+            hasExternal = true;
+            if (added.nodeType === 1 && isOverlayCandidateNode(added)) {
+              classifyOverlaySubtree(added, false);
+            }
+          }
+          if (!hasExternal) {
+            for (let j = 0; j < rec.removedNodes.length; j++) {
+              if (!isOwnNode(rec.removedNodes[j])) { hasExternal = true; break; }
+            }
+          }
+          if (!hasExternal) continue;
+          needScan = true;
+        } else {
+          const dState = rec.target && rec.target.nodeType === 1 ? rec.target.getAttribute('data-state') : null;
+          if (
+            rec.type === 'attributes' &&
+            rec.attributeName === 'data-state' &&
+            (dState === 'open' || dState === 'delayed-open' || dState === 'instant-open') &&
+            isOverlayCandidateNode(rec.target)
+          ) {
+            classifyOverlaySubtree(rec.target, false);
+          }
+          needScan = true;
+        }
+      }
+      if (needScan) scheduleScan();
+    });
+    mo.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-selected', 'aria-current', 'data-active', 'data-state'],
+    });
+    document.addEventListener('click', (ev) => {
+      if (ev.target && isOwnNode(ev.target)) return;
+      const inTopBar = Boolean(
+        ev.target &&
+        ev.target.closest &&
+        ev.target.closest('[data-hk-surface="page-header"], [data-hk-surface="chrome"]')
+      );
+      if (inTopBar) {
+        requestAnimationFrame(scanAndLayout);
+        setTimeout(() => requestAnimationFrame(scanAndLayout), 60);
+      }
+      scheduleScan();
+    }, { passive: true, capture: true });
+    // Run an immediate layout pass on mount so initial classification happens right away
+    requestAnimationFrame(scanAndLayout);
+  }
+
+  /* --------------------------------------------------------------------------
+   * Star-Orbit File Context Menu & Toast (Preserved from v6.2, ::before Frost)
+   * -------------------------------------------------------------------------- */
+  let ipcRef = null;
+  try { ipcRef = require('electron').ipcRenderer; } catch (_) {}
+
+  function normalizeLocalPath(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    let s = raw.trim().replace(/^["'`(<\[{]+|["'`>\]})]+$/g, '');
+    if (!s) return null;
+    if (/^file:\/\//i.test(s)) {
+      try {
+        const u = new URL(s);
+        let p = decodeURIComponent(u.pathname || '');
+        if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
+        else if (u.host && /^[A-Za-z]:?$/.test(u.host)) p = u.host.replace(/:?$/, ':') + p;
+        s = p;
+      } catch (_) {
+        s = s.replace(/^file:\/\/\/?/i, '');
+        try { s = decodeURIComponent(s); } catch (__) {}
+      }
+    }
+    s = s.split('#')[0].split('?')[0].replace(/:\d+(?::\d+)?$/, '').trim();
+    if (/^[A-Za-z]:[\\/]/.test(s)) {
+      return s.replace(/\//g, '\\').replace(/\\{2,}/g, '\\');
+    }
+    return null;
+  }
+
+  function extractPathFromString(text) {
+    if (!text || typeof text !== 'string') return null;
+    const t = text.trim();
+    if (!t || t.length > 1024) return null;
+    const direct = normalizeLocalPath(t);
+    if (direct) return direct;
+    const mUri = t.match(/file:\/\/\/[^\s"'<>|]+/i);
+    if (mUri) {
+      const p = normalizeLocalPath(mUri[0]);
+      if (p) return p;
+    }
+    const mWin = t.match(/[A-Za-z]:[\\/][^\r\n"'<>|*?\t]+/);
+    if (mWin) {
+      const p = normalizeLocalPath(mWin[0].replace(/[.,;:!?)]+$/, ''));
+      if (p) return p;
+    }
+    return null;
+  }
+
+  function extractPathFromTarget(target) {
+    const attrs = ['href', 'data-path', 'data-filepath', 'data-file-path', 'data-uri', 'data-url', 'title', 'aria-label'];
+    let cur = target;
+    for (let depth = 0; depth < 7 && cur && cur !== document.body; depth++, cur = cur.parentElement) {
+      if (cur.getAttribute) {
+        for (const a of attrs) {
+          const v = cur.getAttribute(a);
+          const p = extractPathFromString(v);
+          if (p) return p;
+        }
+      }
+      try {
+        for (const k of Object.keys(cur)) {
+          if (k.startsWith('__reactProps$')) {
+            const props = cur[k];
+            if (props && typeof props === 'object') {
+              for (const pk of ['href', 'path', 'filePath', 'absolutePath', 'uri', 'url', 'title']) {
+                const p = extractPathFromString(props[pk]);
+                if (p) return p;
+              }
+            }
+          }
+        }
+      } catch (_) {}
+      const tag = cur.tagName;
+      if (tag === 'CODE' || tag === 'A' || tag === 'BUTTON' || tag === 'SPAN' || tag === 'MARK') {
+        const txt = (cur.textContent || '').trim();
+        if (txt.length >= 4 && txt.length <= 420 && (txt.includes(':\\') || txt.includes(':/') || /^file:\/\//i.test(txt))) {
+          const p = extractPathFromString(txt);
+          if (p) return p;
+        }
+      }
+    }
+    try {
+      const sel = window.getSelection ? String(window.getSelection()).trim() : '';
+      if (sel && sel.length >= 4 && sel.length <= 420) {
+        const p = extractPathFromString(sel);
+        if (p) return p;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function toFileUrl(winPath) {
+    const norm = winPath.replace(/\\/g, '/').replace(/^\/+/, '');
+    const parts = norm.split('/').map((seg, idx) => (idx === 0 && /^[A-Za-z]:$/.test(seg)) ? seg : encodeURIComponent(seg));
+    return 'file:///' + parts.join('/');
+  }
+
+  let toastTimer = null;
+  function showHkToast(msg) {
+    let el = document.getElementById('hakimi-file-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'hakimi-file-toast';
+      document.body.append(el);
+    }
+    el.textContent = msg;
+    el.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;';
+      document.body.append(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setupFileContextMenu() {
+    if (document.getElementById('hakimi-file-ctxmenu')) return;
+    const menu = document.createElement('div');
+    menu.id = 'hakimi-file-ctxmenu';
+    menu.innerHTML =
+      '<div class="hk-ctx-header"></div>' +
+      '<button type="button" class="hk-ctx-item" data-act="reveal"><span class="hk-ctx-icon">📂</span><span>在资源管理器中显示</span></button>' +
+      '<button type="button" class="hk-ctx-item" data-act="copy-path"><span class="hk-ctx-icon">📋</span><span>复制绝对路径</span></button>' +
+      '<button type="button" class="hk-ctx-item" data-act="copy-name"><span class="hk-ctx-icon">📄</span><span>复制文件名</span></button>';
+    document.body.append(menu);
+
+    const headerEl = menu.querySelector('.hk-ctx-header');
+    let currentPath = null;
+
+    function closeMenu() {
+      menu.classList.remove('open');
+      currentPath = null;
+    }
+
+    menu.addEventListener('click', async (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('.hk-ctx-item') : null;
+      if (!btn || !currentPath) return;
+      const act = btn.getAttribute('data-act');
+      const targetPath = currentPath;
+      closeMenu();
+      if (act === 'reveal') {
+        if (ipcRef) {
+          try {
+            await ipcRef.invoke('shell:reveal-in-file-picker', toFileUrl(targetPath));
+            showHkToast('✦ 已在资源管理器中打开');
+          } catch (err) {
+            console.warn('[hakimi-file-ctx] reveal failed:', err);
+            showHkToast('打开文件夹失败，已尝试复制路径');
+            await copyText(targetPath);
+          }
+        } else {
+          await copyText(targetPath);
+          showHkToast('✦ 已复制路径');
+        }
+      } else if (act === 'copy-path') {
+        const ok = await copyText(targetPath);
+        showHkToast(ok ? '✦ 已复制绝对路径' : '复制失败');
+      } else if (act === 'copy-name') {
+        const base = targetPath.split(/[\\/]/).filter(Boolean).pop() || targetPath;
+        const ok = await copyText(base);
+        showHkToast(ok ? '✦ 已复制文件名：' + base : '复制失败');
+      }
+    });
+
+    document.addEventListener('contextmenu', (ev) => {
+      if (menu.contains(ev.target)) return;
+      const filePath = extractPathFromTarget(ev.target);
+      if (!filePath) {
+        closeMenu();
+        return;
+      }
+      ev.preventDefault();
+      ev.stopPropagation();
+      currentPath = filePath;
+      const base = filePath.split(/[\\/]/).filter(Boolean).pop() || filePath;
+      headerEl.textContent = base;
+      headerEl.title = filePath;
+      menu.classList.add('open');
+      const mw = menu.offsetWidth || 236;
+      const mh = menu.offsetHeight || 136;
+      const x = Math.min(ev.clientX, Math.max(8, window.innerWidth - mw - 10));
+      const y = Math.min(ev.clientY, Math.max(8, window.innerHeight - mh - 10));
+      menu.style.left = x + 'px';
+      menu.style.top = y + 'px';
+    }, true);
+
+    document.addEventListener('mousedown', (ev) => {
+      if (menu.classList.contains('open') && !menu.contains(ev.target)) closeMenu();
+    }, true);
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && menu.classList.contains('open')) closeMenu();
+    }, true);
+    window.addEventListener('blur', closeMenu);
+    window.addEventListener('scroll', closeMenu, true);
+  }
+
+  if (document.body && document.head) mount();
+  else document.addEventListener('DOMContentLoaded', mount, { once: true });
+})();

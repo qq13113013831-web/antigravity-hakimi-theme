@@ -1,0 +1,16 @@
+# Staged / backup ASAR binaries (never commit binary app packages)
+*.staged
+*.tmp
+*.asar
+*.bak
+*.v62-bak
+*.hakimi-bak
+
+# Temporary verification / DOM dumps / local screenshot archive
+dom*.html
+_browser_dom.html
+verify_*.png
+.local_archive/
+*.log
+__pycache__/
+.edge-profile*/
