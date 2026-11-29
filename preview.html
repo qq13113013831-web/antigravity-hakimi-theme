@@ -584,6 +584,39 @@
       white-space: nowrap;
       overflow: hidden;
     }
+    /* pane-animation regression fixtures: clipped overflow shell + transform drawer */
+    .pv-anim-pane-shell {
+      position: fixed;
+      right: 0;
+      top: 44px;
+      width: 0;
+      height: 70vh;
+      overflow: hidden;
+      z-index: 28;
+      background: #101116;
+      transition: width 220ms ease;
+    }
+    .pv-anim-pane-shell.open { width: 360px; }
+    .pv-anim-pane-inner {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 360px;
+      height: 100%;
+      background: #101116;
+    }
+    .pv-anim-drawer {
+      position: fixed;
+      right: 0;
+      top: 44px;
+      width: 360px;
+      height: 70vh;
+      z-index: 28;
+      background: #101116;
+      transform: translateX(100%);
+      transition: transform 220ms ease;
+    }
+    .pv-anim-drawer.open { transform: translateX(0); }
     #stability-result.show { display: block; }
   </style>
 </head>
@@ -1863,6 +1896,156 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       });
     }
 
+    function paneAnimNextFrame() {
+      return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+
+    function waitForAnimTransition(el, timeoutMs) {
+      return new Promise((resolve) => {
+        let done = false;
+        let timer = null;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          el.removeEventListener('transitionend', onEnd);
+          if (timer) clearTimeout(timer);
+          resolve();
+        };
+        const onEnd = (ev) => {
+          if (ev.target === el) finish();
+        };
+        el.addEventListener('transitionend', onEnd);
+        timer = setTimeout(finish, timeoutMs || 1800);
+      });
+    }
+
+    function readPaneAnimState(paneEl) {
+      const decorEl = document.querySelector('#hakimi-theme-stage .hk-chat-decor-frame');
+      const heroEl = document.querySelector('#hakimi-theme-stage .hk-hero-unit');
+      const stageEl = document.getElementById('hakimi-theme-stage');
+      const sidebarEl = document.querySelector('aside.pv-sidebar');
+      if (!paneEl || !decorEl || !heroEl || !sidebarEl) {
+        return { ok: false, reason: 'missing-fixture-or-decor' };
+      }
+      const paneRect = paneEl.getBoundingClientRect();
+      const decorRect = decorEl.getBoundingClientRect();
+      const heroRect = heroEl.getBoundingClientRect();
+      const sidebarRight = Math.round(sidebarEl.getBoundingClientRect().right);
+      const paneLeft = Math.round(paneRect.left);
+      const decorRight = Math.round(decorRect.right);
+      const heroRight = Math.round(heroRect.right);
+      const cssWidth = parseFloat(decorEl.style.getPropertyValue('--hk-chat-width'));
+      const expectedWidth = paneLeft - sidebarRight;
+      const rightOpenAttr = stageEl ? stageEl.getAttribute('data-hk-right-open') : null;
+      const decorOk = decorRight <= paneLeft + 1;
+      const heroOk = heroRight <= paneLeft - 14;
+      const widthOk = Number.isFinite(cssWidth) && Math.abs(cssWidth - expectedWidth) <= 1;
+      const rightOpenOk = rightOpenAttr === '1';
+      return {
+        ok: decorOk && heroOk && widthOk && rightOpenOk,
+        paneLeft,
+        paneWidth: Math.round(paneRect.width),
+        sidebarRight,
+        decorRight,
+        heroRight,
+        cssWidth: Number.isFinite(cssWidth) ? cssWidth : null,
+        expectedWidth,
+        rightOpenAttr,
+        decorOk,
+        heroOk,
+        widthOk,
+        rightOpenOk,
+      };
+    }
+
+    async function runPaneAnimGeometryTest() {
+      const root = document.getElementById('root');
+      const theme = window.__hakimiTheme;
+      const decorEl = document.querySelector('#hakimi-theme-stage .hk-chat-decor-frame');
+      const heroEl = document.querySelector('#hakimi-theme-stage .hk-hero-unit');
+      if (!root || !theme || !decorEl || !heroEl) {
+        return { ok: false, reason: 'missing-runtime', clicks: 0, a: null, b: null };
+      }
+      const wasClosed = root.classList.contains('right-closed');
+      const wasSub = root.classList.contains('subagent-open');
+      let clicks = 0;
+      const clickProbe = () => { clicks++; };
+      document.addEventListener('click', clickProbe, true);
+
+      let shell = null;
+      let drawer = null;
+      try {
+        // Isolate the fixture: hide native right sidebar/subagent, keep left sidebar visible.
+        root.classList.remove('subagent-open');
+        root.classList.add('right-closed');
+        theme.rescan();
+        await paneAnimNextFrame();
+        await new Promise((resolve) => setTimeout(resolve, 80));
+
+        // (a) overflow:hidden shell animating width 0 -> 360 with a fixed 360px inner pane.
+        shell = document.createElement('div');
+        shell.id = 'pv-anim-pane-shell';
+        shell.className = 'pv-anim-pane-shell';
+        shell.setAttribute('data-panel', 'pane-anim-shell');
+        const shellInner = document.createElement('div');
+        shellInner.id = 'pv-anim-pane-inner';
+        shellInner.className = 'pv-anim-pane-inner';
+        shell.appendChild(shellInner);
+        document.body.appendChild(shell);
+        shell.getBoundingClientRect();
+        theme.rescan();
+        await paneAnimNextFrame();
+        const shellClosedState = readPaneAnimState(shell);
+        const shellEnd = waitForAnimTransition(shell, 1800);
+        shell.classList.add('open');
+        await shellEnd;
+        // Give the transitionend settle rAF + geometry sync two frames; no chat click.
+        await paneAnimNextFrame();
+        await new Promise((resolve) => setTimeout(resolve, 90));
+        const a = readPaneAnimState(shell);
+
+        shell.remove();
+        shell = null;
+        theme.rescan();
+        await paneAnimNextFrame();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        // (b) drawer animating transform: translateX(100%) -> translateX(0).
+        drawer = document.createElement('div');
+        drawer.id = 'pv-anim-drawer';
+        drawer.className = 'pv-anim-drawer';
+        drawer.setAttribute('data-panel', 'pane-anim-drawer');
+        document.body.appendChild(drawer);
+        drawer.getBoundingClientRect();
+        theme.rescan();
+        await paneAnimNextFrame();
+        const drawerClosedState = readPaneAnimState(drawer);
+        const drawerEnd = waitForAnimTransition(drawer, 1800);
+        drawer.classList.add('open');
+        await drawerEnd;
+        await paneAnimNextFrame();
+        await new Promise((resolve) => setTimeout(resolve, 90));
+        const b = readPaneAnimState(drawer);
+
+        const ok =
+          clicks === 0 &&
+          shellClosedState.rightOpenAttr !== '1' &&
+          drawerClosedState.rightOpenAttr !== '1' &&
+          a.ok &&
+          b.ok;
+        return { ok, clicks, a, b, shellClosedState, drawerClosedState };
+      } finally {
+        if (shell) shell.remove();
+        if (drawer) drawer.remove();
+        root.classList.toggle('subagent-open', wasSub);
+        root.classList.toggle('right-closed', wasClosed);
+        document.removeEventListener('click', clickProbe, true);
+        theme.rescan();
+        await paneAnimNextFrame();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
+
     async function runStabilitySelfTest() {
       const outEl = document.getElementById('stability-result');
       const noiseEl = document.getElementById('stability-noise');
@@ -1961,6 +2144,9 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         }
       }
 
+      // No-click regression: clipped overflow shell + transform drawer must settle the decor frame.
+      const paneAnimRes = await runPaneAnimGeometryTest();
+
       const panelOk = document.getElementById('mock-chat-panel')?.getAttribute('data-hk-surface') === 'stage';
       const utilAllOk = utilityStates.every(Boolean);
       const longAiEl = document.getElementById('mock-long-ai-reply');
@@ -1971,7 +2157,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const frostedCount = document.querySelectorAll('[data-hk-surface="ai-prose"][data-hk-frost="1"]').length;
       const frostCapOk = frostedCount > 0 && frostedCount <= 6;
 
-      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok) {
+      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && paneAnimRes.ok) {
         document.title = 'STABLE';
         if (outEl) {
           outEl.classList.add('show');
@@ -1982,6 +2168,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             '\ncustom_header=PASS(surf=' + customRes.surf + ',subSurf=' + customRes.subSurf + ',topChrome=' + customRes.topChromeSurf + ',alpha=' + customRes.alpha + ',hostBf=' + customRes.hostBf + ',beforeBf=' + customRes.beforeBf + ',fallback=' + customRes.isFb + ',mutedColor=' + customRes.mutedZincColor + ',mutedOp=' + customRes.mutedZincOpacity + ',codeShadow=' + customRes.cardCodeShadow + ')' +
             '\nsubagent_split=PASS(mainChatRight=' + subRes.mainChatRight + ',decorRight=' + subRes.decorRight + ',heroRight=' + subRes.heroRight + ',subPane=' + subRes.subPaneSurf + ',subCompBeforeBf=' + subRes.subCompBeforeBf + ',hdrMatch=' + (subRes.leftHdrBg === subRes.rightHdrBg) + ',overview=' + subRes.ovSurf + '@' + subRes.ovDtMs + 'ms,ovRole=' + subRes.ovRole + ',ovAriaModal=' + subRes.ovAriaModal + ',ovInner=' + subRes.ovInnerSurf + '/' + subRes.ovInnerBg + ',ovSubs=' + subRes.ovCustomSurf + '+' + subRes.ovSwarmSurf + ',ovTip=' + subRes.ovTooltip + ')' +
             '\nprompt_card=PASS(surf=' + promptRes.surf + ',alpha=' + promptRes.alpha + ',beforeBf=' + promptRes.beforeBf + ',cmd=' + promptRes.cmdSurf + ',taWrap=' + promptRes.taWrapSurf + ',opt4=' + promptRes.opt4Color + '@' + promptRes.opt4Op + ',subBeforeBf=' + promptRes.subBeforeBf + ',fbAlpha=' + promptRes.fbAlpha + ',resBeforeBf=' + promptRes.resBeforeBf + ')' +
+            '\npane_anim=PASS(overflowShell=' + paneAnimRes.a.decorRight + '<=' + (paneAnimRes.a.paneLeft + 1) + '&hero' + paneAnimRes.a.heroRight + '<=' + (paneAnimRes.a.paneLeft - 14) + '&w' + paneAnimRes.a.cssWidth + '/' + paneAnimRes.a.expectedWidth + ',transformDrawer=' + paneAnimRes.b.decorRight + '<=' + (paneAnimRes.b.paneLeft + 1) + '&hero' + paneAnimRes.b.heroRight + '<=' + (paneAnimRes.b.paneLeft - 14) + '&w' + paneAnimRes.b.cssWidth + '/' + paneAnimRes.b.expectedWidth + ',clicks=' + paneAnimRes.clicks + ')' +
             '\nsnapshot=' + snapshots[0];
         }
       } else {
@@ -1996,6 +2183,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           !customRes.ok ? ('custom_header=' + JSON.stringify(customRes)) : '',
           !subRes.ok ? ('subagent_split=' + JSON.stringify(subRes)) : '',
           !promptRes.ok ? ('prompt_card=' + JSON.stringify(promptRes)) : '',
+          !paneAnimRes.ok ? ('pane_anim=' + JSON.stringify(paneAnimRes)) : '',
         ].filter(Boolean).join(',');
         document.title = msg;
         if (outEl) {
@@ -2048,6 +2236,15 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           outEl.classList.add('show');
           outEl.textContent = (r.ok ? 'PROMPT_PASS ' : 'PROMPT_FAIL ') + JSON.stringify(r);
         }
+      } else if (location.search.includes('pane_anim_test=1')) {
+        runPaneAnimGeometryTest().then((r) => {
+          const outEl = document.getElementById('stability-result');
+          document.title = r.ok ? 'PANE_ANIM_PASS' : 'PANE_ANIM_FAIL';
+          if (outEl) {
+            outEl.classList.add('show');
+            outEl.textContent = (r.ok ? 'PANE_ANIM_PASS ' : 'PANE_ANIM_FAIL ') + JSON.stringify(r);
+          }
+        });
       } else if (location.search.includes('stability=1')) {
         runStabilitySelfTest();
       } else if (location.search.includes('browser_test=1')) {

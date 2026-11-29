@@ -57,10 +57,24 @@
   let lastLayout = {
     chatLeft: 0,
     chatRight: 0,
+    chatWidth: 0,
     sidebarRight: 0,
     rightPaneLeft: 0,
+    rightOpen: false,
     stage: null,
   };
+
+  // Lightweight geometry anchors refreshed by the heavy scan pass. They let the
+  // decor frame follow sidebar/pane animations every rAF without reclassifying DOM.
+  const layoutAnchors = {
+    sidebarEl: null,
+    mainChatColEl: null,
+    rightPanes: [],
+    dynamicRightPanes: [],
+    separators: [],
+  };
+  let geoTrackToken = 0;
+  let lastGeoEventTs = 0;
 
   function clampClarity(val) {
     const num = Number(val);
@@ -1206,21 +1220,303 @@
     return ir.width >= 80 && ir.height >= 20 && ir.height <= 64 && ir.top <= topChromeBottom + 160;
   }
 
+  function elementClassName(el) {
+    if (!el) return '';
+    if (typeof el.className === 'string') return el.className;
+    return el.className && el.className.baseVal ? el.className.baseVal : '';
+  }
+
+  function isPanelLikeElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.tagName === 'ASIDE') return true;
+    if (el.hasAttribute('data-panel') || el.hasAttribute('data-panel-id')) return true;
+    const surf = el.getAttribute('data-hk-surface');
+    if (surf === 'pane' || surf === 'pane-inner' || surf === 'sidebar' || surf === 'sidebar-inner') return true;
+    const cls = elementClassName(el);
+    return /(?:^|[\s_-])(sidebar|side-bar|pane|panel|drawer|inspector|subagent|right-rail|right-panel)(?:$|[\s_-])/i.test(cls);
+  }
+
+  // Immediate layout wrappers are observed for rect.left shifts as well as width
+  // changes. Keep this bounded: pane decorations never need to walk the whole tree.
+  function collectLayoutParents(el, maxDepth) {
+    const parents = [];
+    let cur = el ? el.parentElement : null;
+    let depth = 0;
+    while (cur && cur !== document.body && cur !== document.documentElement && depth < maxDepth) {
+      if (!HK_OWN_IDS.has(cur.id) && !(stageEl && stageEl.contains(cur))) parents.push(cur);
+      cur = cur.parentElement;
+      depth++;
+    }
+    return parents;
+  }
+
+  // Animating `overflow: hidden/clip` wrappers can be much narrower than a fixed
+  // width inner pane. Cache the clip chain so the rAF geometry pass stays cheap.
+  function collectClipAncestors(el) {
+    const clips = [];
+    let cur = el ? el.parentElement : null;
+    let depth = 0;
+    while (cur && cur !== document.body && cur !== document.documentElement && depth < 10) {
+      const st = getComputedStyle(cur);
+      if (
+        st.overflowX === 'hidden' || st.overflowX === 'clip' ||
+        st.overflowY === 'hidden' || st.overflowY === 'clip'
+      ) {
+        clips.push(cur);
+      }
+      cur = cur.parentElement;
+      depth++;
+    }
+    return clips;
+  }
+
+  function makeRightPaneEntry(el) {
+    return {
+      el,
+      clipChain: collectClipAncestors(el),
+      wrappers: collectLayoutParents(el, 2),
+    };
+  }
+
+  function getPaneVisibleLeft(el, clipChain, vw) {
+    if (!el || !el.isConnected) return vw;
+    const r = el.getBoundingClientRect();
+    if (r.width < 0.5 || r.height < 0.5) return vw;
+    let left = r.left;
+    let right = r.right;
+    let top = r.top;
+    let bottom = r.bottom;
+    if (clipChain) {
+      for (let i = 0; i < clipChain.length; i++) {
+        const clipEl = clipChain[i];
+        if (!clipEl || !clipEl.isConnected) continue;
+        const cr = clipEl.getBoundingClientRect();
+        if (cr.width <= 0 || cr.height <= 0) return vw;
+        if (cr.left > left) left = cr.left;
+        if (cr.right < right) right = cr.right;
+        if (cr.top > top) top = cr.top;
+        if (cr.bottom < bottom) bottom = cr.bottom;
+        if (right - left < 0.5 || bottom - top < 0.5) return vw;
+      }
+    }
+    if (left >= vw - 0.5 || right <= 0) return vw;
+    return left < 0 ? 0 : left;
+  }
+
+  function resolveMainChatCol(mainComposerEl, sidebarRight, rightPaneLeft, vw, vh) {
+    if (!mainComposerEl || !mainComposerEl.isConnected) return null;
+    const maxRight = rightPaneLeft < vw - 1 ? rightPaneLeft + 64 : vw;
+    let cur = mainComposerEl;
+    let best = null;
+    for (let depth = 0; depth < 8 && cur && cur !== document.body; depth++, cur = cur.parentElement) {
+      if (HK_OWN_IDS.has(cur.id) || (stageEl && stageEl.contains(cur))) break;
+      const r = cur.getBoundingClientRect();
+      if (r.width > vw * 0.9) break;
+      if (
+        r.height >= vh * 0.45 &&
+        r.width >= 240 &&
+        r.left >= sidebarRight - 24 &&
+        r.right <= maxRight + 64
+      ) {
+        best = cur;
+      }
+    }
+    return best;
+  }
+
+  function isLargeLayoutMutationTarget(el, vh) {
+    if (!el || el.nodeType !== 1) return false;
+    const r = el.getBoundingClientRect();
+    if (r.height >= vh * 0.35 && r.width >= 80) return true;
+    if (isPanelLikeElement(el) && r.height >= vh * 0.18) return true;
+    // Layout-sized wrapper immediately around a panel marker (e.g. an animating
+    // clip shell with width: 0 during the closed state).
+    if (r.height >= vh * 0.30 && r.width >= 40) {
+      let p = el.parentElement;
+      for (let depth = 0; depth < 2 && p; depth++, p = p.parentElement) {
+        if (isPanelLikeElement(p)) return true;
+      }
+    }
+    return false;
+  }
+
+  function isLayoutSizedTransitionTarget(el, vh) {
+    if (!el || el.nodeType !== 1) return false;
+    const r = el.getBoundingClientRect();
+    if (r.height >= vh * 0.30 || r.width >= 120) return true;
+    return isPanelLikeElement(el) && (r.height >= vh * 0.18 || r.width >= 160);
+  }
+
+  function isRightPaneCandidate(el, vw, vh) {
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    if (r.height < vh * 0.35) return false;
+    const panelLike = isPanelLikeElement(el);
+    if (r.width < 80) {
+      return panelLike && r.left >= vw * 0.35 && r.right >= vw * 0.5;
+    }
+    if (r.left < vw * 0.42) return false;
+    return panelLike || r.width <= vw * 0.62;
+  }
+
+  function registerGeometryCandidate(el) {
+    if (!el || el.nodeType !== 1 || !isThemeOn() || !stageEl) return;
+    if (HK_OWN_IDS.has(el.id) || stageEl.contains(el)) return;
+    const vw = window.innerWidth || 1920;
+    const vh = window.innerHeight || 1080;
+    if (!isRightPaneCandidate(el, vw, vh)) return;
+    const list = layoutAnchors.dynamicRightPanes;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].el === el) {
+        list[i].clipChain = collectClipAncestors(el);
+        return;
+      }
+    }
+    if (list.length >= 3) list.shift();
+    list.push(makeRightPaneEntry(el));
+  }
+
+  // O(1) background geometry sync: only anchor rect reads + CSS variable writes.
+  // Deliberately never calls renderCrispStarfield / scanAndLayout.
+  function syncDecorFrameGeometry() {
+    if (!isThemeOn() || !stageEl || !decorFrameEl) return false;
+    const vw = window.innerWidth || 1920;
+    const vh = window.innerHeight || 1080;
+
+    let chatLeft = 0;
+    const sidebarEl = layoutAnchors.sidebarEl;
+    if (sidebarEl && sidebarEl.isConnected) {
+      const sr = sidebarEl.getBoundingClientRect();
+      if (sr.width >= 1 && sr.height >= 1) chatLeft = sr.right;
+      else layoutAnchors.sidebarEl = null;
+    }
+    if (chatLeft < 0) chatLeft = 0;
+
+    let rightPaneLeft = vw;
+    const roots = layoutAnchors.rightPanes;
+    for (let i = 0; i < roots.length; i++) {
+      const entry = roots[i];
+      if (!entry || !entry.el || !entry.el.isConnected) continue;
+      const left = getPaneVisibleLeft(entry.el, entry.clipChain, vw);
+      if (left < rightPaneLeft) rightPaneLeft = left;
+    }
+    const dynamicRoots = layoutAnchors.dynamicRightPanes;
+    let dynWrite = 0;
+    for (let i = 0; i < dynamicRoots.length; i++) {
+      const entry = dynamicRoots[i];
+      if (!entry || !entry.el || !entry.el.isConnected) continue;
+      dynamicRoots[dynWrite++] = entry;
+      const left = getPaneVisibleLeft(entry.el, entry.clipChain, vw);
+      if (left < rightPaneLeft) rightPaneLeft = left;
+    }
+    dynamicRoots.length = dynWrite;
+
+    let separatorRightX = null;
+    const seps = layoutAnchors.separators;
+    for (let i = 0; i < seps.length; i++) {
+      const sep = seps[i];
+      if (!sep || !sep.isConnected) continue;
+      const sr = sep.getBoundingClientRect();
+      if (sr.width >= 1 && sr.width <= 20 && sr.height >= vh * 0.40 && sr.left < rightPaneLeft) {
+        rightPaneLeft = sr.left;
+        if (separatorRightX === null || sr.left < separatorRightX) separatorRightX = sr.left;
+      }
+    }
+    if (rightPaneLeft < 0) rightPaneLeft = 0;
+
+    const nextLeft = Math.round(chatLeft);
+    const nextRight = Math.round(rightPaneLeft);
+    const nextWidth = Math.max(240, nextRight - nextLeft);
+    const rightOpen = nextRight < vw - 1;
+    const nextSep = separatorRightX === null ? null : Math.round(separatorRightX);
+    if (
+      nextLeft === lastLayout.chatLeft &&
+      nextRight === lastLayout.rightPaneLeft &&
+      nextWidth === lastLayout.chatWidth &&
+      rightOpen === Boolean(lastLayout.rightOpen) &&
+      nextSep === (lastLayout.separatorRightX ?? null)
+    ) {
+      return false;
+    }
+
+    decorFrameEl.style.setProperty('--hk-chat-left', nextLeft + 'px');
+    decorFrameEl.style.setProperty('--hk-chat-width', nextWidth + 'px');
+    if (rightOpen) setAttrIfChanged(stageEl, 'data-hk-right-open', '1');
+    else removeAttrIfPresent(stageEl, 'data-hk-right-open');
+
+    lastLayout.chatLeft = nextLeft;
+    lastLayout.chatRight = nextRight;
+    lastLayout.chatWidth = nextWidth;
+    lastLayout.sidebarRight = nextLeft;
+    lastLayout.rightPaneLeft = nextRight;
+    lastLayout.rightOpen = rightOpen;
+    lastLayout.separatorRightX = nextSep;
+    return true;
+  }
+
+  // Bounded rAF settle loop for CSS width/flex/transform transitions. It stops
+  // after ~500ms or several stable frames, then one final classification scan
+  // cleans up pane/pane-inner/chat tags revealed by the animation.
+  function startGeometryTrack(durationMs) {
+    if (!isThemeOn() || !stageEl) return;
+    if (typeof requestAnimationFrame !== 'function') {
+      syncDecorFrameGeometry();
+      scheduleScan();
+      return;
+    }
+    const token = ++geoTrackToken;
+    const startedAt = performance.now();
+    const duration = Math.min(600, Math.max(120, Number(durationMs) || 500));
+    const deadline = startedAt + duration;
+    let stableFrames = 0;
+    let lastKey = '';
+    const step = () => {
+      if (token !== geoTrackToken) return;
+      syncDecorFrameGeometry();
+      const key = lastLayout.chatLeft + ':' + lastLayout.rightPaneLeft + ':' +
+        lastLayout.chatWidth + ':' + (lastLayout.rightOpen ? 1 : 0);
+      if (key === lastKey) stableFrames++;
+      else {
+        stableFrames = 0;
+        lastKey = key;
+      }
+      const now = performance.now();
+      if (now >= deadline || (stableFrames >= 8 && now - startedAt >= 220)) {
+        syncDecorFrameGeometry();
+        scheduleScan();
+        return;
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   let layoutRO = null;
   let roTargets = new Set();
   function syncLayoutObserver(targets) {
     if (typeof ResizeObserver !== 'function') return;
     if (!layoutRO) {
       layoutRO = new ResizeObserver((entries) => {
+        let dirty = false;
         for (let i = 0; i < entries.length; i++) {
           const ent = entries[i];
-          const w = Math.round(ent.contentRect ? ent.contentRect.width : ent.target.getBoundingClientRect().width);
-          const prevW = ent.target.__hkLastW;
-          ent.target.__hkLastW = w;
-          if (prevW !== undefined && Math.abs(w - prevW) >= 2) {
-            scheduleScan();
-            break;
+          const target = ent.target;
+          if (!target || !target.isConnected) continue;
+          const rect = target.getBoundingClientRect();
+          const w = Math.round(rect.width);
+          const l = Math.round(rect.left);
+          const prevW = target.__hkLastW;
+          const prevL = target.__hkLastL;
+          target.__hkLastW = w;
+          target.__hkLastL = l;
+          if (prevW !== undefined && (Math.abs(w - prevW) >= 1 || Math.abs(l - prevL) >= 1)) {
+            dirty = true;
           }
+        }
+        if (dirty) {
+          syncDecorFrameGeometry();
+          startGeometryTrack(450);
+          scheduleScan();
         }
       });
     }
@@ -1232,7 +1528,9 @@
     });
     nextSet.forEach((el) => {
       if (!roTargets.has(el)) {
-        el.__hkLastW = Math.round(el.getBoundingClientRect().width);
+        const rect = el.getBoundingClientRect();
+        el.__hkLastW = Math.round(rect.width);
+        el.__hkLastL = Math.round(rect.left);
         try { layoutRO.observe(el); } catch (_) {}
       }
     });
@@ -1255,6 +1553,7 @@
     let sidebarHeight = 0;
     let separatorRightX = null;
     const rightPanes = [];
+    const separatorEls = [];
 
     const nodes = document.body
       ? document.body.querySelectorAll('div, main, section, aside, nav, header, footer, article, button, form, pre')
@@ -1367,6 +1666,7 @@
         sr.left >= minRightLeft &&
         sr.right < vw - 160
       ) {
+        separatorEls.push(sep);
         separatorRightX = separatorRightX === null ? Math.round(sr.left) : Math.min(separatorRightX, Math.round(sr.left));
       }
     }
@@ -1460,6 +1760,8 @@
         rect: el.getBoundingClientRect(),
         hasEmbeddedFrame: Boolean(el.querySelector('iframe, webview')),
         hasChatComposer: Boolean(el.querySelector('[data-hk-surface="composer"]')),
+        clipChain: collectClipAncestors(el),
+        wrappers: collectLayoutParents(el, 2),
       }));
 
     const isInsideAnyRightPane = (node) => rightPaneRoots.some((p) => node === p.el || p.el.contains(node));
@@ -1487,7 +1789,10 @@
       if (rp.hasChatComposer) paneEl.setAttribute('data-hk-chat-pane', '1');
       else paneEl.removeAttribute('data-hk-chat-pane');
 
-      rightPaneLeft = Math.min(rightPaneLeft, Math.round(rp.rect.left));
+      // Clip-aware boundary: a fixed-width inner pane inside a narrower
+      // overflow:hidden/clip animating shell must report the visible left edge.
+      const paneVisibleLeft = getPaneVisibleLeft(paneEl, rp.clipChain, vw);
+      if (paneVisibleLeft < rightPaneLeft) rightPaneLeft = paneVisibleLeft;
 
       // Make intermediate opaque dark wrappers inside the right pane transparent
       // (preserve composer and page-header!)
@@ -1514,12 +1819,48 @@
     if (separatorRightX !== null) {
       rightPaneLeft = Math.min(rightPaneLeft, separatorRightX);
     }
+    rightPaneLeft = Math.min(vw, Math.max(0, Math.round(rightPaneLeft)));
 
-    const rightOpen = rightPaneRoots.length > 0 || rightPaneLeft < vw - 120;
+    const rightOpen = rightPaneLeft < vw - 1;
     if (rightOpen) setAttrIfChanged(stageEl, 'data-hk-right-open', '1');
     else removeAttrIfPresent(stageEl, 'data-hk-right-open');
 
-    syncLayoutObserver([sidebarEl, ...rightPaneRoots.map((p) => p.el)]);
+    // Refresh the lightweight geometry anchors used by syncDecorFrameGeometry()
+    // and observe pane roots, their immediate layout wrappers, chat col + separators.
+    layoutAnchors.sidebarEl = sidebarEl;
+    layoutAnchors.mainChatColEl = resolveMainChatCol(mainComposerEl, sidebarRight, rightPaneLeft, vw, vh);
+    layoutAnchors.rightPanes = rightPaneRoots;
+    layoutAnchors.separators = separatorEls;
+
+    const dyn = layoutAnchors.dynamicRightPanes;
+    let dynWrite = 0;
+    for (let i = 0; i < dyn.length; i++) {
+      const de = dyn[i];
+      if (!de || !de.el || !de.el.isConnected) continue;
+      if (!isRightPaneCandidate(de.el, vw, vh)) continue;
+      let covered = false;
+      for (let rIdx = 0; rIdx < rightPaneRoots.length; rIdx++) {
+        if (rightPaneRoots[rIdx].el === de.el) { covered = true; break; }
+      }
+      if (covered) continue;
+      de.clipChain = collectClipAncestors(de.el);
+      de.wrappers = collectLayoutParents(de.el, 2);
+      dyn[dynWrite++] = de;
+    }
+    dyn.length = dynWrite;
+
+    const observedTargets = [sidebarEl, layoutAnchors.mainChatColEl, ...separatorEls];
+    for (let rIdx = 0; rIdx < rightPaneRoots.length; rIdx++) {
+      observedTargets.push(rightPaneRoots[rIdx].el);
+      const wraps = rightPaneRoots[rIdx].wrappers;
+      for (let wIdx = 0; wIdx < wraps.length; wIdx++) observedTargets.push(wraps[wIdx]);
+    }
+    for (let dIdx = 0; dIdx < dyn.length; dIdx++) {
+      observedTargets.push(dyn[dIdx].el);
+      const wraps = dyn[dIdx].wrappers;
+      for (let wIdx = 0; wIdx < wraps.length; wIdx++) observedTargets.push(wraps[wIdx]);
+    }
+    syncLayoutObserver(observedTargets);
 
     const chatLeft = sidebarRight;
     const chatRight = rightPaneLeft;
@@ -1978,6 +2319,7 @@
     lastLayout = {
       chatLeft,
       chatRight,
+      chatWidth,
       sidebarRight,
       rightPaneLeft,
       topChromeBottom,
@@ -2282,6 +2624,10 @@
       };
     } catch (_) {}
 
+    // Strict scan-loop guard: any mutation/transition/animation authored by our
+    // own stage must never be able to feed the classifier again.
+    const isOwnNode = (n) => Boolean(n && n.nodeType === 1 && (HK_OWN_IDS.has(n.id) || (stageEl && stageEl.contains(n))));
+
     // Diagnostics hotkey: Ctrl+Alt+Shift+H copies large-element layout/surface JSON to clipboard
     document.addEventListener('keydown', async (ev) => {
       if (ev.ctrlKey && ev.altKey && ev.shiftKey && (ev.key === 'H' || ev.key === 'h' || ev.code === 'KeyH')) {
@@ -2292,10 +2638,40 @@
       }
     }, true);
 
+    // Keyboard-driven panel toggles (and any modified shortcut that may resize a
+    // side panel) start the lightweight settle loop immediately, no click needed.
+    document.addEventListener('keydown', (ev) => {
+      if (!ev || ev.repeat || isOwnNode(ev.target)) return;
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) {
+        startGeometryTrack(450);
+        scheduleScan();
+      }
+    }, true);
+
+    // Width / flex / transform transitions and keyframe-driven pane reveals.
+    const handleLayoutTransition = (ev) => {
+      const target = ev.target;
+      if (!target || target.nodeType !== 1 || isOwnNode(target)) return;
+      const now = performance.now();
+      if (ev.type === 'transitionrun' && now - lastGeoEventTs < 40) return;
+      lastGeoEventTs = now;
+      const vh = window.innerHeight || 1080;
+      if (!isLayoutSizedTransitionTarget(target, vh)) return;
+      registerGeometryCandidate(target);
+      syncDecorFrameGeometry();
+      startGeometryTrack(450);
+    };
+    document.addEventListener('transitionrun', handleLayoutTransition, true);
+    document.addEventListener('transitionend', handleLayoutTransition, true);
+    document.addEventListener('animationend', handleLayoutTransition, true);
+
     // Scan-loop guard + synchronous microtask fast-path for newly mounted popovers/portals (0ms before Frame 1!)
-    const isOwnNode = (n) => Boolean(n && n.nodeType === 1 && (HK_OWN_IDS.has(n.id) || (stageEl && stageEl.contains(n))));
+    const layoutMutationAttrs = new Set(['style', 'class', 'hidden', 'aria-expanded']);
     const mo = new MutationObserver((records) => {
       let needScan = false;
+      let layoutDirty = false;
+      const vw = window.innerWidth || 1920;
+      const vh = window.innerHeight || 1080;
       for (let i = 0; i < records.length; i++) {
         const rec = records[i];
         if (isOwnNode(rec.target)) continue;
@@ -2308,34 +2684,53 @@
             if (added.nodeType === 1 && isOverlayCandidateNode(added)) {
               classifyOverlaySubtree(added, false);
             }
+            if (added.nodeType === 1 && (isPanelLikeElement(added) || isRightPaneCandidate(added, vw, vh))) {
+              layoutDirty = true;
+            }
           }
           if (!hasExternal) {
             for (let j = 0; j < rec.removedNodes.length; j++) {
-              if (!isOwnNode(rec.removedNodes[j])) { hasExternal = true; break; }
+              const removed = rec.removedNodes[j];
+              if (isOwnNode(removed)) continue;
+              hasExternal = true;
+              if (removed.nodeType === 1 && isPanelLikeElement(removed)) layoutDirty = true;
             }
           }
           if (!hasExternal) continue;
           needScan = true;
         } else {
+          const attr = rec.attributeName;
+          if (layoutMutationAttrs.has(attr) && !isLargeLayoutMutationTarget(rec.target, vh)) {
+            // Tiny hover/button/icon animations never force a full scan.
+            continue;
+          }
           const dState = rec.target && rec.target.nodeType === 1 ? rec.target.getAttribute('data-state') : null;
           if (
             rec.type === 'attributes' &&
-            rec.attributeName === 'data-state' &&
+            attr === 'data-state' &&
             (dState === 'open' || dState === 'delayed-open' || dState === 'instant-open') &&
             isOverlayCandidateNode(rec.target)
           ) {
             classifyOverlaySubtree(rec.target, false);
           }
           needScan = true;
+          if (layoutMutationAttrs.has(attr) || attr === 'data-state') {
+            if (isLargeLayoutMutationTarget(rec.target, vh) || isPanelLikeElement(rec.target)) {
+              layoutDirty = true;
+            }
+          }
         }
       }
-      if (needScan) scheduleScan();
+      if (needScan) {
+        if (layoutDirty) startGeometryTrack(450);
+        scheduleScan();
+      }
     });
     mo.observe(document.body, {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['aria-selected', 'aria-current', 'data-active', 'data-state'],
+      attributeFilter: ['aria-selected', 'aria-current', 'aria-expanded', 'data-active', 'data-state', 'hidden', 'style', 'class'],
     });
     document.addEventListener('click', (ev) => {
       if (ev.target && isOwnNode(ev.target)) return;
