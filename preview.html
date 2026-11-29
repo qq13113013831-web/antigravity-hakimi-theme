@@ -606,6 +606,7 @@
       <button id="btn-fallback" class="pv-btn" type="button">软件光栅回退：关</button>
       <button id="btn-resizing" class="pv-btn" type="button">拖动卸霜态：关</button>
       <button id="btn-popover" class="pv-btn" type="button">测试弹层零闪烁</button>
+      <button id="btn-prompt" class="pv-btn" type="button">测试选择确认玻璃</button>
       <button id="btn-dump" class="pv-btn" type="button">复制诊断 JSON (Ctrl+Alt+Shift+H)</button>
     </div>
   </header>
@@ -1563,6 +1564,172 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       liveMockPopover = wrap;
     });
 
+    function createMockApprovalPrompt(idPrefix = 'mock-prompt') {
+      // Mimics exact Antigravity waiting-for-choice / command-approval card from user screenshot:
+      // transparent outer container in chat dock, header + <pre> cmd box + 4 numbered choices + 跳过 / 提交
+      const box = document.createElement('div');
+      box.id = idPrefix;
+      box.style.cssText = 'display:flex;flex-direction:column;gap:8px;width:100%;background:transparent;color:#f5f3ff;font-size:13px;';
+      box.innerHTML =
+        '<div style="display:flex;align-items:center;gap:6px;font-weight:500;">' +
+        '  <span>&gt;_</span>' +
+        '  <span>是否允许 upload v1.2 release zip via gh?</span>' +
+        '</div>' +
+        '<pre id="' + idPrefix + '-cmd" style="margin:0;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.20);font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:pre-wrap;">&amp; "C:\\Program Files\\GitHub CLI\\gh.exe" release upload v1.2 D:\\antigravity_workplace\\antigravity-hakimi-theme-v1.2.zip --clobber</pre>' +
+        '<div style="display:flex;flex-direction:column;gap:4px;">' +
+        '  <div tabindex="0" class="text-zinc-400 opacity-60" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;cursor:pointer;"><span>1</span><span>是，仅本次允许</span></div>' +
+        '  <div tabindex="0" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);cursor:pointer;"><span>2</span><span>是，并在当前对话中始终允许 \'&amp; "C:\\Program Files\\GitHub CLI\\gh.exe" ...\'</span></div>' +
+        '  <div tabindex="0" class="text-zinc-400 opacity-60" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;cursor:pointer;"><span>3</span><span>是，并始终允许 \'&amp; "C:\\Program Files\\GitHub CLI\\gh.exe" ...\'</span></div>' +
+        '  <div id="' + idPrefix + '-opt4" tabindex="0" class="text-zinc-400 opacity-60" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;cursor:pointer;"><span>4</span><span>No（告诉智能体改为执行什么操作）</span></div>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:2px;">' +
+        '  <button type="button" style="padding:5px 10px;border-radius:999px;background:transparent;border:0;color:inherit;cursor:pointer;">跳过</button>' +
+        '  <button type="button" style="padding:5px 14px;border-radius:999px;background:#4f8cff;border:0;color:#fff;font-weight:500;cursor:pointer;">提交 ↵</button>' +
+        '</div>';
+      return box;
+    }
+
+    let liveMockPrompt = null;
+    const btnPrompt = document.getElementById('btn-prompt');
+    function toggleLivePromptMock(forceOpen) {
+      const dock = document.querySelector('.pv-composer-dock');
+      const comp = document.getElementById('mock-composer');
+      if (!dock) return;
+      const shouldOpen = forceOpen === undefined ? !liveMockPrompt : Boolean(forceOpen);
+      if (!shouldOpen && liveMockPrompt) {
+        liveMockPrompt.remove();
+        liveMockPrompt = null;
+        if (comp) comp.style.display = '';
+        if (btnPrompt) btnPrompt.classList.remove('active');
+        if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+        return;
+      }
+      if (shouldOpen && !liveMockPrompt) {
+        if (comp) comp.style.display = 'none';
+        liveMockPrompt = createMockApprovalPrompt('mock-live-prompt');
+        dock.appendChild(liveMockPrompt);
+        if (btnPrompt) btnPrompt.classList.add('active');
+        if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+      }
+    }
+    if (btnPrompt) btnPrompt.addEventListener('click', () => toggleLivePromptMock());
+
+    function runApprovalPromptTest() {
+      const dock = document.querySelector('.pv-composer-dock');
+      const comp = document.getElementById('mock-composer');
+      if (!dock) return { ok: false, reason: 'no-dock' };
+
+      const wasCompDisplay = comp ? comp.style.display : '';
+      if (comp) comp.style.display = 'none';
+      const promptEl = createMockApprovalPrompt('mock-test-prompt');
+      dock.appendChild(promptEl);
+
+      // Also test option-4 expanded textarea inside prompt (must NOT create nested composer)
+      const taWrap = document.createElement('div');
+      taWrap.id = 'mock-test-prompt-tawrap';
+      taWrap.style.cssText = 'border:1px solid rgba(255,255,255,0.16);border-radius:10px;padding:6px 8px;min-height:54px;';
+      taWrap.innerHTML = '<textarea placeholder="告诉智能体改为执行什么操作..." style="width:100%;height:36px;background:transparent;border:0;color:#fff;"></textarea>';
+      promptEl.insertBefore(taWrap, promptEl.lastElementChild);
+
+      // Also test inside subagent right pane (must get prompt surface with zero nested ::before blur)
+      const wasSub = rootAppEl.classList.contains('subagent-open');
+      setSubagentOpen(true);
+      const subDock = document.querySelector('.pv-subagent-composer-dock');
+      const subComp = document.getElementById('mock-subagent-composer');
+      const wasSubCompDisplay = subComp ? subComp.style.display : '';
+      if (subComp) subComp.style.display = 'none';
+      const subPromptEl = createMockApprovalPrompt('mock-sub-prompt');
+      if (subDock) subDock.appendChild(subPromptEl);
+
+      if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+
+      const surf = promptEl.getAttribute('data-hk-surface');
+      const posRel = promptEl.getAttribute('data-hk-pos-rel');
+      const z0 = promptEl.getAttribute('data-hk-z0');
+      const pad = promptEl.getAttribute('data-hk-pad');
+      const hostBf = getComputedStyle(promptEl).backdropFilter;
+      const beforeBf = getComputedStyle(promptEl, '::before').backdropFilter;
+      const bg = getComputedStyle(promptEl).backgroundColor;
+      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+      const alpha = m ? (m[4] === undefined ? 1 : parseFloat(m[4])) : 1;
+      const cmdSurf = document.getElementById('mock-test-prompt-cmd')?.getAttribute('data-hk-surface');
+      const cmdBeforeBf = getComputedStyle(document.getElementById('mock-test-prompt-cmd'), '::before').backdropFilter;
+      const taWrapSurf = taWrap.getAttribute('data-hk-surface');
+      const opt4El = document.getElementById('mock-test-prompt-opt4');
+      const opt4Color = opt4El ? getComputedStyle(opt4El).color : '';
+      const opt4Op = opt4El ? parseFloat(getComputedStyle(opt4El).opacity) : 0;
+
+      const subSurf = subPromptEl.getAttribute('data-hk-surface');
+      const subBeforeBf = getComputedStyle(subPromptEl, '::before').backdropFilter;
+
+      // Test Fallback Leg 2 & Leg 3 on prompt surface
+      const hadFb = document.documentElement.hasAttribute('data-glass-fallback');
+      const hadRes = document.documentElement.hasAttribute('data-resizing');
+      document.documentElement.setAttribute('data-glass-fallback', '1');
+      const fbBeforeBf = getComputedStyle(promptEl, '::before').backdropFilter;
+      const fbBg = getComputedStyle(promptEl).backgroundColor;
+      const fbM = fbBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+      const fbAlpha = fbM ? (fbM[4] === undefined ? 1 : parseFloat(fbM[4])) : 1;
+      if (!hadFb) document.documentElement.removeAttribute('data-glass-fallback');
+
+      document.documentElement.setAttribute('data-resizing', '1');
+      const resBeforeBf = getComputedStyle(promptEl, '::before').backdropFilter;
+      if (!hadRes) document.documentElement.removeAttribute('data-resizing');
+
+      const isFb = hadFb || hadRes;
+      const frostOk = isFb ? beforeBf === 'none' : (beforeBf.includes('blur(18px)') && Math.abs(alpha - 0.46) < 0.03);
+      const ok =
+        surf === 'prompt' &&
+        posRel === '1' &&
+        z0 === '1' &&
+        pad === '1' &&
+        hostBf === 'none' &&
+        frostOk &&
+        cmdSurf === 'code' &&
+        cmdBeforeBf === 'none' &&
+        taWrapSurf === null &&
+        opt4Color === 'rgb(226, 220, 251)' &&
+        opt4Op >= 0.91 &&
+        subSurf === 'prompt' &&
+        subBeforeBf === 'none' &&
+        fbBeforeBf === 'none' &&
+        fbAlpha >= 0.90 &&
+        resBeforeBf === 'none';
+
+      // Cleanup & verify stale removal
+      promptEl.remove();
+      subPromptEl.remove();
+      if (comp) comp.style.display = wasCompDisplay;
+      if (subComp) subComp.style.display = wasSubCompDisplay;
+      if (!wasSub && !location.search.includes('subagent_test=1') && !location.search.includes('subagent_view=1')) {
+        setSubagentOpen(false);
+      } else if (window.__hakimiTheme) {
+        window.__hakimiTheme.rescan();
+      }
+
+      return {
+        ok,
+        surf,
+        posRel,
+        z0,
+        pad,
+        hostBf,
+        beforeBf,
+        bg,
+        alpha: Number(alpha.toFixed(3)),
+        cmdSurf,
+        cmdBeforeBf,
+        taWrapSurf,
+        opt4Color,
+        opt4Op: Number(opt4Op.toFixed(2)),
+        subSurf,
+        subBeforeBf,
+        fbBeforeBf,
+        fbAlpha: Number(fbAlpha.toFixed(3)),
+        resBeforeBf,
+      };
+    }
+
     function runPopoverInstantTest() {
       return new Promise((resolve) => {
         const t0 = performance.now();
@@ -1705,10 +1872,11 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         return;
       }
 
-      // First run the dynamic Radix popover + plain-DOM tooltip + Customizations header + Subagent/Overview checks
+      // First run the dynamic Radix popover + plain-DOM tooltip + Customizations header + Subagent/Overview + Prompt checks
       const popRes = await runPopoverInstantTest();
       const customRes = runCustomHeaderTest();
       const subRes = await runSubagentAndOverviewTest();
+      const promptRes = runApprovalPromptTest();
 
       // Verify close -> reopen right-sidebar toggle transitions cleanly before 10-scan stability loop
       applyRightSidebarMode(1); // closed
@@ -1803,7 +1971,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const frostedCount = document.querySelectorAll('[data-hk-surface="ai-prose"][data-hk-frost="1"]').length;
       const frostCapOk = frostedCount > 0 && frostedCount <= 6;
 
-      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && rightSidebarOk && customRes.ok && subRes.ok) {
+      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok) {
         document.title = 'STABLE';
         if (outEl) {
           outEl.classList.add('show');
@@ -1813,6 +1981,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             '\nright_sidebar=PASS(rightPaneLeft=' + diagOpen.rightPaneLeft + ',rightRectLeft=' + Math.round(rightRect.left) + ',decorRight=' + Math.round(decorRect.right) + ',heroRight=' + Math.round(heroRect.right) + ',clearance=' + (diagOpen.rightPaneLeft - Math.round(heroRect.right)) + 'px,closedOk=' + closedRightOk + ',posRel=' + panePosRel + ',z0=' + paneZ0 + ',fallback=' + isFallbackActive + ',paneBg=' + paneBg + ',hostBf=' + paneHostBf + ',beforeBf=' + paneBeforeBf + ')' +
             '\ncustom_header=PASS(surf=' + customRes.surf + ',subSurf=' + customRes.subSurf + ',topChrome=' + customRes.topChromeSurf + ',alpha=' + customRes.alpha + ',hostBf=' + customRes.hostBf + ',beforeBf=' + customRes.beforeBf + ',fallback=' + customRes.isFb + ',mutedColor=' + customRes.mutedZincColor + ',mutedOp=' + customRes.mutedZincOpacity + ',codeShadow=' + customRes.cardCodeShadow + ')' +
             '\nsubagent_split=PASS(mainChatRight=' + subRes.mainChatRight + ',decorRight=' + subRes.decorRight + ',heroRight=' + subRes.heroRight + ',subPane=' + subRes.subPaneSurf + ',subCompBeforeBf=' + subRes.subCompBeforeBf + ',hdrMatch=' + (subRes.leftHdrBg === subRes.rightHdrBg) + ',overview=' + subRes.ovSurf + '@' + subRes.ovDtMs + 'ms,ovRole=' + subRes.ovRole + ',ovAriaModal=' + subRes.ovAriaModal + ',ovInner=' + subRes.ovInnerSurf + '/' + subRes.ovInnerBg + ',ovSubs=' + subRes.ovCustomSurf + '+' + subRes.ovSwarmSurf + ',ovTip=' + subRes.ovTooltip + ')' +
+            '\nprompt_card=PASS(surf=' + promptRes.surf + ',alpha=' + promptRes.alpha + ',beforeBf=' + promptRes.beforeBf + ',cmd=' + promptRes.cmdSurf + ',taWrap=' + promptRes.taWrapSurf + ',opt4=' + promptRes.opt4Color + '@' + promptRes.opt4Op + ',subBeforeBf=' + promptRes.subBeforeBf + ',fbAlpha=' + promptRes.fbAlpha + ',resBeforeBf=' + promptRes.resBeforeBf + ')' +
             '\nsnapshot=' + snapshots[0];
         }
       } else {
@@ -1826,6 +1995,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           !rightSidebarOk ? ('right_sidebar=' + JSON.stringify({ closedRightOk, rightPaneLeft: diagOpen.rightPaneLeft, rightLeft: rightRect && Math.round(rightRect.left), decorRight: decorRect && Math.round(decorRect.right), heroRight: heroRect && Math.round(heroRect.right), rightOpen: diagOpen.rightOpen, panePosRel, paneZ0, paneHostBf, paneBeforeBf, paneBg, isFallbackActive })) : '',
           !customRes.ok ? ('custom_header=' + JSON.stringify(customRes)) : '',
           !subRes.ok ? ('subagent_split=' + JSON.stringify(subRes)) : '',
+          !promptRes.ok ? ('prompt_card=' + JSON.stringify(promptRes)) : '',
         ].filter(Boolean).join(',');
         document.title = msg;
         if (outEl) {
@@ -1867,6 +2037,16 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         if (outEl) {
           outEl.classList.add('show');
           outEl.textContent = (r.ok ? 'CUSTOM_HEADER_PASS ' : 'CUSTOM_HEADER_FAIL ') + JSON.stringify(r);
+        }
+      } else if (location.search.includes('prompt_view=1')) {
+        toggleLivePromptMock(true);
+      } else if (location.search.includes('prompt_test=1')) {
+        const r = runApprovalPromptTest();
+        const outEl = document.getElementById('stability-result');
+        document.title = r.ok ? 'PROMPT_PASS' : 'PROMPT_FAIL';
+        if (outEl) {
+          outEl.classList.add('show');
+          outEl.textContent = (r.ok ? 'PROMPT_PASS ' : 'PROMPT_FAIL ') + JSON.stringify(r);
         }
       } else if (location.search.includes('stability=1')) {
         runStabilitySelfTest();

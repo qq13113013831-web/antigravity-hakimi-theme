@@ -21,8 +21,8 @@
 
   const SKIP_ROLES = new Set(['dialog', 'alertdialog', 'menu', 'menubar', 'listbox', 'tooltip', 'combobox']);
   const HK_OWN_IDS = new Set(['hakimi-theme-stage', 'hakimi-theme-toggle', 'hakimi-file-ctxmenu', 'hakimi-file-toast']);
-  const NON_PROSE_PROTECTED = new Set(['bubble', 'card', 'code', 'composer', 'popover', 'sidebar', 'pane', 'chrome', 'page-header']);
-  const PROSE_PROTECTED = new Set(['ai-prose', 'bubble', 'card', 'code', 'composer', 'popover', 'sidebar', 'pane', 'chrome', 'page-header']);
+  const NON_PROSE_PROTECTED = new Set(['bubble', 'card', 'code', 'composer', 'prompt', 'popover', 'sidebar', 'pane', 'chrome', 'page-header']);
+  const PROSE_PROTECTED = new Set(['ai-prose', 'bubble', 'card', 'code', 'composer', 'prompt', 'popover', 'sidebar', 'pane', 'chrome', 'page-header']);
   const BOUND_IFRAMES = new WeakSet();
   const MAX_FROST_PROSE = 6;
   const OBSERVED_PROSE = new WeakSet();
@@ -751,7 +751,7 @@
     if (el.getAttribute('data-hk-surface') === 'stage') return false;
     if (!st) st = getComputedStyle(el);
     if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return false;
-    if (el.closest('[data-hk-surface="pane"], [data-hk-surface="sidebar"], [data-hk-surface="ai-prose"], [data-hk-surface="card"]')) return false;
+    if (el.closest('[data-hk-surface="pane"], [data-hk-surface="sidebar"], [data-hk-surface="ai-prose"], [data-hk-surface="card"], [data-hk-surface="prompt"]')) return false;
     if (!parseDarkOpaqueBg(st.backgroundColor) && !hasVisibleBorder(st)) return false;
     return hasOverviewContent(el);
   }
@@ -839,6 +839,7 @@
     const selfSurf = el.getAttribute('data-hk-surface');
     if (
       selfSurf === 'composer' ||
+      selfSurf === 'prompt' ||
       selfSurf === 'chrome' ||
       selfSurf === 'page-header' ||
       selfSurf === 'pane' ||
@@ -857,7 +858,7 @@
     if (isCompactOverviewSurface(el, st, rect)) return true;
     if (isFullscreenModal(el, vw, vh)) return false;
     if (isTransparentClickAwayBackdrop(el, st, rect, vw, vh)) return false;
-    if (el.closest('[data-hk-surface="composer"], [data-hk-surface="chrome"], [data-hk-surface="code"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"]')) {
+    if (el.closest('[data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="chrome"], [data-hk-surface="code"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"]')) {
       return false;
     }
     if (hasVisibleInputOrFrame(el)) return false;
@@ -1015,6 +1016,189 @@
     return Math.max(r, g, b) <= 68;
   }
 
+  const PROMPT_BTN_RE = /^(提交|跳过|请求重试|附带备注拒绝|仅本次允许|始终允许|允许|拒绝|submit|skip|ask to retry|deny with note|allow(?:\s+(?:once|this time))?|deny|reject)(?:\s|$)/i;
+  const PROMPT_SEMANTIC_RE = /是否允许|仅本次允许|始终允许|当前对话中允许|告诉智能体|选择一个或多个选项|其他回答|允许本次下载|权限审批|Allow read access|Allow write access|Allow the browser agent|Yes,\s*allow|always allow|tell the agent|Select one or more options|Other answer|Permission approval/i;
+  const PROMPT_POS_BTN_RE = /^(提交|允许|运行|确认|submit|allow|run|confirm)(?:\s|$)/i;
+  const PROMPT_NEG_BTN_RE = /^(跳过|拒绝|取消|skip|deny|reject|cancel)(?:\s|$)/i;
+
+  function normalizeBtnLabel(el) {
+    return (el && el.textContent ? el.textContent : '')
+      .replace(/[↵⏎↩]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function hasPromptChoiceControls(el) {
+    if (!el || !el.querySelectorAll) return false;
+    const ariaChoices = el.querySelectorAll('[role="radio"], [role="checkbox"], [role="option"], input[type="radio"], input[type="checkbox"]');
+    if (ariaChoices.length >= 2) return true;
+    const rows = el.querySelectorAll('button, [role="button"], [tabindex], li, label, div');
+    let has1 = false;
+    let has2 = false;
+    const lim = Math.min(rows.length, 90);
+    for (let i = 0; i < lim; i++) {
+      const r = rows[i];
+      if (!r || r.closest('pre, code')) continue;
+      const rr = r.getBoundingClientRect();
+      if (rr.height < 18 || rr.height > 120 || rr.width < 120) continue;
+      const t = normalizeBtnLabel(r);
+      if (t.length < 3 || t.length > 260) continue;
+      if (/^1(?:\s|[.)、])/.test(t)) has1 = true;
+      else if (/^2(?:\s|[.)、])/.test(t)) has2 = true;
+      if (has1 && has2) return true;
+    }
+    return false;
+  }
+
+  function hasDualDecisionButtons(el) {
+    if (!el || !el.querySelectorAll) return false;
+    const btns = el.querySelectorAll('button, [role="button"]');
+    let hasPos = false;
+    let hasNeg = false;
+    for (let i = 0; i < btns.length; i++) {
+      const lbl = normalizeBtnLabel(btns[i]);
+      if (!lbl || lbl.length > 28) continue;
+      if (PROMPT_POS_BTN_RE.test(lbl)) hasPos = true;
+      if (PROMPT_NEG_BTN_RE.test(lbl)) hasNeg = true;
+      if (hasPos && hasNeg) break;
+    }
+    if (!hasPos || !hasNeg) return false;
+    const txt = (el.textContent || '').slice(0, 400);
+    return Boolean(el.querySelector('pre, code')) || /[?？]|是否允许|Allow\s|Confirm|确认/.test(txt);
+  }
+
+  function isPromptEvidence(el) {
+    if (!el) return false;
+    const txt = el.textContent || '';
+    if (PROMPT_SEMANTIC_RE.test(txt)) return true;
+    if (hasPromptChoiceControls(el)) return true;
+    return hasDualDecisionButtons(el);
+  }
+
+  function hasPromptHeaderOrCmd(el) {
+    if (!el) return false;
+    if (el.querySelector('pre, code, h1, h2, h3, h4')) return true;
+    return /是否允许|Allow\s|Confirm|确认|[?？]/.test((el.textContent || '').slice(0, 280));
+  }
+
+  function isPromptStopBoundary(cur, st, rect, vw, vh, maxW, maxH) {
+    if (!cur || cur === document.body || cur === document.documentElement) return true;
+    if (HK_OWN_IDS.has(cur.id) || (stageEl && stageEl.contains(cur))) return true;
+    if (cur.tagName === 'MAIN' || cur.hasAttribute('data-hk-app-root')) return true;
+    const surf = cur.getAttribute('data-hk-surface');
+    if (surf === 'sidebar' || surf === 'pane' || surf === 'chrome' || surf === 'page-header' || surf === 'popover' || surf === 'code') {
+      return true;
+    }
+    if (isFullscreenModal(cur, vw, vh)) return true;
+    if (rect.width > maxW || rect.height > maxH) return true;
+    if (isScrollableY(st) && rect.height > vh * 0.55) return true;
+    if (cur.querySelector('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], article, [data-role="user"], [data-role="assistant"], [data-message-author]')) return true;
+    if (cur.querySelectorAll('[class*="prose"], [class*="markdown"]').length >= 2) return true;
+    return false;
+  }
+
+  function detectAndTagPrompts(vw, vh, sidebarEl, chatWidth) {
+    const maxH = Math.min(720, Math.round(vh * 0.72));
+    const maxW = Math.min(1060, Math.max(chatWidth + 32, 700));
+    const btns = document.body ? document.body.querySelectorAll('button, [role="button"]') : [];
+    const candidates = [];
+
+    for (let i = 0; i < btns.length; i++) {
+      const btn = btns[i];
+      if (!btn || HK_OWN_IDS.has(btn.id) || (stageEl && stageEl.contains(btn))) continue;
+      if (sidebarEl && sidebarEl.contains(btn)) continue;
+      if (isInsideOverlay(btn)) continue;
+      const paneAnc = btn.closest('[data-hk-surface="pane"]');
+      if (paneAnc && paneAnc.getAttribute('data-hk-chat-pane') !== '1') continue;
+
+      const lbl = normalizeBtnLabel(btn);
+      if (!lbl || lbl.length > 28 || !PROMPT_BTN_RE.test(lbl)) continue;
+
+      const br = btn.getBoundingClientRect();
+      if (br.width < 16 || br.height < 14) continue;
+
+      let basePrompt = null;
+      let cur = btn.parentElement;
+      for (let depth = 0; depth < 8 && cur; depth++, cur = cur.parentElement) {
+        const cst = getComputedStyle(cur);
+        const cr = cur.getBoundingClientRect();
+        if (isPromptStopBoundary(cur, cst, cr, vw, vh, maxW, maxH)) break;
+        if (cr.width >= 220 && cr.height >= 72 && isPromptEvidence(cur)) {
+          basePrompt = cur;
+          break;
+        }
+      }
+      if (!basePrompt) continue;
+
+      let chosen = basePrompt;
+      let chosenRect = basePrompt.getBoundingClientRect();
+      const baseHasHeader = hasPromptHeaderOrCmd(basePrompt);
+      let parent = basePrompt.parentElement;
+      for (let up = 0; up < 2 && parent; up++, parent = parent.parentElement) {
+        const pst = getComputedStyle(parent);
+        const pr = parent.getBoundingClientRect();
+        if (isPromptStopBoundary(parent, pst, pr, vw, vh, maxW, maxH)) break;
+        const sepComposer = parent.querySelector('[data-hk-surface="composer"]');
+        if (sepComposer && !chosen.contains(sepComposer)) break;
+
+        const isTightVisualWrap =
+          parent.children.length === 1 &&
+          pr.height <= chosenRect.height + 36 &&
+          pr.width <= chosenRect.width + 36 &&
+          (hasVisibleBorder(pst) || parseFloat(pst.borderRadius) >= 8 || parseDarkOpaqueBg(pst.backgroundColor));
+        const addsMissingHeader =
+          !baseHasHeader &&
+          pr.height <= chosenRect.height + 240 &&
+          hasPromptHeaderOrCmd(parent);
+
+        if (isTightVisualWrap || addsMissingHeader) {
+          chosen = parent;
+          chosenRect = pr;
+          if (hasPromptHeaderOrCmd(chosen) && !isTightVisualWrap) break;
+        } else {
+          break;
+        }
+      }
+
+      if (!candidates.includes(chosen)) candidates.push(chosen);
+    }
+
+    const promptRoots = candidates.filter((el) => !candidates.some((other) => other !== el && other.contains(el)));
+
+    // Clean up stale prompt tags when user submits/skips and prompt unmounts or morphs back
+    const prevPrompts = document.body ? document.body.querySelectorAll('[data-hk-surface="prompt"]') : [];
+    for (let i = 0; i < prevPrompts.length; i++) {
+      const pe = prevPrompts[i];
+      if (!promptRoots.includes(pe)) {
+        removeAttrIfPresent(pe, 'data-hk-surface');
+        removeAttrIfPresent(pe, 'data-hk-pad');
+        removeAttrIfPresent(pe, 'data-hk-pos-rel');
+        removeAttrIfPresent(pe, 'data-hk-z0');
+      }
+    }
+
+    for (let i = 0; i < promptRoots.length; i++) {
+      const pEl = promptRoots[i];
+      const pst = getComputedStyle(pEl);
+      // Prevent nested glass on descendants (e.g. option 4 textarea wrapper previously tagged composer)
+      const innerTagged = pEl.querySelectorAll('[data-hk-surface="composer"], [data-hk-surface="card"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"]');
+      for (let j = 0; j < innerTagged.length; j++) {
+        const sub = innerTagged[j];
+        removeAttrIfPresent(sub, 'data-hk-surface');
+        removeAttrIfPresent(sub, 'data-hk-frost');
+        removeAttrIfPresent(sub, 'data-hk-pad');
+        removeAttrIfPresent(sub, 'data-hk-pos-rel');
+        removeAttrIfPresent(sub, 'data-hk-z0');
+      }
+      setAttrIfChanged(pEl, 'data-hk-surface', 'prompt');
+      ensurePositionedForBefore(pEl, pst);
+      clearMiss(pEl);
+      if (pEl.getAttribute('data-hk-pad') !== '1' && (parseFloat(pst.paddingLeft) < 10 || parseFloat(pst.paddingTop) < 8)) {
+        setAttrIfChanged(pEl, 'data-hk-pad', '1');
+      }
+    }
+  }
+
   function hasTopSearchInput(el, topChromeBottom) {
     const topInp = el.querySelector('input[type="text"], input[type="search"], input[type="url"], input:not([type])');
     if (!topInp) return false;
@@ -1132,6 +1316,7 @@
       const inp = inputs[i];
       if (HK_OWN_IDS.has(inp.id) || stageEl.contains(inp)) continue;
       if (inp.classList && inp.classList.contains('xterm-helper-textarea')) continue;
+      if (inp.closest && inp.closest('[data-hk-surface="prompt"]')) continue;
       const ir = inp.getBoundingClientRect();
       if (ir.width < 30 || ir.height < 16) continue;
       let cur = inp.parentElement;
@@ -1340,6 +1525,9 @@
     const chatRight = rightPaneLeft;
     const chatWidth = Math.max(240, chatRight - chatLeft);
 
+    // Pass 1D: Interactive Approval / Choice Prompt Cards (e.g. command permission / ask_question)
+    detectAndTagPrompts(vw, vh, sidebarEl, chatWidth);
+
     // Pass 3: Code blocks, Popovers, User Bubbles (uncapped height!), Cards, Fades, and STRICT Stage
     const bubbleEls = [];
     for (let i = 0; i < nodes.length; i++) {
@@ -1348,7 +1536,7 @@
       if (isFullscreenModal(el, vw, vh)) continue;
 
       const curSurf = el.getAttribute('data-hk-surface');
-      if (curSurf === 'composer' || curSurf === 'chrome' || curSurf === 'sidebar' || curSurf === 'pane') continue;
+      if (curSurf === 'composer' || curSurf === 'prompt' || curSurf === 'chrome' || curSurf === 'sidebar' || curSurf === 'pane') continue;
       // Inner opaque body of a frosted popover stays transparent; never reclassify it as stage/card.
       if (curSurf === 'popover-inner') continue;
 
@@ -1480,7 +1668,7 @@
       // Inside plain non-chat right sidebars (e.g. native inspector / iframe tracker), stop after popover/code/page-header
       if (inRightPane && !inRightChatPane) continue;
 
-      const containsComposer = Boolean(el.querySelector('[data-hk-surface="composer"], textarea, [contenteditable="true"]'));
+      const containsComposer = Boolean(el.querySelector('[data-hk-surface="composer"], [data-hk-surface="prompt"], textarea, [contenteditable="true"]'));
       const hasInputOrFrame = containsComposer || Boolean(el.querySelector('iframe, webview'));
       const multiMsg = containsMultipleMessageGroups(el);
 
@@ -1505,7 +1693,7 @@
       }
 
       // (b) Capped User Bubbles & In-flow Cards (tall code blocks already handled above by isCodeBlockLike)
-      const insideProtected = Boolean(el.closest('[data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="ai-prose"]'));
+      const insideProtected = Boolean(el.closest('[data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"]'));
       const looksLikeUserBubble = isExplicitUser || (
         inChatColumn &&
         rad >= 12 &&
@@ -1641,7 +1829,7 @@
       if (isInNonChatRightPane(leaf)) continue;
       if (isInsideOverlay(leaf)) continue;
       if (hasProtectedSurfaceAncestor(leaf, false, true)) continue;
-      if (leaf.closest('[data-hk-surface="bubble"], [data-hk-surface="card"], [data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="popover"], [data-hk-surface="chrome"], [data-hk-surface="page-header"], pre')) continue;
+      if (leaf.closest('[data-hk-surface="bubble"], [data-hk-surface="card"], [data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="popover"], [data-hk-surface="chrome"], [data-hk-surface="page-header"], pre')) continue;
 
       const existingProse = leaf.closest('[data-hk-surface="ai-prose"]');
       if (existingProse) {
