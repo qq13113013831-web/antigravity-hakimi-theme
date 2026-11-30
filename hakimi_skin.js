@@ -422,6 +422,20 @@
     return a > 0.72 && r < 58 && g < 58 && b < 68 && (b - r < 14);
   }
 
+  // Matches outer dark spread shadows (e.g. Electron's `rgb(17, 17, 20) 0px 0px 0px 20px`
+  // inset-shell frame around browser-hole containers) that bleed up over the page-header.
+  function hasDarkSpreadBoxShadow(shadowStr) {
+    if (!shadowStr || shadowStr === 'none') return false;
+    const layers = shadowStr.split(/,(?![^(]*\))/);
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers[i];
+      if (!layer || /\binset\b/i.test(layer)) continue;
+      const m = layer.match(/(rgba?\([^)]+\))\s+[-\d.]+(?:px)?\s+[-\d.]+(?:px)?\s+[-\d.]+(?:px)?\s+([\d.]+)px/i);
+      if (m && parseFloat(m[2]) >= 4 && parseDarkOpaqueBg(m[1])) return true;
+    }
+    return false;
+  }
+
   function isDarkGradientFade(bgImg) {
     if (!bgImg || bgImg === 'none' || !bgImg.includes('gradient')) return false;
     return /rgb\(\s*[0-5]?\d\s*,\s*[0-5]?\d\s*,\s*[0-6]?\d/.test(bgImg) ||
@@ -814,10 +828,263 @@
     }
   }
 
+  const POPOVER_ROW_NATIVE_LUM = new WeakMap();
+
+  function getEffectiveTextLum(el, st) {
+    const cs = st || getComputedStyle(el);
+    const m = (cs.color || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (!m) return 180;
+    const r = parseInt(m[1], 10);
+    const g = parseInt(m[2], 10);
+    const b = parseInt(m[3], 10);
+    const ca = m[4] === undefined ? 1 : parseFloat(m[4]);
+    const op = parseFloat(cs.opacity);
+    const eff = (Number.isFinite(ca) ? ca : 1) * (Number.isFinite(op) ? op : 1);
+    return (0.299 * r + 0.587 * g + 0.114 * b) * eff;
+  }
+
+  function isChevronRightSvg(svg) {
+    if (!svg) return false;
+    const cls = typeof svg.className === 'string'
+      ? svg.className
+      : (svg.getAttribute && svg.getAttribute('class')) || '';
+    if (/chevron/i.test(cls)) return true;
+    if (svg.querySelector && svg.querySelector('circle')) return false;
+    const nodes = svg.querySelectorAll ? svg.querySelectorAll('path, polyline') : [];
+    if (nodes.length !== 1) return false;
+    const raw = (nodes[0].getAttribute('d') || nodes[0].getAttribute('points') || '').trim();
+    return /^[mM]\s*9[\s,]+18/.test(raw) || /^9[\s,]+18[\s,]+15[\s,]+12[\s,]+9[\s,]+6$/.test(raw);
+  }
+
+  function isCheckmarkSvg(svg) {
+    if (!svg) return false;
+    const cls = typeof svg.className === 'string'
+      ? svg.className
+      : (svg.getAttribute && svg.getAttribute('class')) || '';
+    if (/\b(check|tick)\b|lucide-check/i.test(cls) && !/chevron/i.test(cls)) return true;
+    if (svg.querySelector && svg.querySelector('circle')) return false;
+    const nodes = svg.querySelectorAll ? svg.querySelectorAll('path, polyline') : [];
+    if (nodes.length !== 1) return false;
+    const raw = (nodes[0].getAttribute('d') || nodes[0].getAttribute('points') || '').trim();
+    return (
+      /^[mM]\s*20[\s,]+6[\s,lL]+9[\s,]+17/.test(raw) ||
+      /^[mM]\s*5[\s,]+1[23][\s,lL]+/.test(raw) ||
+      /^[mM]\s*4[\s,]+12[\s,lL]+/.test(raw) ||
+      /^20[\s,]+6[\s,]+9[\s,]+17[\s,]+4[\s,]+12$/.test(raw)
+    );
+  }
+
+  function collectPopoverRows(el, pr) {
+    const minRowW = Math.max(120, Math.round(pr.width * 0.55));
+    const ownsNode = (node) => {
+      const p = node.closest('[data-hk-surface="popover"]');
+      return !p || p === el;
+    };
+    const isRowRect = (r) => r && r.width >= minRowW && r.height >= 22 && r.height <= 58;
+
+    const rawCandidates = [];
+    const semNodes = el.querySelectorAll(
+      '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="radio"], button, a, [tabindex="0"], [tabindex="-1"]'
+    );
+    for (let i = 0; i < semNodes.length; i++) {
+      const n = semNodes[i];
+      if (!ownsNode(n) || n.getAttribute('role') === 'switch') continue;
+      if (n.closest('[role="switch"]')) continue;
+      const r = n.getBoundingClientRect();
+      if (!isRowRect(r)) continue;
+      if ((n.textContent || '').trim().length < 2) continue;
+      rawCandidates.push({ node: n, rect: r, st: getComputedStyle(n) });
+    }
+
+    if (rawCandidates.length < 2 && el.getAttribute('aria-modal') !== 'true') {
+      const hasPointerHint = Boolean(el.querySelector('[class*="cursor-pointer"], [style*="cursor"]'));
+      if (hasPointerHint) {
+        const divNodes = el.querySelectorAll('div, li');
+        for (let i = 0; i < divNodes.length; i++) {
+          const n = divNodes[i];
+          if (!ownsNode(n)) continue;
+          if (n.getAttribute('data-hk-surface') === 'popover-inner') continue;
+          const r = n.getBoundingClientRect();
+          if (!isRowRect(r)) continue;
+          const st = getComputedStyle(n);
+          if (st.cursor !== 'pointer') continue;
+          if ((n.textContent || '').trim().length < 2) continue;
+          rawCandidates.push({ node: n, rect: r, st });
+        }
+      }
+    }
+
+    // Keep leaf-most rows (never a container wrapping >= 2 other candidate rows).
+    const rows = [];
+    for (let i = 0; i < rawCandidates.length; i++) {
+      const cand = rawCandidates[i];
+      let wrapsOther = false;
+      for (let j = 0; j < rawCandidates.length; j++) {
+        if (i !== j && cand.node.contains(rawCandidates[j].node)) {
+          wrapsOther = true;
+          break;
+        }
+      }
+      if (!wrapsOther) rows.push(cand);
+    }
+    return rows;
+  }
+
+  function tagPopoverItems(el, popRect) {
+    if (!el || el.nodeType !== 1) return;
+    if (el.getAttribute('data-hk-tooltip') === '1' || el.getAttribute('role') === 'tooltip') return;
+    if (!el.querySelector('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="radio"], button, a, [tabindex="0"], [tabindex="-1"], [class*="cursor-pointer"], [style*="cursor"]')) {
+      return;
+    }
+    const pr = popRect || el.getBoundingClientRect();
+    if (!pr || pr.width < 120 || pr.height < 48) return;
+    if (isTooltipSurface(el, pr)) return;
+
+    const rows = collectPopoverRows(el, pr);
+    if (rows.length < 2) return;
+
+    const meta = [];
+    const rightSvgSigCounts = new Map();
+    let hasAnyExplicit = false;
+    let hasAnyCheckSvg = false;
+    let lightWeightCount = 0;
+    let dimLumCount = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      const { node, rect, st } = rows[i];
+      const explicitSel = Boolean(
+        node.getAttribute('aria-selected') === 'true' ||
+        node.getAttribute('aria-checked') === 'true' ||
+        node.getAttribute('aria-current') === 'true' ||
+        node.getAttribute('data-selected') === 'true' ||
+        node.getAttribute('data-active') === 'true' ||
+        node.getAttribute('data-state') === 'checked' ||
+        node.querySelector('[aria-selected="true"]:not([role="switch"]), [aria-checked="true"]:not([role="switch"]), [data-state="checked"]:not([role="switch"])')
+      );
+      if (explicitSel) hasAnyExplicit = true;
+
+      let checkSvg = null;
+      let rightOtherSvg = null;
+      let rightOtherSig = '';
+      const svgs = node.querySelectorAll('svg');
+      for (let s = 0; s < svgs.length; s++) {
+        const svg = svgs[s];
+        if (isCheckmarkSvg(svg)) {
+          checkSvg = svg;
+          break;
+        }
+        if (svg.querySelector && svg.querySelector('circle')) continue;
+        const sr = svg.getBoundingClientRect();
+        if (sr.width > 0 && sr.right >= rect.right - 48) {
+          const isChev = isChevronRightSvg(svg);
+          const sig = isChev ? '__CHEVRON__' : (svg.innerHTML || '').trim().slice(0, 120);
+          rightOtherSvg = svg;
+          rightOtherSig = sig;
+        }
+      }
+      if (checkSvg) hasAnyCheckSvg = true;
+      if (rightOtherSig) {
+        rightSvgSigCounts.set(rightOtherSig, (rightSvgSigCounts.get(rightOtherSig) || 0) + 1);
+      }
+
+      let maxWeight = parseInt(st.fontWeight, 10) || 400;
+      let nativeLum = POPOVER_ROW_NATIVE_LUM.get(node);
+      if (!explicitSel && !checkSvg) {
+        const textSpans = node.querySelectorAll('span, div, p, strong');
+        for (let t = 0; t < textSpans.length && t < 8; t++) {
+          const ts = textSpans[t];
+          const txt = (ts.textContent || '').trim();
+          if (txt.length < 3) continue;
+          const tcs = getComputedStyle(ts);
+          if (parseFloat(tcs.fontSize) < 11.5) continue;
+          const w = parseInt(tcs.fontWeight, 10) || 400;
+          if (w > maxWeight) maxWeight = w;
+        }
+        if (nativeLum === undefined && !node.hasAttribute('data-hk-popover-row')) {
+          let primaryEl = node;
+          for (let t = 0; t < textSpans.length && t < 6; t++) {
+            const ts = textSpans[t];
+            if ((ts.textContent || '').trim().length >= 3) {
+              const tcs = getComputedStyle(ts);
+              if (parseFloat(tcs.fontSize) >= 11.5) {
+                primaryEl = ts;
+                break;
+              }
+            }
+          }
+          nativeLum = getEffectiveTextLum(primaryEl);
+          POPOVER_ROW_NATIVE_LUM.set(node, nativeLum);
+        }
+      }
+      if (maxWeight <= 500) lightWeightCount++;
+      if (nativeLum !== undefined && nativeLum <= 205) dimLumCount++;
+
+      meta.push({
+        node,
+        explicitSel,
+        checkSvg,
+        rightOtherSvg,
+        rightOtherSig,
+        maxWeight,
+        nativeLum: nativeLum === undefined ? 0 : nativeLum,
+        svgs,
+      });
+    }
+
+    // Fallback SVG checkmark inference: if >= 2 siblings share chevron/right icon and 1 row has a unique non-chevron right SVG
+    if (!hasAnyExplicit && !hasAnyCheckSvg) {
+      const hasSharedSiblingIcon = Array.from(rightSvgSigCounts.values()).some((cnt) => cnt >= 2);
+      if (hasSharedSiblingIcon) {
+        for (let i = 0; i < meta.length; i++) {
+          const m = meta[i];
+          if (m.rightOtherSvg && m.rightOtherSig !== '__CHEVRON__' && rightSvgSigCounts.get(m.rightOtherSig) === 1) {
+            m.checkSvg = m.rightOtherSvg;
+            hasAnyCheckSvg = true;
+          }
+        }
+      }
+    }
+
+    let hasAnyWeightHighlight = false;
+    if (!hasAnyExplicit && !hasAnyCheckSvg && lightWeightCount >= 2) {
+      for (let i = 0; i < meta.length; i++) {
+        if (meta[i].maxWeight >= 600) {
+          hasAnyWeightHighlight = true;
+          break;
+        }
+      }
+    }
+
+    for (let i = 0; i < meta.length; i++) {
+      const m = meta[i];
+      let isSelected = false;
+      if (hasAnyExplicit) {
+        isSelected = m.explicitSel;
+      } else if (hasAnyCheckSvg) {
+        isSelected = Boolean(m.checkSvg);
+      } else if (hasAnyWeightHighlight) {
+        isSelected = m.maxWeight >= 600;
+      } else if (dimLumCount >= 2 && m.nativeLum >= 225) {
+        isSelected = true;
+      }
+
+      setAttrIfChanged(m.node, 'data-hk-popover-row', isSelected ? 'selected' : 'item');
+      for (let s = 0; s < m.svgs.length; s++) {
+        const svg = m.svgs[s];
+        if (isSelected && m.checkSvg && svg === m.checkSvg) {
+          setAttrIfChanged(svg, 'data-hk-check', '1');
+        } else {
+          removeAttrIfPresent(svg, 'data-hk-check');
+        }
+      }
+    }
+  }
+
   function stampPopoverSurface(el, st, rect) {
     setAttrIfChanged(el, 'data-hk-surface', 'popover');
     ensurePositionedForBefore(el, st || getComputedStyle(el));
     tagPopoverInner(el, rect);
+    tagPopoverItems(el, rect);
   }
 
   function hasFloatingPortalAncestor(el) {
@@ -2019,6 +2286,24 @@
 
     // Pass 3: Code blocks, Popovers, User Bubbles (uncapped height!), Cards, Fades, and STRICT Stage
     const bubbleEls = [];
+    // Center-chat page headers already tagged by an earlier scan; stores { el, rect }
+    // so anti-occlusion overlap checks never trigger extra getBoundingClientRect calls.
+    const centerPageHeaders = [];
+    if (document.body) {
+      const taggedHeaders = document.body.querySelectorAll('[data-hk-surface="page-header"]');
+      for (let hIdx = 0; hIdx < taggedHeaders.length; hIdx++) {
+        const hdrEl = taggedHeaders[hIdx];
+        const hdrRect = hdrEl.getBoundingClientRect();
+        if (
+          hdrRect.width >= 1 &&
+          hdrRect.height >= 1 &&
+          hdrRect.left >= chatLeft - 8 &&
+          hdrRect.right <= chatRight + 8
+        ) {
+          centerPageHeaders.push({ el: hdrEl, rect: hdrRect });
+        }
+      }
+    }
     for (let i = 0; i < nodes.length; i++) {
       const el = nodes[i];
       if (HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || stageEl.contains(el)) continue;
@@ -2100,7 +2385,12 @@
         curSurf === 'page-header'
       );
       const isStickyDark = st.position === 'sticky' && parseSubtleDarkBg(st.backgroundColor);
-      if (!isAlreadyTaggedDark && !parseDarkOpaqueBg(st.backgroundColor) && !isStickyDark) continue;
+      const hasDarkSpreadShadow =
+        !inRightPane &&
+        rect.height >= vh * 0.35 &&
+        rect.width >= Math.max(240, chatWidth * 0.6) &&
+        hasDarkSpreadBoxShadow(st.boxShadow);
+      if (!isAlreadyTaggedDark && !parseDarkOpaqueBg(st.backgroundColor) && !isStickyDark && !hasDarkSpreadShadow) continue;
 
       const rad = parseFloat(st.borderRadius) || 0;
       const isExplicitUser = el.getAttribute('data-role') === 'user' || el.getAttribute('data-message-author') === 'user';
@@ -2115,7 +2405,7 @@
           !floatingHover &&
           !overviewLike &&
           !isFloatingHoverCardOrTooltip(el, st, rect, sidebarRight) &&
-          rad < 10 &&
+          (rad < 10 || rect.width >= Math.max(200, chatWidth * 0.50)) &&
           rect.width >= 60 &&
           !isCodeBlockLike(el) &&
           el.tagName !== 'BUTTON' &&
@@ -2151,7 +2441,72 @@
         setAttrIfChanged(el, 'data-hk-surface', 'page-header');
         ensurePositionedForBefore(el, st);
         clearMiss(el);
+        if (inChatColumn && !centerPageHeaders.some((h) => h.el === el)) {
+          centerPageHeaders.push({ el, rect });
+        }
         continue;
+      }
+
+      // Anti-occlusion: an opaque/sticky top-zone layer in the center chat column must never
+      // hide the bottom half of an already-tagged page-header (e.g. a rounded #111114 inner
+      // strip or an overlapping sibling < 28px tall with rad >= 10).
+      const inHeaderZone =
+        inChatColumn &&
+        !inRightPane &&
+        !isExplicitUser &&
+        !isCodeBlockLike(el) &&
+        (parseDarkOpaqueBg(st.backgroundColor) || isStickyDark) &&
+        !el.closest('[data-testid="builtin-browser-pane"]') &&
+        !el.querySelector('[data-testid="browser-url-bar"], [data-testid="browser-omnibox-pill"], [data-hk-surface="composer"], textarea, [contenteditable="true"]') &&
+        !el.closest('[data-hk-surface="composer"], [data-hk-surface="code"], [data-hk-surface="ai-prose"]') &&
+        el.tagName !== 'BUTTON' &&
+        el.getAttribute('role') !== 'tab' &&
+        rect.top >= topChromeBottom - 8 &&
+        rect.top <= topChromeBottom + 140 &&
+        rect.height >= 8 &&
+        rect.height <= 140 &&
+        rect.width >= Math.max(200, chatWidth * 0.50);
+
+      if (inHeaderZone) {
+        let coversPageHeader = false;
+        for (let hIdx = 0; hIdx < centerPageHeaders.length; hIdx++) {
+          const entry = centerPageHeaders[hIdx];
+          if (!entry || entry.el === el || !entry.el.isConnected) continue;
+          const hdrRect = entry.rect;
+          const overlapX = Math.min(rect.right, hdrRect.right) - Math.max(rect.left, hdrRect.left);
+          if (
+            rect.bottom > hdrRect.top + 2 &&
+            rect.top < hdrRect.bottom - 2 &&
+            overlapX >= chatWidth * 0.45
+          ) {
+            coversPageHeader = true;
+            break;
+          }
+        }
+        if (coversPageHeader) {
+          setAttrIfChanged(el, 'data-hk-surface', 'stage');
+          clearMiss(el);
+          continue;
+        }
+        // No center page-header covers this top-zone layer yet -> promote it to the header
+        // itself (even with rad >= 12), only if it spans the chat column top edge (or is sticky)
+        // and was not already classified as a chat bubble/card inside the message feed.
+        if (
+          rect.height >= 20 &&
+          (rect.top <= topChromeBottom + 44 || st.position === 'sticky') &&
+          rect.left <= chatLeft + 32 &&
+          rect.width >= chatWidth * 0.70 &&
+          curSurf !== 'bubble' &&
+          curSurf !== 'card'
+        ) {
+          setAttrIfChanged(el, 'data-hk-surface', 'page-header');
+          ensurePositionedForBefore(el, st);
+          clearMiss(el);
+          if (!centerPageHeaders.some((h) => h.el === el)) {
+            centerPageHeaders.push({ el, rect });
+          }
+          continue;
+        }
       }
 
       // Inside plain non-chat right sidebars (e.g. native inspector / iframe tracker), stop after popover/code/page-header
@@ -2492,6 +2847,8 @@
     const elements = [];
     const floatingOverlays = [];
     const overviewMatches = [];
+    const topHeaderElements = [];
+    const topChromeBottom = typeof lastLayout.topChromeBottom === 'number' ? lastLayout.topChromeBottom : 0;
     const all = document.body ? document.body.querySelectorAll('*') : [];
     for (let i = 0; i < all.length; i++) {
       const el = all[i];
@@ -2595,7 +2952,55 @@
           textSample: (el.textContent || '').trim().slice(0, 60),
         });
       }
+      // Header-zone layers (including strips/siblings/z-20 overlays too small for large-element list)
+      // Skip scrolled-off elements (r.bottom < topChromeBottom - 4) so offscreen chat items never
+      // exhaust the cap before reaching overlays / siblings later in DOM order.
+      const hasShadowOrEdge =
+        (st.boxShadow && st.boxShadow !== 'none') ||
+        (st.backgroundImage && st.backgroundImage !== 'none') ||
+        hasVisibleBorder(st) ||
+        clsRaw.indexOf('browser-hole') !== -1;
+      const isTransparentInline =
+        (el.tagName === 'SPAN' || el.tagName === 'A' || el.tagName === 'LI' || el.tagName === 'OL' || el.tagName === 'UL' || el.tagName === 'NAV') &&
+        getBgAlpha(st.backgroundColor) < 0.02 &&
+        !hasShadowOrEdge;
+      if (
+        topHeaderElements.length < 60 &&
+        r.bottom >= topChromeBottom - 4 &&
+        r.top <= topChromeBottom + 160 &&
+        r.width >= 20 &&
+        r.height >= 4 &&
+        r.height <= 260 &&
+        !isTransparentInline
+      ) {
+        const bSt = getComputedStyle(el, '::before');
+        const aSt = getComputedStyle(el, '::after');
+        topHeaderElements.push({
+          tagName: el.tagName,
+          className: clsRaw.slice(0, 140),
+          rect: {
+            left: Math.round(r.left),
+            top: Math.round(r.top),
+            width: Math.round(r.width),
+            height: Math.round(r.height),
+            right: Math.round(r.right),
+            bottom: Math.round(r.bottom),
+          },
+          backgroundColor: st.backgroundColor,
+          backgroundImage: st.backgroundImage !== 'none' ? st.backgroundImage.slice(0, 80) : 'none',
+          boxShadow: st.boxShadow !== 'none' ? st.boxShadow.slice(0, 100) : 'none',
+          borderRadius: st.borderRadius,
+          position: st.position,
+          zIndex: st.zIndex,
+          overflow: st.overflow + '/' + st.overflowY,
+          before: bSt && bSt.content !== 'none' ? { bg: bSt.backgroundColor, bgImg: bSt.backgroundImage !== 'none' ? bSt.backgroundImage.slice(0, 60) : 'none', shadow: bSt.boxShadow !== 'none' ? bSt.boxShadow.slice(0, 60) : 'none', z: bSt.zIndex } : null,
+          after: aSt && aSt.content !== 'none' ? { bg: aSt.backgroundColor, bgImg: aSt.backgroundImage !== 'none' ? aSt.backgroundImage.slice(0, 60) : 'none', shadow: aSt.boxShadow !== 'none' ? aSt.boxShadow.slice(0, 60) : 'none', z: aSt.zIndex } : null,
+          'data-hk-surface': el.getAttribute('data-hk-surface'),
+        });
+      }
       if (r.width < minW || r.height < minH) continue;
+      const eb = getComputedStyle(el, '::before');
+      const ea = getComputedStyle(el, '::after');
       elements.push({
         tagName: el.tagName,
         className: clsRaw.slice(0, 120),
@@ -2611,7 +3016,44 @@
         backgroundImage: (st.backgroundImage || '').slice(0, 80),
         borderRadius: st.borderRadius,
         borderTopWidth: st.borderTopWidth,
+        ...(st.boxShadow && st.boxShadow !== 'none' ? { boxShadow: st.boxShadow.slice(0, 80) } : {}),
+        ...(eb && eb.content !== 'none' ? { before: { bg: eb.backgroundColor, bgImg: eb.backgroundImage !== 'none' ? eb.backgroundImage.slice(0, 60) : 'none', shadow: eb.boxShadow !== 'none' ? eb.boxShadow.slice(0, 60) : 'none' } } : {}),
+        ...(ea && ea.content !== 'none' ? { after: { bg: ea.backgroundColor, bgImg: ea.backgroundImage !== 'none' ? ea.backgroundImage.slice(0, 60) : 'none', shadow: ea.boxShadow !== 'none' ? ea.boxShadow.slice(0, 60) : 'none' } } : {}),
         'data-hk-surface': el.getAttribute('data-hk-surface'),
+      });
+    }
+    const cLeft = typeof lastLayout.chatLeft === 'number' ? lastLayout.chatLeft : 256;
+    const cRight = typeof lastLayout.chatRight === 'number' ? lastLayout.chatRight : vw;
+    const probePoints = [
+      { label: 'hdrTopHalf', x: Math.round(cLeft + 140), y: Math.round(topChromeBottom + 8) },
+      { label: 'hdrBottomHalf', x: Math.round(cLeft + 140), y: Math.round(topChromeBottom + 26) },
+      { label: 'hdrRightIcons', x: Math.round(cRight - 40), y: Math.round(topChromeBottom + 26) },
+      { label: 'cornerEar', x: Math.round(cLeft + 4), y: Math.round(topChromeBottom + 40) },
+    ];
+    const topPointStacks = {};
+    for (let pi = 0; pi < probePoints.length; pi++) {
+      const pt = probePoints[pi];
+      const stack = typeof document.elementsFromPoint === 'function' ? document.elementsFromPoint(pt.x, pt.y) : [];
+      topPointStacks[pt.label + '@' + pt.x + ',' + pt.y] = stack.slice(0, 14).map((sEl) => {
+        const sst = getComputedStyle(sEl);
+        const scls = typeof sEl.className === 'string' ? sEl.className : (sEl.className && sEl.className.baseVal ? sEl.className.baseVal : '');
+        const sr = sEl.getBoundingClientRect();
+        const sb = getComputedStyle(sEl, '::before');
+        const sa = getComputedStyle(sEl, '::after');
+        return {
+          tag: sEl.tagName,
+          id: sEl.id || '',
+          cls: scls.slice(0, 100),
+          rect: [Math.round(sr.left), Math.round(sr.top), Math.round(sr.right), Math.round(sr.bottom)],
+          bg: sst.backgroundColor,
+          bgImg: sst.backgroundImage !== 'none' ? sst.backgroundImage.slice(0, 60) : 'none',
+          shadow: sst.boxShadow !== 'none' ? sst.boxShadow.slice(0, 80) : 'none',
+          rad: sst.borderRadius,
+          z: sst.zIndex,
+          surf: sEl.getAttribute('data-hk-surface'),
+          before: sb && sb.content !== 'none' ? { bg: sb.backgroundColor, shadow: sb.boxShadow !== 'none' ? sb.boxShadow.slice(0, 60) : 'none', z: sb.zIndex } : null,
+          after: sa && sa.content !== 'none' ? { bg: sa.backgroundColor, shadow: sa.boxShadow !== 'none' ? sa.boxShadow.slice(0, 60) : 'none', z: sa.zIndex } : null,
+        };
       });
     }
     const stRect = stageEl ? stageEl.getBoundingClientRect() : null;
@@ -2623,6 +3065,7 @@
       active: isThemeOn(),
       clarity: currentClarity,
       viewport: { width: vw, height: vh },
+      topChromeBottom,
       stage: stRect
         ? { left: Math.round(stRect.left), top: Math.round(stRect.top), width: Math.round(stRect.width), height: Math.round(stRect.height) }
         : lastLayout.stage,
@@ -2640,6 +3083,8 @@
       separatorRightX: lastLayout.separatorRightX ?? null,
       floatingOverlays,
       overviewMatches,
+      topPointStacks,
+      topHeaderElements,
       elements,
     };
   }
@@ -2836,6 +3281,9 @@
             hasExternal = true;
             if (added.nodeType === 1 && isOverlayCandidateNode(added)) {
               classifyOverlaySubtree(added, false);
+            } else if (added.nodeType === 1 && added.closest) {
+              const parentPop = added.closest('[data-hk-surface="popover"]');
+              if (parentPop) tagPopoverItems(parentPop);
             }
             if (added.nodeType === 1 && (isPanelLikeElement(added) || isRightPaneCandidate(added, vw, vh))) {
               layoutDirty = true;
@@ -2856,6 +3304,15 @@
           const isChatAncestorMutation =
             (attr === 'style' || attr === 'class') && isChatGlassAncestor(rec.target);
           if (isChatAncestorMutation) needAncestorSanitize = true;
+          if (
+            rec.target &&
+            rec.target.nodeType === 1 &&
+            rec.target.closest &&
+            (attr === 'aria-selected' || attr === 'aria-checked' || attr === 'aria-current' || attr === 'data-active' || attr === 'data-selected' || attr === 'data-state')
+          ) {
+            const parentPop = rec.target.closest('[data-hk-surface="popover"]');
+            if (parentPop) tagPopoverItems(parentPop);
+          }
           if (layoutMutationAttrs.has(attr) && !isLargeLayoutMutationTarget(rec.target, vh)) {
             // Tiny hover/button/icon animations never force a full scan; chat-glass
             // ancestors still take the cheap sanitizer fast-path above.
@@ -2888,7 +3345,7 @@
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['aria-selected', 'aria-current', 'aria-expanded', 'data-active', 'data-state', 'hidden', 'style', 'class'],
+      attributeFilter: ['aria-selected', 'aria-checked', 'aria-current', 'aria-expanded', 'data-active', 'data-selected', 'data-state', 'hidden', 'style', 'class'],
     });
     document.addEventListener('click', (ev) => {
       if (ev.target && isOwnNode(ev.target)) return;

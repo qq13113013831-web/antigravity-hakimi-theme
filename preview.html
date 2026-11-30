@@ -1081,6 +1081,113 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       if (window.__hakimiTheme) window.__hakimiTheme.rescan();
     }
 
+    // Regression: with the built-in browser open, rounded opaque #111114 strips in the center
+    // chat top-header zone (an inner bottom-half strip AND an overlapping sibling) must never
+    // cover the header; both strips must be reclassified as transparent `stage`.
+    function runHeaderOverlapStripTest() {
+      const browserEl = document.getElementById('mock-builtin-browser');
+      const wasBrowserOpen = Boolean(browserEl && browserEl.classList.contains('show'));
+      const headerEl = document.getElementById('mock-main-chat-header');
+      const panelEl = document.getElementById('mock-chat-panel');
+      if (!headerEl || !panelEl) return { ok: false, reason: 'missing-mocks' };
+
+      const prevCustom = isCustomView;
+      if (prevCustom) setCenterView(false);
+      setBuiltinBrowserMock(true);
+
+      const prevHeaderStyle = headerEl.getAttribute('style');
+      const prevHeaderSurface = headerEl.getAttribute('data-hk-surface');
+      const prevHeaderPosRel = headerEl.getAttribute('data-hk-pos-rel');
+      const prevHeaderZ0 = headerEl.getAttribute('data-hk-z0');
+
+      // Reveal the center chat header without switching the whole layout into subagent mode.
+      headerEl.style.display = 'flex';
+      headerEl.style.position = 'relative';
+
+      // (1) Rounded opaque INNER bottom-half strip inside the page-header.
+      const innerStrip = document.createElement('div');
+      innerStrip.id = 'mock-header-inner-opaque-strip';
+      innerStrip.style.cssText =
+        'position:absolute;left:14px;right:14px;bottom:0;height:22px;border-radius:12px;background:#111114;';
+      headerEl.appendChild(innerStrip);
+
+      // (2) Opaque rounded SIBLING strip overlapping the header's bottom half.
+      const siblingStrip = document.createElement('div');
+      siblingStrip.id = 'mock-header-sibling-opaque-strip';
+      siblingStrip.style.cssText =
+        'height:22px;border-radius:10px;background:#111114;margin-top:-20px;';
+      headerEl.insertAdjacentElement('afterend', siblingStrip);
+
+      // (3) Transparent inset-shell container directly below the header casting an outer 20px
+      // #111114 spread box-shadow upward over the header bottom half (exact Electron browser-hole bug).
+      const shadowShell = document.createElement('div');
+      shadowShell.id = 'mock-header-inset-shadow-shell';
+      shadowShell.style.cssText =
+        'position:relative;height:480px;border-radius:12px 0 0 12px;background:transparent;box-shadow:0 0 0 20px #111114;';
+      siblingStrip.insertAdjacentElement('afterend', shadowShell);
+
+      if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+
+      const headerRect = headerEl.getBoundingClientRect();
+      const innerRect = innerStrip.getBoundingClientRect();
+      const siblingRect = siblingStrip.getBoundingClientRect();
+      const headerSurf = headerEl.getAttribute('data-hk-surface');
+      const innerSurf = innerStrip.getAttribute('data-hk-surface');
+      const siblingSurf = siblingStrip.getAttribute('data-hk-surface');
+      const shadowShellSurf = shadowShell.getAttribute('data-hk-surface');
+      const innerBg = getComputedStyle(innerStrip).backgroundColor;
+      const siblingBg = getComputedStyle(siblingStrip).backgroundColor;
+      const shadowShellBoxShadow = getComputedStyle(shadowShell).boxShadow;
+      const transparent = 'rgba(0, 0, 0, 0)';
+      const overlapOk =
+        innerRect.bottom > headerRect.top + 2 &&
+        innerRect.top < headerRect.bottom - 2 &&
+        siblingRect.bottom > headerRect.top + 2 &&
+        siblingRect.top < headerRect.bottom - 2;
+
+      const ok =
+        headerSurf === 'page-header' &&
+        innerSurf === 'stage' &&
+        siblingSurf === 'stage' &&
+        shadowShellSurf === 'stage' &&
+        innerBg === transparent &&
+        siblingBg === transparent &&
+        shadowShellBoxShadow === 'none' &&
+        overlapOk;
+
+      // Clean up: remove injected layers and restore the header's original inline state.
+      innerStrip.remove();
+      siblingStrip.remove();
+      shadowShell.remove();
+      if (prevHeaderStyle === null) headerEl.removeAttribute('style');
+      else headerEl.setAttribute('style', prevHeaderStyle);
+      if (prevHeaderSurface === null) headerEl.removeAttribute('data-hk-surface');
+      else headerEl.setAttribute('data-hk-surface', prevHeaderSurface);
+      if (prevHeaderPosRel === null) headerEl.removeAttribute('data-hk-pos-rel');
+      else headerEl.setAttribute('data-hk-pos-rel', prevHeaderPosRel);
+      if (prevHeaderZ0 === null) headerEl.removeAttribute('data-hk-z0');
+      else headerEl.setAttribute('data-hk-z0', prevHeaderZ0);
+      headerEl.removeAttribute('data-hk-miss');
+
+      setBuiltinBrowserMock(wasBrowserOpen);
+      if (prevCustom) setCenterView(true);
+
+      return {
+        ok,
+        headerSurf,
+        innerSurf,
+        siblingSurf,
+        shadowShellSurf,
+        innerBg,
+        siblingBg,
+        shadowShellBoxShadow,
+        overlapOk,
+        headerRect: { top: Math.round(headerRect.top), bottom: Math.round(headerRect.bottom) },
+        innerRect: { top: Math.round(innerRect.top), bottom: Math.round(innerRect.bottom) },
+        siblingRect: { top: Math.round(siblingRect.top), bottom: Math.round(siblingRect.bottom) },
+      };
+    }
+
     // Regression: the built-in browser omnibox must keep its transparent raw-URL input
     // (only the pill paints a surface) while the generic pane/page-header input skins keep
     // styling #mock-right-url-input and #mock-custom-search.
@@ -1152,11 +1259,14 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const customRadius = customCs ? customCs.borderTopLeftRadius : '';
       setCenterView(prevCustom);
 
+      const headerOverlapRes = runHeaderOverlapStripTest();
+
       const transparent = 'rgba(0, 0, 0, 0)';
       const ok =
         paneEl && paneEl.getAttribute('data-hk-surface') === 'pane' &&
         barEl && barEl.getAttribute('data-hk-surface') !== 'page-header' &&
         browserEl && browserEl.getAttribute('data-hk-surface') !== 'page-header' &&
+        headerOverlapRes.ok &&
         inputBg === transparent &&
         inputColor === transparent &&
         inputFill === transparent &&
@@ -1177,6 +1287,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
 
       return {
         ok,
+        headerOverlapRes,
         paneSurf: paneEl ? paneEl.getAttribute('data-hk-surface') : null,
         browserSurf: browserEl ? browserEl.getAttribute('data-hk-surface') : null,
         barSurf: barEl ? barEl.getAttribute('data-hk-surface') : null,
@@ -1896,6 +2007,115 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       });
     }
 
+    function createMockModelSelectorMenu() {
+      const wrap = document.createElement('div');
+      wrap.setAttribute('data-radix-popper-content-wrapper', '');
+      wrap.style.cssText = 'position:fixed;left:420px;top:96px;z-index:520;';
+      const menu = document.createElement('div');
+      menu.id = 'mock-model-selector';
+      menu.setAttribute('role', 'menu');
+      menu.style.cssText =
+        'width:356px;background:#18181b;border-radius:12px;border:1px solid #2e2e36;padding:8px;font-size:13px;line-height:1.35;';
+      const chevronSvg =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>';
+      const checkSvg =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>';
+      const infoSvg =
+        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
+      const models = [
+        { name: 'Gemini 4 Neon', tier: '中', badge: '新', info: true, sel: false, right: 'chev' },
+        { name: 'Gemini 4 Carbon', tier: '中', badge: '新', info: true, sel: false, right: 'chev' },
+        { name: 'Gemini 4 Argon', tier: '中', badge: '即将下线', info: true, sel: false, right: 'chev' },
+        { name: 'Gemini 4 Hydrogen', tier: '中', badge: '新', info: true, sel: true, right: 'check' },
+        { name: 'Orchestrator', tier: 'Claude Opus 5.5 High', badge: '新', info: true, sel: false, right: 'chev' },
+        { name: 'Gemini 3.8 Flash', tier: '中', badge: '即将下线', info: true, sel: false, right: 'chev' },
+        { name: 'Claude Opus 5.5', tier: '中', badge: '新', info: false, sel: false, right: 'chev' },
+        { name: 'Claude Sonnet 5.5', tier: '中', badge: '新', info: false, sel: false, right: 'chev' },
+        { name: 'GPT-OSS 120B (中)', tier: '', badge: '重要提示', info: true, sel: false, right: 'none' },
+      ];
+      menu.innerHTML =
+        '<div id="mock-model-hdr" class="text-muted-foreground" style="padding:4px 8px 6px;font-size:12px;">模型</div>' +
+        models.map((m, idx) =>
+          '<div id="mock-model-row-' + idx + '" role="menuitem" style="display:flex;align-items:center;justify-content:space-between;padding:6px 8px;border-radius:8px;cursor:pointer;color:' +
+          (m.sel ? '#f6f5f9' : 'rgb(182,183,194)') + ';font-weight:' + (m.sel ? '600' : '400') + ';">' +
+            '<span style="display:inline-flex;align-items:center;gap:6px;">' +
+              '<span class="mock-model-name">' + m.name + '</span>' +
+              (m.tier ? '<span class="text-foreground/70">' + m.tier + '</span>' : '') +
+              (m.badge
+                ? '<span style="display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,0.08);font-size:11.5px;">' +
+                  m.badge + (m.info ? infoSvg : '') + '</span>'
+                : '') +
+            '</span>' +
+            (m.right === 'check' ? checkSvg : (m.right === 'chev' ? chevronSvg : '')) +
+          '</div>'
+        ).join('');
+      wrap.appendChild(menu);
+      return { wrap, menu };
+    }
+
+    function runModelSelectorReadabilityTest(keepMounted) {
+      return new Promise((resolve) => {
+        const { wrap, menu } = createMockModelSelectorMenu();
+        document.body.appendChild(wrap);
+        Promise.resolve().then(() => {
+          const surf = menu.getAttribute('data-hk-surface');
+          const bg = getComputedStyle(menu).backgroundColor;
+          const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+          const bgAlpha = m ? (m[4] === undefined ? 1 : parseFloat(m[4])) : 1;
+          const beforeBf = getComputedStyle(menu, '::before').backdropFilter;
+          const isFb =
+            document.documentElement.hasAttribute('data-glass-fallback') ||
+            document.documentElement.hasAttribute('data-resizing');
+          const bfOk = isFb
+            ? beforeBf === 'none'
+            : (beforeBf.includes('blur(18px)') && beforeBf.includes('brightness(0.94)'));
+
+          const unselRow = document.getElementById('mock-model-row-0');
+          const selRow = document.getElementById('mock-model-row-3');
+          const unselAttr = unselRow ? unselRow.getAttribute('data-hk-popover-row') : null;
+          const selAttr = selRow ? selRow.getAttribute('data-hk-popover-row') : null;
+          const unselName = unselRow ? unselRow.querySelector('.mock-model-name') : null;
+          const selName = selRow ? selRow.querySelector('.mock-model-name') : null;
+          const unselColor = unselName ? getComputedStyle(unselName).color : '';
+          const selColor = selName ? getComputedStyle(selName).color : '';
+          const selBg = selRow ? getComputedStyle(selRow).backgroundColor : '';
+          const selBgM = selBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+          const selBgAlpha = selBgM ? (selBgM[4] === undefined ? 1 : parseFloat(selBgM[4])) : 0;
+          const checkSvg = selRow ? selRow.querySelector('svg[data-hk-check="1"]') : null;
+          const checkColor = checkSvg ? getComputedStyle(checkSvg).color : '';
+
+          if (!keepMounted) wrap.remove();
+
+          const ok =
+            surf === 'popover' &&
+            bgAlpha >= 0.72 &&
+            bfOk &&
+            unselAttr === 'item' &&
+            selAttr === 'selected' &&
+            unselColor === 'rgb(230, 225, 252)' &&
+            selColor === 'rgb(255, 255, 255)' &&
+            selBgAlpha >= 0.22 &&
+            Boolean(checkSvg) &&
+            checkColor === 'rgb(246, 224, 168)';
+
+          resolve({
+            ok,
+            surf,
+            bg,
+            bgAlpha: Number(bgAlpha.toFixed(3)),
+            beforeBf,
+            unselAttr,
+            selAttr,
+            unselColor,
+            selColor,
+            selBg,
+            selBgAlpha: Number(selBgAlpha.toFixed(3)),
+            checkColor,
+          });
+        });
+      });
+    }
+
     function paneAnimNextFrame() {
       return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }
@@ -2224,11 +2444,12 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         return;
       }
 
-      // First run the dynamic Radix popover + plain-DOM tooltip + Customizations header + Subagent/Overview + Prompt checks
+      // First run the dynamic Radix popover + plain-DOM tooltip + Customizations header + Subagent/Overview + Prompt + Header-Overlap checks
       const popRes = await runPopoverInstantTest();
       const customRes = runCustomHeaderTest();
       const subRes = await runSubagentAndOverviewTest();
       const promptRes = runApprovalPromptTest();
+      const headerOverlapRes = runHeaderOverlapStripTest();
 
       // Verify close -> reopen right-sidebar toggle transitions cleanly before 10-scan stability loop
       applyRightSidebarMode(1); // closed
@@ -2319,6 +2540,8 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const chatGlassRes = runChatGlassFlickerTest();
       // Widened left sidebar (>400px) + centered chat shifted past 42% * vw regression.
       const wideSidebarRes = await runWideLeftSidebarTest();
+      // Model selector popover readability + active-model distinction regression.
+      const modelRes = await runModelSelectorReadabilityTest(false);
 
       const panelOk = document.getElementById('mock-chat-panel')?.getAttribute('data-hk-surface') === 'stage';
       const utilAllOk = utilityStates.every(Boolean);
@@ -2330,17 +2553,19 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const frostedCount = document.querySelectorAll('[data-hk-surface="ai-prose"][data-hk-frost="1"]').length;
       const frostCapOk = frostedCount > 0 && frostedCount <= 6;
 
-      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
+      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
         document.title = 'STABLE';
         if (outEl) {
           outEl.classList.add('show');
           outEl.textContent =
             'STABLE\nscans=10 diffs=0 panel=stage utility_ai_prose=10/10 long_ai_no_latest=true frosted_ai_cards=' +
             frostedCount + '/6 popover_instant=PASS(menu=' + popRes.dtMs + 'ms,sub=' + popRes.subDtMs + 'ms,tt=' + popRes.ttDtMs + 'ms,plainTt=' + popRes.plainDtMs + 'ms,plainPos=' + popRes.plainPos + ',plainPosRel=' + popRes.plainPosRel + ',plainBeforeBf=' + popRes.plainBeforeBf + ',plainMuted=' + popRes.plainMutedColor + '@' + popRes.plainMutedOp + ',subSurf=' + popRes.subSurf + ',innerRow=' + popRes.innerRowSurf + ')' +
+            '\nmodel_selector=PASS(bgAlpha=' + modelRes.bgAlpha + ',unsel=' + modelRes.unselColor + ',sel=' + modelRes.selColor + ',selBgAlpha=' + modelRes.selBgAlpha + ',check=' + modelRes.checkColor + ',beforeBf=' + modelRes.beforeBf + ')' +
             '\nright_sidebar=PASS(rightPaneLeft=' + diagOpen.rightPaneLeft + ',rightRectLeft=' + Math.round(rightRect.left) + ',decorRight=' + Math.round(decorRect.right) + ',heroRight=' + Math.round(heroRect.right) + ',clearance=' + (diagOpen.rightPaneLeft - Math.round(heroRect.right)) + 'px,closedOk=' + closedRightOk + ',posRel=' + panePosRel + ',z0=' + paneZ0 + ',fallback=' + isFallbackActive + ',paneBg=' + paneBg + ',hostBf=' + paneHostBf + ',beforeBf=' + paneBeforeBf + ')' +
             '\ncustom_header=PASS(surf=' + customRes.surf + ',subSurf=' + customRes.subSurf + ',topChrome=' + customRes.topChromeSurf + ',alpha=' + customRes.alpha + ',hostBf=' + customRes.hostBf + ',beforeBf=' + customRes.beforeBf + ',fallback=' + customRes.isFb + ',mutedColor=' + customRes.mutedZincColor + ',mutedOp=' + customRes.mutedZincOpacity + ',codeShadow=' + customRes.cardCodeShadow + ')' +
             '\nsubagent_split=PASS(mainChatRight=' + subRes.mainChatRight + ',decorRight=' + subRes.decorRight + ',heroRight=' + subRes.heroRight + ',subPane=' + subRes.subPaneSurf + ',subCompBeforeBf=' + subRes.subCompBeforeBf + ',hdrMatch=' + (subRes.leftHdrBg === subRes.rightHdrBg) + ',overview=' + subRes.ovSurf + '@' + subRes.ovDtMs + 'ms,ovRole=' + subRes.ovRole + ',ovAriaModal=' + subRes.ovAriaModal + ',ovInner=' + subRes.ovInnerSurf + '/' + subRes.ovInnerBg + ',ovSubs=' + subRes.ovCustomSurf + '+' + subRes.ovSwarmSurf + ',ovTip=' + subRes.ovTooltip + ')' +
             '\nprompt_card=PASS(surf=' + promptRes.surf + ',alpha=' + promptRes.alpha + ',beforeBf=' + promptRes.beforeBf + ',cmd=' + promptRes.cmdSurf + ',taWrap=' + promptRes.taWrapSurf + ',opt4=' + promptRes.opt4Color + '@' + promptRes.opt4Op + ',subBeforeBf=' + promptRes.subBeforeBf + ',fbAlpha=' + promptRes.fbAlpha + ',resBeforeBf=' + promptRes.resBeforeBf + ')' +
+            '\nheader_overlap=PASS(hdr=' + headerOverlapRes.headerSurf + ',inner=' + headerOverlapRes.innerSurf + '@' + headerOverlapRes.innerBg + ',sibling=' + headerOverlapRes.siblingSurf + '@' + headerOverlapRes.siblingBg + ')' +
             '\npane_anim=PASS(overflowShell=' + paneAnimRes.a.decorRight + '<=' + (paneAnimRes.a.paneLeft + 1) + '&hero' + paneAnimRes.a.heroRight + '<=' + (paneAnimRes.a.paneLeft - 14) + '&w' + paneAnimRes.a.cssWidth + '/' + paneAnimRes.a.expectedWidth + ',transformDrawer=' + paneAnimRes.b.decorRight + '<=' + (paneAnimRes.b.paneLeft + 1) + '&hero' + paneAnimRes.b.heroRight + '<=' + (paneAnimRes.b.paneLeft - 14) + '&w' + paneAnimRes.b.cssWidth + '/' + paneAnimRes.b.expectedWidth + ',clicks=' + paneAnimRes.clicks + ')' +
             '\nchat_glass=PASS(clear=' + chatGlassRes.clearAttr + ',opacityFix=' + chatGlassRes.opacityFixAttr + ',opacity=' + chatGlassRes.wrapperOpacity + ',mask=' + chatGlassRes.wrapperMask + ',hostBf=' + chatGlassRes.aiHostBf + '/' + chatGlassRes.composerHostBf + ',resizeAiBf=' + chatGlassRes.resizeAiBf + ',resizeComposerBf=' + chatGlassRes.resizeComposerBf + ',resizePromptBf=' + chatGlassRes.resizePromptBf + ',fallback=' + chatGlassRes.fallbackActive + ')' +
             '\nwide_sidebar=PASS(sidebar=' + wideSidebarRes.sidebarSurf + ',panel=' + wideSidebarRes.panelSurf + ',decorLeft=' + wideSidebarRes.decorLeft + ',decorRight=' + wideSidebarRes.decorRight + '/vw' + wideSidebarRes.vw + ',heroLeft=' + wideSidebarRes.heroLeft + ',probe=' + wideSidebarRes.probeLeft + '@' + wideSidebarRes.probeWidth + ',probeSim=' + wideSidebarRes.probeSimulated + ')' +
@@ -2354,10 +2579,12 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           !longAiOk ? 'long_ai_check_failed' : '',
           !frostCapOk ? ('frosted_count=' + frostedCount) : '',
           !popRes.ok ? ('popover_instant=' + JSON.stringify(popRes)) : '',
+          !modelRes.ok ? ('model_selector=' + JSON.stringify(modelRes)) : '',
           !rightSidebarOk ? ('right_sidebar=' + JSON.stringify({ closedRightOk, rightPaneLeft: diagOpen.rightPaneLeft, rightLeft: rightRect && Math.round(rightRect.left), decorRight: decorRect && Math.round(decorRect.right), heroRight: heroRect && Math.round(heroRect.right), rightOpen: diagOpen.rightOpen, panePosRel, paneZ0, paneHostBf, paneBeforeBf, paneBg, isFallbackActive })) : '',
           !customRes.ok ? ('custom_header=' + JSON.stringify(customRes)) : '',
           !subRes.ok ? ('subagent_split=' + JSON.stringify(subRes)) : '',
           !promptRes.ok ? ('prompt_card=' + JSON.stringify(promptRes)) : '',
+          !headerOverlapRes.ok ? ('header_overlap=' + JSON.stringify(headerOverlapRes)) : '',
           !paneAnimRes.ok ? ('pane_anim=' + JSON.stringify(paneAnimRes)) : '',
           !chatGlassRes.ok ? ('chat_glass=' + JSON.stringify(chatGlassRes)) : '',
           !wideSidebarRes.ok ? ('wide_sidebar=' + JSON.stringify(wideSidebarRes)) : '',
@@ -2441,6 +2668,17 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           outEl.classList.add('show');
           outEl.textContent = (r.ok ? 'BROWSER_PASS ' : 'BROWSER_FAIL ') + JSON.stringify(r);
         }
+      } else if (location.search.includes('model_view=1')) {
+        runModelSelectorReadabilityTest(true);
+      } else if (location.search.includes('model_test=1')) {
+        runModelSelectorReadabilityTest(false).then((r) => {
+          const outEl = document.getElementById('stability-result');
+          document.title = r.ok ? 'MODEL_PASS' : 'MODEL_FAIL';
+          if (outEl) {
+            outEl.classList.add('show');
+            outEl.textContent = (r.ok ? 'MODEL_PASS ' : 'MODEL_FAIL ') + JSON.stringify(r);
+          }
+        });
       } else if (location.search.includes('popover_test=1')) {
         runPopoverInstantTest().then((r) => {
           const outEl = document.getElementById('stability-result');

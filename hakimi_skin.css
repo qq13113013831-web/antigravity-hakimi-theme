@@ -25,7 +25,8 @@
   --hk-glass-fill-l1: rgba(24, 21, 58, 0.34);
   --hk-glass-fill-l2: rgba(24, 21, 58, 0.46);
   --hk-glass-fill-l2-hover: rgba(28, 24, 68, 0.56);
-  --hk-glass-fill-popover: rgba(24, 22, 56, 0.56);
+  --hk-glass-fill-popover: rgb(18 16 46 / min(0.90, calc(0.76 * var(--hk-bg-clarity, 1))));
+  --hk-glass-frost-popover: blur(calc(18px * var(--hk-glass-blur))) saturate(1.32) brightness(0.94) contrast(1.04);
   --hk-glass-fill-tooltip: rgba(18, 16, 46, 0.76);
   --hk-glass-frost-tooltip: blur(calc(26px * var(--hk-glass-blur))) saturate(1.35) brightness(0.92) contrast(1.04);
   --hk-glass-fill-l3: rgba(22, 20, 52, 0.88);
@@ -62,6 +63,12 @@
     rgba(242, 236, 255, 0.22),
     rgba(206, 194, 255, 0.07) 36%,
     rgba(164, 152, 240, 0.02)
+  );
+  --hk-glass-sheen-popover: linear-gradient(
+    180deg,
+    rgba(226, 218, 255, 0.13),
+    rgba(186, 174, 248, 0.04) 32%,
+    rgba(160, 150, 230, 0.015)
   );
 
   /* Layer ④ Bevel + Layer ⑤ Elevation (sharper crystal rim + deeper floating shadow) */
@@ -525,6 +532,7 @@ html.hakimi-theme-on [data-hk-surface="stage"] {
   mask-image: none !important;
   filter: none !important;
   isolation: auto !important;
+  box-shadow: none !important;
 }
 
 /* Chat Ancestor Backdrop-Root Sanitizer (stamped idempotently by
@@ -1143,14 +1151,14 @@ html.hakimi-theme-on [data-hk-surface="prompt"] :is(textarea, input[type="text"]
   text-shadow: none !important;
 }
 
-/* Floating Overlay Popovers / Menus: 5-Layer L2 Frosted Glass on ::before (0.56 fill, zero transition flash) */
+/* Floating Overlay Popovers / Menus: 5-Layer Star-Indigo Frosted Glass on ::before (0.76 calmed fill, zero transition flash) */
 html.hakimi-theme-on [data-hk-surface="popover"] {
   background-color: var(--hk-glass-fill-popover) !important;
-  background-image: var(--hk-glass-sheen-l2) !important;
-  border: 1px solid rgba(210, 198, 255, 0.28) !important;
+  background-image: var(--hk-glass-sheen-popover) !important;
+  border: 1px solid rgba(210, 198, 255, 0.30) !important;
   box-shadow: var(--hk-glass-bevel-l2) !important;
   color: var(--hk-ink-1) !important;
-  text-shadow: var(--hk-text-halo);
+  text-shadow: 0 1px 1.5px rgba(4, 3, 18, 0.72);
   transition: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -1162,8 +1170,8 @@ html.hakimi-theme-on [data-hk-surface="popover"]::before {
   z-index: -1 !important;
   border-radius: inherit !important;
   pointer-events: none !important;
-  -webkit-backdrop-filter: var(--hk-glass-frost-l2) !important;
-  backdrop-filter: var(--hk-glass-frost-l2) !important;
+  -webkit-backdrop-filter: var(--hk-glass-frost-popover) !important;
+  backdrop-filter: var(--hk-glass-frost-popover) !important;
 }
 
 /* Inner scroll/body wrapper of a frosted popover MUST stay transparent so it can never
@@ -1193,44 +1201,60 @@ html.hakimi-theme-on [role="tooltip"][data-hk-surface="popover"]::before {
   backdrop-filter: var(--hk-glass-frost-tooltip) !important;
 }
 
-/* Boost muted & secondary text/opacity inside ALL popovers & tooltips (v6.6.4) */
+/* Boost muted & secondary text/opacity inside ALL popovers & tooltips (v6.6.4+) */
 html.hakimi-theme-on [role="tooltip"] {
   color: var(--hk-ink-1) !important;
   text-shadow: var(--hk-text-halo);
 }
 html.hakimi-theme-on [data-hk-surface="popover"] :is(
   [class*="text-muted"],
+  [class*="text-zinc-3"],
   [class*="text-zinc-4"],
   [class*="text-zinc-5"],
+  [class*="text-gray-3"],
   [class*="text-gray-4"],
   [class*="text-gray-5"],
+  [class*="text-slate-3"],
   [class*="text-slate-4"],
   [class*="text-slate-5"],
+  [class*="text-neutral-3"],
   [class*="text-neutral-4"],
-  [class*="text-neutral-5"]
+  [class*="text-neutral-5"],
+  [class*="text-foreground/"],
+  [class*="text-white/"]
 ),
 html.hakimi-theme-on [role="tooltip"] :is(
   [class*="text-muted"],
+  [class*="text-zinc-3"],
   [class*="text-zinc-4"],
   [class*="text-zinc-5"],
+  [class*="text-gray-3"],
   [class*="text-gray-4"],
   [class*="text-gray-5"],
+  [class*="text-slate-3"],
   [class*="text-slate-4"],
   [class*="text-slate-5"],
+  [class*="text-neutral-3"],
   [class*="text-neutral-4"],
-  [class*="text-neutral-5"]
+  [class*="text-neutral-5"],
+  [class*="text-foreground/"],
+  [class*="text-white/"]
 ) {
   color: var(--hk-ink-2) !important;
 }
 html.hakimi-theme-on [data-hk-surface="popover"] :is(
   [class*="opacity-50"],
   [class*="opacity-60"],
-  [class*="opacity-70"]
+  [class*="opacity-70"],
+  [class*="opacity-75"],
+  [class*="opacity-80"]
 ),
 html.hakimi-theme-on [role="tooltip"] :is(
   [class*="opacity-50"],
   [class*="opacity-60"],
-  [class*="opacity-70"]
+  [class*="opacity-70"],
+  [class*="opacity-75"],
+  [class*="opacity-80"]
 ) {
   opacity: 0.94 !important;
 }
@@ -1243,6 +1267,63 @@ html.hakimi-theme-on [data-hk-surface="popover"] pre,
 html.hakimi-theme-on [role="tooltip"] code,
 html.hakimi-theme-on [role="tooltip"] pre {
   text-shadow: none !important;
+}
+
+/* Popover selection-list readability + clear active-model distinction */
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="item"] {
+  color: #e6e1fc !important;
+  opacity: 1 !important;
+  border-radius: 8px;
+  text-shadow: 0 1px 1.5px rgba(4, 3, 18, 0.72);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="item"] :is(span, div, p, small, strong, label):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-rose"]):not([class*="text-orange"]) {
+  color: #e6e1fc !important;
+  text-shadow: 0 1px 1.5px rgba(4, 3, 18, 0.72);
+}
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="item"] :is([class*="opacity-50"], [class*="opacity-60"], [class*="opacity-70"], [class*="opacity-75"], [class*="opacity-80"]) {
+  opacity: 0.96 !important;
+}
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="item"] svg {
+  color: #dcd6fa;
+  opacity: 0.90;
+}
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="item"]:hover,
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="item"][data-highlighted] {
+  background-color: rgba(132, 122, 240, 0.24) !important;
+  color: #ffffff !important;
+}
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="item"]:hover :is(span, div, p, small, strong, label):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-rose"]):not([class*="text-orange"]),
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="item"][data-highlighted] :is(span, div, p, small, strong, label):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-rose"]):not([class*="text-orange"]) {
+  color: #ffffff !important;
+}
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="selected"] {
+  background: linear-gradient(
+    90deg,
+    rgba(244, 220, 168, 0.18) 0%,
+    rgba(116, 104, 234, 0.36) 22%,
+    rgba(140, 118, 236, 0.18) 100%
+  ) !important;
+  background-color: rgba(108, 96, 224, 0.28) !important;
+  box-shadow:
+    inset 2.5px 0 0 rgba(244, 220, 168, 0.94),
+    inset 0 0 0 1px rgba(236, 212, 162, 0.38) !important;
+  border-radius: 8px;
+  color: #ffffff !important;
+  font-weight: 600;
+  opacity: 1 !important;
+  text-shadow: 0 1px 2px rgba(4, 3, 18, 0.80);
+}
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="selected"] :is(span, div, p, small, strong, label):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-rose"]):not([class*="text-orange"]) {
+  color: #ffffff !important;
+  opacity: 1 !important;
+}
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="selected"] svg {
+  color: #f4efff;
+  opacity: 1 !important;
+}
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="selected"] svg[data-hk-check="1"] {
+  color: #f6e0a8 !important;
 }
 
 /* Top-right toggle pill (::before mounted L2 frost) */
