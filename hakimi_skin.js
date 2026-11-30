@@ -311,6 +311,10 @@
     let winResizeTimer = null;
     let pointerResizing = false;
     let lastResizeTs = 0;
+    // Real viewport delta guard: layout-only resize events (scrollbar, capture,
+    // observer-driven reflow) must NEVER flash the frosted glass off.
+    let lastWinW = window.innerWidth || 0;
+    let lastWinH = window.innerHeight || 0;
 
     const enterResizing = () => {
       document.documentElement.setAttribute('data-resizing', '1');
@@ -347,6 +351,14 @@
     // Require consecutive resize events within 180ms (active window drag) so a single
     // startup/scrollbar/capture resize never falsely flashes frosted glass off.
     window.addEventListener('resize', () => {
+      const winW = window.innerWidth || 0;
+      const winH = window.innerHeight || 0;
+      if (Math.abs(winW - lastWinW) < 2 && Math.abs(winH - lastWinH) < 2) {
+        // No real viewport change -> layout-only resize event: do nothing at all.
+        return;
+      }
+      lastWinW = winW;
+      lastWinH = winH;
       const now = Date.now();
       const isActiveDrag = (now - lastResizeTs) < 180;
       lastResizeTs = now;
@@ -1349,14 +1361,37 @@
 
   function isRightPaneCandidate(el, vw, vh) {
     if (!el || !el.isConnected) return false;
+    const sidebarEl = layoutAnchors.sidebarEl;
+    if (el === sidebarEl || (sidebarEl && sidebarEl.contains(el))) return false;
+    const mainChatColEl = layoutAnchors.mainChatColEl;
+    if (el === mainChatColEl || (mainChatColEl && el.contains(mainChatColEl))) return false;
+    const surf = el.getAttribute('data-hk-surface');
+    if (
+      surf === 'stage' || surf === 'sidebar' || surf === 'sidebar-inner' ||
+      surf === 'chrome' || surf === 'composer' || surf === 'prompt' ||
+      surf === 'ai-prose' || surf === 'bubble' || surf === 'card' ||
+      surf === 'page-header' || surf === 'popover'
+    ) return false;
+    const panelLike = isPanelLikeElement(el);
+    // Never capture a wrapper around center chat content unless it is an explicit
+    // panel-like split pane (subagent / side-chat docked right of the main composer).
+    if (
+      !panelLike &&
+      el.querySelector('[data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"]')
+    ) return false;
     const r = el.getBoundingClientRect();
     if (r.height < vh * 0.35) return false;
-    const panelLike = isPanelLikeElement(el);
+    const minRightLeft = Math.max(vw * 0.28, (lastLayout.sidebarRight || 0) + 220);
+    if (r.left < minRightLeft) return false;
     if (r.width < 80) {
-      return panelLike && r.left >= vw * 0.35 && r.right >= vw * 0.5;
+      return panelLike && r.left >= minRightLeft && r.right >= vw - 40;
     }
-    if (r.left < vw * 0.42) return false;
-    return panelLike || r.width <= vw * 0.62;
+    return (
+      panelLike ||
+      surf === 'pane' ||
+      Boolean(el.querySelector('iframe, webview')) ||
+      (r.right >= vw - 24 && r.width <= vw * 0.62)
+    );
   }
 
   function registerGeometryCandidate(el) {
@@ -1538,6 +1573,79 @@
   }
 
   /* --------------------------------------------------------------------------
+   * Chat Glass Ancestor Sanitizer (Chromium Backdrop Root guard)
+   *   A transparent scroll / fade / React transition wrapper carrying opacity < 1,
+   *   will-change: opacity|filter|backdrop-filter|mask|clip-path, a mask, filter,
+   *   clip-path, isolation or blend mode becomes a Backdrop Root: ai-prose::before
+   *   and composer::before then sample a flat layer and the glass turns clear.
+   *   We stamp idempotent attributes whose CSS neutralizes ONLY the root trigger
+   *   (never the translucent fill), and clean stale stamps on the next scan.
+   * -------------------------------------------------------------------------- */
+  const CHAT_GLASS_TARGET_SELECTOR = '[data-hk-surface="composer"], [data-hk-surface="ai-prose"]';
+  const CHAT_GLASS_EXCLUDE_SELECTOR = '[data-hk-surface="pane"], [data-hk-surface="popover"]';
+
+  function isChatGlassAncestor(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (HK_OWN_IDS.has(node.id) || (stageEl && stageEl.contains(node))) return false;
+    if (node.closest && node.closest(CHAT_GLASS_EXCLUDE_SELECTOR)) return false;
+    return Boolean(node.querySelector && node.querySelector(CHAT_GLASS_TARGET_SELECTOR));
+  }
+
+  function sanitizeChatGlassAncestors() {
+    if (!isThemeOn()) return;
+    const targets = document.querySelectorAll(CHAT_GLASS_TARGET_SELECTOR);
+    const liveAncestors = new Set();
+
+    for (let i = 0; i < targets.length; i++) {
+      const target = targets[i];
+      // Frost inside an already-frosted pane / popover is a deliberate no-frost
+      // zone (zero nested glass), so it must never influence ancestor stamping.
+      if (target.closest(CHAT_GLASS_EXCLUDE_SELECTOR)) continue;
+
+      let cur = target.parentElement;
+      for (let depth = 0; depth < 64 && cur && cur !== document.body; depth++, cur = cur.parentElement) {
+        if (cur.nodeType !== 1) break;
+        if (HK_OWN_IDS.has(cur.id) || (stageEl && stageEl.contains(cur))) break;
+        liveAncestors.add(cur);
+
+        // Tiny wrappers cannot be the backdrop root that swallows the whole card.
+        const rect = cur.getBoundingClientRect();
+        if (rect.width < 200 || rect.height < 48) continue;
+
+        const cs = getComputedStyle(cur);
+        const hasBackdropRoot =
+          (cs.backdropFilter && cs.backdropFilter !== 'none') ||
+          (cs.webkitBackdropFilter && cs.webkitBackdropFilter !== 'none') ||
+          (cs.filter && cs.filter !== 'none') ||
+          (cs.maskImage && cs.maskImage !== 'none') ||
+          (cs.webkitMaskImage && cs.webkitMaskImage !== 'none') ||
+          (cs.clipPath && cs.clipPath !== 'none') ||
+          cs.isolation === 'isolate' ||
+          (cs.mixBlendMode && cs.mixBlendMode !== 'normal');
+        if (hasBackdropRoot) setAttrIfChanged(cur, 'data-hk-backdrop-clear', '1');
+
+        const opacity = parseFloat(cs.opacity);
+        const willChange = String(cs.willChange || '');
+        const opacityRoot = Number.isFinite(opacity) && opacity > 0.05 && opacity < 0.9995;
+        const willChangeRoot = /opacity|filter|backdrop-filter|mask|clip-path/i.test(willChange);
+        // NEVER touch fully hidden elements (opacity <= 0.05): they are not painting.
+        if (opacityRoot || willChangeRoot) setAttrIfChanged(cur, 'data-hk-opacity-fix', '1');
+      }
+    }
+
+    // Clean up stale stamps on elements that are no longer chat-glass ancestors.
+    const stamped = document.body
+      ? document.body.querySelectorAll('[data-hk-backdrop-clear], [data-hk-opacity-fix]')
+      : [];
+    for (let i = 0; i < stamped.length; i++) {
+      const el = stamped[i];
+      if (liveAncestors.has(el)) continue;
+      removeAttrIfPresent(el, 'data-hk-backdrop-clear');
+      removeAttrIfPresent(el, 'data-hk-opacity-fix');
+    }
+  }
+
+  /* --------------------------------------------------------------------------
    * Main Heuristic Layout & Surface Classifier (v6.7.3 Overview Popover & Inner-Clear Fix)
    * -------------------------------------------------------------------------- */
   function scanAndLayout() {
@@ -1573,8 +1681,19 @@
       const curSurf = el.getAttribute('data-hk-surface');
       const st = getComputedStyle(el);
 
-      // Left Sidebar detection — pick OUTERMOST (tallest/earliest) container, mark nested wrappers transparent
-      if (rect.left <= 16 && rect.width >= 160 && rect.width <= 400 && rect.height >= vh * 0.55) {
+      // Left Sidebar detection — pick OUTERMOST (tallest/earliest) container, mark nested wrappers transparent.
+      // The width cap scales with the viewport so a user-resizable >400px left sidebar is
+      // still detected instead of collapsing sidebarRight to 0 (which would push the
+      // center chat column past 42% and get it misclassified as a right pane).
+      const maxSidebarWidth = Math.min(vw * 0.48, Math.max(540, vw * 0.45));
+      if (
+        rect.left <= 16 &&
+        rect.width >= 160 &&
+        rect.width <= maxSidebarWidth &&
+        rect.height >= vh * 0.55 &&
+        rect.right < vw - 140 &&
+        !el.querySelector('[data-hk-surface="composer"], [data-hk-surface="prompt"], textarea:not(.xterm-helper-textarea)')
+      ) {
         const isSidebarLike = (curSurf === 'sidebar' || curSurf === 'sidebar-inner') ||
           el.tagName === 'ASIDE' || el.tagName === 'NAV' || parseDarkOpaqueBg(st.backgroundColor);
         if (isSidebarLike) {
@@ -1650,6 +1769,10 @@
     const mainComposerEl = mainComposerItem ? mainComposerItem.el : null;
     const mainComposerRect = mainComposerItem ? mainComposerItem.rect : null;
 
+    // Early sanitize: composer is already tagged, clear any ancestor backdrop root
+    // before the rest of the pass consumes this layout.
+    sanitizeChatGlassAncestors();
+
     // Pass 1C: Leftmost split boundary (mainChatRight) + Right Sidebar / Subagent / Side-Chat Panes
     const minRightLeft = Math.max(vw * 0.25, sidebarRight + 220);
     const sepNodes = document.body
@@ -1659,6 +1782,9 @@
       const sep = sepNodes[i];
       if (HK_OWN_IDS.has(sep.id) || stageEl.contains(sep)) continue;
       const sr = sep.getBoundingClientRect();
+      // The left sidebar's own resize handle sits at sidebarRight; it is NOT a
+      // right-pane separator. Only separators clearly right of the sidebar count.
+      if (sr.left <= sidebarRight + 40) continue;
       if (
         sr.height >= vh * 0.40 &&
         sr.width >= 1 &&
@@ -1678,12 +1804,18 @@
       if (isFullscreenModal(el, vw, vh)) continue;
 
       const curSurf = el.getAttribute('data-hk-surface');
-      if (curSurf === 'composer' || curSurf === 'chrome' || curSurf === 'sidebar') continue;
+      if (
+        curSurf === 'composer' || curSurf === 'chrome' || curSurf === 'sidebar' ||
+        curSurf === 'stage' || curSurf === 'ai-prose' || curSurf === 'bubble' ||
+        curSurf === 'card' || curSurf === 'prompt'
+      ) continue;
 
       const rect = el.getBoundingClientRect();
       if (rect.width < 180 || rect.height < vh * 0.40) continue;
       if (rect.left < minRightLeft || rect.left >= vw - 160) continue;
       if (mainComposerEl && (el === mainComposerEl || el.contains(mainComposerEl))) continue;
+      // A column touching the left sidebar is the center chat column, never a right pane.
+      if (sidebarRight > 0 && rect.left <= sidebarRight + 40) continue;
 
       const isDockedRightEdge = rect.right >= vw - 24 && rect.width <= vw * 0.72;
       const isMidRightColumn = !isDockedRightEdge && rect.width <= vw * 0.62;
@@ -1697,8 +1829,22 @@
         st.borderLeftColor !== 'rgba(0, 0, 0, 0)' &&
         st.borderLeftColor !== 'transparent';
       const nearSeparator = separatorRightX !== null && Math.abs(rect.left - separatorRightX) <= 16;
-      const rightOfMainComposer = Boolean(mainComposerRect && rect.left >= mainComposerRect.right - 20);
+      const mainPromptEl = !mainComposerRect ? document.querySelector('[data-hk-surface="prompt"]') : null;
+      const mainAnchorRect = mainComposerRect || (mainPromptEl ? mainPromptEl.getBoundingClientRect() : null);
+      const rightOfMainComposer = Boolean(mainAnchorRect && rect.left >= mainAnchorRect.right - 20);
       const isPanelAttr = el.tagName === 'ASIDE' || el.hasAttribute('data-panel') || el.hasAttribute('data-panel-id');
+
+      // Center chat content (messages, bubbles, prompts) must never be promoted to a
+      // right pane. Only an explicit split pane strictly right of the main chat (or
+      // carrying explicit panel/separator identity) may contain nested chat surfaces.
+      const containsChatSurface = Boolean(
+        el.querySelector('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="prompt"]')
+      );
+      const explicitSplitIdentity = isPanelAttr || nearSeparator || hasEmbeddedFrame || hasSecondaryComposer || curSurf === 'pane';
+      const allowedSplitPane =
+        (rightOfMainComposer && (explicitSplitIdentity || hasVisibleLeftBorder)) ||
+        (explicitSplitIdentity && rect.left >= minRightLeft);
+      if (containsChatSurface && !allowedSplitPane) continue;
 
       if (isDockedRightEdge) {
         const isRightDockedPanel =
@@ -1838,6 +1984,8 @@
       const de = dyn[i];
       if (!de || !de.el || !de.el.isConnected) continue;
       if (!isRightPaneCandidate(de.el, vw, vh)) continue;
+      // Drop stale dynamic captures that now touch the (possibly widened) left sidebar.
+      if (de.el.getBoundingClientRect().left <= sidebarRight + 40) continue;
       let covered = false;
       for (let rIdx = 0; rIdx < rightPaneRoots.length; rIdx++) {
         if (rightPaneRoots[rIdx].el === de.el) { covered = true; break; }
@@ -2226,6 +2374,10 @@
 
     // Apply viewport/recent <= 6 cap for ::before L2 frosted glass on AI reply cards
     syncProseFrostCap();
+
+    // Post-Pass-4 sanitize: freshly tagged ai-prose cards may have just gained new
+    // transparent ancestors; neutralize their backdrop roots before paint.
+    sanitizeChatGlassAncestors();
 
     // (d) Update latest-message contrast lift marker: short user bubbles ONLY (NEVER ai-prose!),
     //     only mutating attributes when the target element actually changes.
@@ -2670,6 +2822,7 @@
     const mo = new MutationObserver((records) => {
       let needScan = false;
       let layoutDirty = false;
+      let needAncestorSanitize = false;
       const vw = window.innerWidth || 1920;
       const vh = window.innerHeight || 1080;
       for (let i = 0; i < records.length; i++) {
@@ -2700,8 +2853,12 @@
           needScan = true;
         } else {
           const attr = rec.attributeName;
+          const isChatAncestorMutation =
+            (attr === 'style' || attr === 'class') && isChatGlassAncestor(rec.target);
+          if (isChatAncestorMutation) needAncestorSanitize = true;
           if (layoutMutationAttrs.has(attr) && !isLargeLayoutMutationTarget(rec.target, vh)) {
-            // Tiny hover/button/icon animations never force a full scan.
+            // Tiny hover/button/icon animations never force a full scan; chat-glass
+            // ancestors still take the cheap sanitizer fast-path above.
             continue;
           }
           const dState = rec.target && rec.target.nodeType === 1 ? rec.target.getAttribute('data-state') : null;
@@ -2721,6 +2878,7 @@
           }
         }
       }
+      if (needAncestorSanitize) sanitizeChatGlassAncestors();
       if (needScan) {
         if (layoutDirty) startGeometryTrack(450);
         scheduleScan();

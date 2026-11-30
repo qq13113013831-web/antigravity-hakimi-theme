@@ -113,6 +113,12 @@ html.hakimi-theme-on body {
   pointer-events: none !important;
   overflow: hidden !important;
   container-type: size;
+  /* Unified GPU compositor boundary: keeps the constantly-animating orbs, masked
+   * bokeh, rotating SVGs and SMIL <animateMotion> children on ONE stable RenderLayer
+   * so ::before frost never loses its backdrop between frames. */
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  isolation: isolate;
   background: #100f25;
   opacity: 0;
   transition: opacity 0.32s ease;
@@ -510,6 +516,35 @@ html.hakimi-theme-on [data-hk-surface="pane-inner"] {
   backdrop-filter: none !important;
 }
 
+/* Transparent chat ancestors (scroll / fade / React transition wrappers) carrying a
+ * mask, filter or isolation create a Chromium Backdrop Root that starves the
+ * descendant ai-prose::before & composer::before frost. Neutralize them at the
+ * surface stage level so the backdrop chain always reaches #hakimi-theme-stage. */
+html.hakimi-theme-on [data-hk-surface="stage"] {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  filter: none !important;
+  isolation: auto !important;
+}
+
+/* Chat Ancestor Backdrop-Root Sanitizer (stamped idempotently by
+ * sanitizeChatGlassAncestors() in hakimi_skin.js).
+ * Only root-creating properties are cleared; translucent fill is NEVER touched. */
+html.hakimi-theme-on [data-hk-backdrop-clear="1"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  filter: none !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  clip-path: none !important;
+  isolation: auto !important;
+  mix-blend-mode: normal !important;
+}
+html.hakimi-theme-on [data-hk-opacity-fix="1"] {
+  opacity: 1 !important;
+  will-change: auto !important;
+}
+
 html.hakimi-theme-on [data-hk-surface="fade"] {
   background: transparent !important;
   background-color: transparent !important;
@@ -820,7 +855,9 @@ html.hakimi-theme-on [data-hk-surface="ai-prose"] {
   text-shadow: var(--hk-text-halo);
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+  /* NEVER transition box-shadow: it invalidates the ::before RenderPass and blinks
+   * the frost off during hover/focus. Fill color only. */
+  transition: background-color 0.2s ease;
 }
 html.hakimi-theme-on [data-hk-surface="ai-prose"][data-hk-frost="1"]::before {
   content: '' !important;
@@ -829,6 +866,11 @@ html.hakimi-theme-on [data-hk-surface="ai-prose"][data-hk-frost="1"]::before {
   z-index: -1 !important;
   border-radius: inherit !important;
   pointer-events: none !important;
+  /* Own GPU layer: stable backdrop sampling while the stage animates. */
+  transform: translateZ(0) !important;
+  -webkit-backface-visibility: hidden !important;
+  backface-visibility: hidden !important;
+  will-change: backdrop-filter;
   -webkit-backdrop-filter: var(--hk-glass-frost-l2) !important;
   backdrop-filter: var(--hk-glass-frost-l2) !important;
 }
@@ -1025,7 +1067,8 @@ html.hakimi-theme-on [data-hk-surface="composer"] {
   box-shadow: var(--hk-glass-bevel-composer) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+  /* NEVER transition box-shadow: RenderPass invalidation against z-index:-1 frost. */
+  transition: border-color 0.22s ease;
 }
 html.hakimi-theme-on [data-hk-surface="composer"]::before {
   content: '' !important;
@@ -1034,6 +1077,11 @@ html.hakimi-theme-on [data-hk-surface="composer"]::before {
   z-index: -1 !important;
   border-radius: inherit !important;
   pointer-events: none !important;
+  /* Own GPU layer: stable backdrop sampling while the stage animates. */
+  transform: translateZ(0) !important;
+  -webkit-backface-visibility: hidden !important;
+  backface-visibility: hidden !important;
+  will-change: backdrop-filter;
   -webkit-backdrop-filter: var(--hk-glass-frost-l2) !important;
   backdrop-filter: var(--hk-glass-frost-l2) !important;
 }
@@ -1456,11 +1504,9 @@ html[data-glass-fallback] #hakimi-file-ctxmenu::before,
 }
 
 /* Leg 3: Drag / Resize suspension ([data-resizing]) — prevents >100ms long tasks
- * Specificity >= (0,4,1) / (0,5,1) so it strictly beats normal, tooltip, iframe & :hover/:focus-within rules */
-html.hakimi-theme-on[data-resizing] [data-hk-surface="ai-prose"][data-hk-frost="1"]::before,
-html.hakimi-theme-on [data-resizing] [data-hk-surface="ai-prose"][data-hk-frost="1"]::before,
-html.hakimi-theme-on[data-resizing] [data-hk-surface="composer"]::before,
-html.hakimi-theme-on [data-resizing] [data-hk-surface="composer"]::before,
+ * Specificity >= (0,4,1) / (0,5,1) so it strictly beats normal, tooltip, iframe & :hover/:focus-within rules
+ * ai-prose & composer are DELIBERATELY EXEMPT: they must keep their frosted-glass
+ * look permanently, even during window/drag resize (no clear-flicker). */
 html.hakimi-theme-on[data-resizing] [data-hk-surface="prompt"]::before,
 html.hakimi-theme-on [data-resizing] [data-hk-surface="prompt"]::before,
 html.hakimi-theme-on[data-resizing] [data-hk-surface="popover"]::before,
@@ -1504,16 +1550,6 @@ html.hakimi-theme-on [data-resizing] [data-hk-surface="pane"][data-hk-has-iframe
   background-color: var(--hk-glass-fallback-pane-bg) !important;
   box-shadow: var(--hk-glass-bevel-resizing) !important;
 }
-html.hakimi-theme-on[data-resizing] [data-hk-surface="ai-prose"],
-html.hakimi-theme-on [data-resizing] [data-hk-surface="ai-prose"],
-html.hakimi-theme-on[data-resizing] [data-hk-surface="ai-prose"]:hover,
-html.hakimi-theme-on [data-resizing] [data-hk-surface="ai-prose"]:hover,
-html.hakimi-theme-on[data-resizing] [data-hk-surface="ai-prose"]:focus-within,
-html.hakimi-theme-on [data-resizing] [data-hk-surface="ai-prose"]:focus-within,
-html.hakimi-theme-on[data-resizing] [data-hk-surface="composer"],
-html.hakimi-theme-on [data-resizing] [data-hk-surface="composer"],
-html.hakimi-theme-on[data-resizing] [data-hk-surface="composer"]:focus-within,
-html.hakimi-theme-on [data-resizing] [data-hk-surface="composer"]:focus-within,
 html.hakimi-theme-on[data-resizing] [data-hk-surface="prompt"],
 html.hakimi-theme-on [data-resizing] [data-hk-surface="prompt"],
 html.hakimi-theme-on[data-resizing] [data-hk-surface="prompt"]:hover,
