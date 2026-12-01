@@ -27,6 +27,8 @@
   --hk-glass-fill-l2-hover: rgba(28, 24, 68, 0.56);
   --hk-glass-fill-popover: rgb(18 16 46 / min(0.90, calc(0.76 * var(--hk-bg-clarity, 1))));
   --hk-glass-frost-popover: blur(calc(18px * var(--hk-glass-blur))) saturate(1.32) brightness(0.94) contrast(1.04);
+  --hk-glass-fill-prompt: rgb(18 16 46 / min(0.88, calc(0.70 * var(--hk-bg-clarity, 1))));
+  --hk-glass-fill-prompt-hover: rgb(22 19 54 / min(0.90, calc(0.76 * var(--hk-bg-clarity, 1))));
   --hk-glass-fill-tooltip: rgba(18, 16, 46, 0.76);
   --hk-glass-frost-tooltip: blur(calc(26px * var(--hk-glass-blur))) saturate(1.35) brightness(0.92) contrast(1.04);
   --hk-glass-fill-l3: rgba(22, 20, 52, 0.88);
@@ -681,6 +683,21 @@ html.hakimi-theme-on [data-hk-surface="sidebar-active"] {
   box-shadow: inset 3px 0 0 rgba(244, 220, 168, 0.88), 0 4px 14px rgba(10, 8, 30, 0.28) !important;
   color: #ffffff !important;
 }
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-surface="sidebar-active"] :is(span, div, p, small, strong, a):not([class*="text-muted"]):not([class*="text-zinc-"]):not([class*="text-gray-"]):not([class*="text-slate-"]):not([class*="text-neutral-"]):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-rose"]):not([class*="text-orange"]) {
+  color: #ffffff !important;
+  opacity: 1 !important;
+}
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-surface="sidebar-active"] :is(
+  [class*="text-muted"],
+  [class*="text-zinc-"],
+  [class*="text-gray-"],
+  [class*="text-slate-"],
+  [class*="text-neutral-"],
+  [class*="opacity-"]
+) {
+  color: #ebe6ff !important;
+  opacity: 1 !important;
+}
 
 /* Lift muted sidebar labels, timestamps, and icons above WCAG AA (>= 4.5:1) */
 html.hakimi-theme-on [data-hk-surface="sidebar"] :is(
@@ -853,6 +870,7 @@ html.hakimi-theme-on [data-hk-surface="pane"] svg {
  * Composer, Prompt, AI prose cards & page headers inside a frosted [data-hk-surface="pane"]
  * (e.g. subagent / side-chat split) NEVER double-frost their ::before! */
 html.hakimi-theme-on [data-hk-surface="pane"] [data-hk-surface="composer"]::before,
+html.hakimi-theme-on [data-hk-surface="pane"] [data-hk-surface="queue"]::before,
 html.hakimi-theme-on [data-hk-surface="pane"] [data-hk-surface="prompt"]::before,
 html.hakimi-theme-on [data-hk-surface="pane"] [data-hk-surface="ai-prose"]::before,
 html.hakimi-theme-on [data-hk-surface="pane"] [data-hk-surface="ai-prose"][data-hk-frost="1"]::before,
@@ -948,14 +966,23 @@ html.hakimi-theme-on [data-hk-surface="card"] :is(
 ),
 html.hakimi-theme-on [data-hk-surface="prompt"] :is(
   [class*="text-muted"],
+  [class*="text-zinc-3"],
   [class*="text-zinc-4"],
   [class*="text-zinc-5"],
+  [class*="text-gray-3"],
   [class*="text-gray-4"],
   [class*="text-gray-5"],
+  [class*="text-slate-3"],
   [class*="text-slate-4"],
   [class*="text-slate-5"],
+  [class*="text-neutral-3"],
   [class*="text-neutral-4"],
-  [class*="text-neutral-5"]
+  [class*="text-neutral-5"],
+  [class*="text-foreground/"],
+  [class*="text-white/"],
+  [class*="text-ide-"],
+  [class*="text-secondary"],
+  [class*="text-description"]
 ) {
   color: var(--hk-ink-2) !important;
 }
@@ -968,13 +995,17 @@ html.hakimi-theme-on [data-hk-surface="card"] :is(
   [class*="opacity-50"],
   [class*="opacity-60"],
   [class*="opacity-70"]
-),
+) {
+  opacity: 0.92 !important;
+}
 html.hakimi-theme-on [data-hk-surface="prompt"] :is(
   [class*="opacity-50"],
   [class*="opacity-60"],
-  [class*="opacity-70"]
+  [class*="opacity-70"],
+  [class*="opacity-75"],
+  [class*="opacity-80"]
 ) {
-  opacity: 0.92 !important;
+  opacity: 0.96 !important;
 }
 
 /* Inline code chips inside prose/bubbles/cards/prompts: NEVER frosted, NO text-shadow */
@@ -1126,16 +1157,89 @@ html.hakimi-theme-on [data-hk-surface="composer"] > div {
   border-color: rgba(186, 174, 240, 0.18) !important;
 }
 
-/* Interactive Approval / Choice Prompt Card: Full 5-Layer Star-Indigo L2 Frosted Glass */
-html.hakimi-theme-on [data-hk-surface="prompt"] {
+/* Queued Messages Bar (docked above Composer): 5-Layer Star-Indigo L2 Frosted Glass */
+html.hakimi-theme-on [data-hk-surface="queue"] {
   background-color: var(--hk-glass-fill-l2) !important;
   background-image: var(--hk-glass-sheen-l2) !important;
-  border: 1px solid rgba(240, 216, 166, 0.40) !important;
+  border: 1px solid rgba(210, 198, 255, 0.34) !important;
+  border-radius: 14px !important;
+  outline: none !important;
+  box-shadow: var(--hk-glass-bevel-l2) !important;
+  color: var(--hk-ink-1) !important;
+  text-shadow: 0 1px 1.5px rgba(4, 3, 18, 0.72);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: border-color 0.2s ease;
+}
+html.hakimi-theme-on [data-hk-surface="queue"]::before {
+  content: '' !important;
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: -1 !important;
+  border-radius: inherit !important;
+  pointer-events: none !important;
+  transform: translateZ(0) !important;
+  -webkit-backface-visibility: hidden !important;
+  backface-visibility: hidden !important;
+  will-change: backdrop-filter;
+  -webkit-backdrop-filter: var(--hk-glass-frost-l2) !important;
+  backdrop-filter: var(--hk-glass-frost-l2) !important;
+}
+html.hakimi-theme-on [data-hk-surface="queue"]:hover,
+html.hakimi-theme-on [data-hk-surface="queue"]:focus-within {
+  background-color: var(--hk-glass-fill-l2-hover) !important;
+  border-color: rgba(240, 216, 166, 0.56) !important;
+  box-shadow: var(--hk-glass-bevel-l2-hover) !important;
+}
+html.hakimi-theme-on [data-hk-surface="queue-inner"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: rgba(186, 174, 240, 0.16) !important;
+}
+html.hakimi-theme-on [data-hk-surface="queue"] :is(
+  [class*="text-muted"],
+  [class*="text-zinc-3"],
+  [class*="text-zinc-4"],
+  [class*="text-zinc-5"],
+  [class*="text-gray-3"],
+  [class*="text-gray-4"],
+  [class*="text-gray-5"],
+  [class*="text-slate-3"],
+  [class*="text-slate-4"],
+  [class*="text-slate-5"],
+  [class*="text-neutral-3"],
+  [class*="text-neutral-4"],
+  [class*="text-neutral-5"],
+  [class*="text-foreground/"],
+  [class*="text-white/"],
+  [class*="text-ide-"]
+) {
+  color: var(--hk-ink-2) !important;
+}
+html.hakimi-theme-on [data-hk-surface="queue"] :is(
+  [class*="opacity-50"],
+  [class*="opacity-60"],
+  [class*="opacity-70"],
+  [class*="opacity-75"],
+  [class*="opacity-80"]
+) {
+  opacity: 0.94 !important;
+}
+html.hakimi-theme-on [data-hk-surface="queue"] svg {
+  opacity: 0.94;
+}
+
+/* Interactive Approval / Choice Prompt Card: Calmed Star-Indigo L2 Frosted Glass + High Readability */
+html.hakimi-theme-on [data-hk-surface="prompt"] {
+  background-color: var(--hk-glass-fill-prompt) !important;
+  background-image: var(--hk-glass-sheen-popover) !important;
+  border: 1px solid rgba(240, 216, 166, 0.42) !important;
   border-radius: 16px !important;
   outline: none !important;
   box-shadow: var(--hk-glass-bevel-composer) !important;
-  color: var(--hk-ink-1);
-  text-shadow: var(--hk-text-halo);
+  color: var(--hk-ink-1) !important;
+  text-shadow: 0 1px 1.5px rgba(4, 3, 18, 0.78);
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   transition: none !important;
@@ -1150,12 +1254,12 @@ html.hakimi-theme-on [data-hk-surface="prompt"]::before {
   z-index: -1 !important;
   border-radius: inherit !important;
   pointer-events: none !important;
-  -webkit-backdrop-filter: var(--hk-glass-frost-l2) !important;
-  backdrop-filter: var(--hk-glass-frost-l2) !important;
+  -webkit-backdrop-filter: var(--hk-glass-frost-popover) !important;
+  backdrop-filter: var(--hk-glass-frost-popover) !important;
 }
 html.hakimi-theme-on [data-hk-surface="prompt"]:hover,
 html.hakimi-theme-on [data-hk-surface="prompt"]:focus-within {
-  background-color: var(--hk-glass-fill-l2-hover) !important;
+  background-color: var(--hk-glass-fill-prompt-hover) !important;
   border-color: rgba(244, 220, 168, 0.72) !important;
   box-shadow: var(--hk-glass-bevel-l2-hover) !important;
 }
@@ -1164,10 +1268,95 @@ html.hakimi-theme-on [data-hk-surface="prompt"] code {
   text-shadow: none !important;
 }
 html.hakimi-theme-on [data-hk-surface="prompt"] :is(textarea, input[type="text"], input[type="search"], input:not([type])) {
-  background-color: rgba(12, 12, 32, 0.56) !important;
-  border-color: rgba(186, 174, 240, 0.26) !important;
+  background-color: rgba(12, 11, 32, 0.66) !important;
+  border-color: rgba(196, 184, 248, 0.32) !important;
   color: var(--hk-ink-1) !important;
   text-shadow: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="prompt"] :is(textarea, input)::placeholder {
+  color: #d8d1fa !important;
+  opacity: 0.90 !important;
+}
+html.hakimi-theme-on [data-hk-surface="prompt"] svg {
+  opacity: 0.95;
+}
+html.hakimi-theme-on [data-hk-surface="prompt"] button:not([data-hk-prompt-row]):not([class*="bg-blue"]):not([class*="bg-sky"]):not([class*="bg-primary"]):not([style*="4f8cff"]) {
+  color: #ebe6ff;
+  opacity: 0.96;
+  text-shadow: 0 1px 1.5px rgba(4, 3, 18, 0.72);
+}
+html.hakimi-theme-on [data-hk-surface="prompt"] button:not([data-hk-prompt-row]):hover {
+  opacity: 1;
+}
+
+/* Prompt choice-list readability + distinct Star-Orbit Gold active-option highlight */
+html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-prompt-row="item"] {
+  background-color: rgba(16, 14, 42, 0.24) !important;
+  border-color: rgba(196, 184, 248, 0.08) !important;
+  border-radius: 9px;
+  color: #e6e1fc !important;
+  opacity: 1 !important;
+  text-shadow: 0 1px 1.5px rgba(4, 3, 18, 0.78);
+}
+html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-prompt-row="item"] :is(span, div, p, small, strong, label):not([data-hk-prompt-badge="1"]):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-rose"]):not([class*="text-orange"]) {
+  color: #e6e1fc !important;
+  opacity: 1 !important;
+  text-shadow: 0 1px 1.5px rgba(4, 3, 18, 0.78);
+}
+html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-prompt-row="item"] [data-hk-prompt-badge="1"] {
+  background-color: rgba(176, 166, 246, 0.18) !important;
+  border: 1px solid rgba(214, 204, 255, 0.30) !important;
+  border-radius: 5px;
+  color: #f2eeff !important;
+  font-weight: 600;
+  opacity: 1 !important;
+  text-shadow: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-prompt-row="item"]:hover,
+html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-prompt-row="item"][data-highlighted] {
+  background-color: rgba(132, 122, 240, 0.24) !important;
+  color: #ffffff !important;
+}
+html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-prompt-row="item"]:hover :is(span, div, p, small, strong, label):not([data-hk-prompt-badge="1"]):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-rose"]):not([class*="text-orange"]),
+html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-prompt-row="item"][data-highlighted] :is(span, div, p, small, strong, label):not([data-hk-prompt-badge="1"]):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-rose"]):not([class*="text-orange"]) {
+  color: #ffffff !important;
+}
+html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-prompt-row="selected"] {
+  background: linear-gradient(
+    90deg,
+    rgba(244, 220, 168, 0.22) 0%,
+    rgba(116, 104, 234, 0.38) 22%,
+    rgba(140, 118, 236, 0.20) 100%
+  ) !important;
+  background-color: rgba(108, 96, 224, 0.30) !important;
+  border-color: transparent !important;
+  box-shadow:
+    inset 3px 0 0 rgba(244, 220, 168, 0.96),
+    inset 0 0 0 1px rgba(240, 216, 166, 0.46),
+    0 4px 14px rgba(6, 5, 22, 0.28) !important;
+  border-radius: 9px;
+  color: #ffffff !important;
+  font-weight: 600;
+  opacity: 1 !important;
+  text-shadow: 0 1px 2px rgba(4, 3, 18, 0.85);
+}
+html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-prompt-row="selected"] :is(span, div, p, small, strong, label):not([data-hk-prompt-badge="1"]):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-rose"]):not([class*="text-orange"]) {
+  color: #ffffff !important;
+  opacity: 1 !important;
+}
+html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-prompt-row="selected"] [data-hk-prompt-badge="1"] {
+  background-color: rgba(244, 220, 168, 0.28) !important;
+  border: 1px solid rgba(244, 220, 168, 0.82) !important;
+  border-radius: 5px;
+  color: #fff6dc !important;
+  font-weight: 700 !important;
+  opacity: 1 !important;
+  box-shadow: 0 0 8px rgba(244, 220, 168, 0.26);
+  text-shadow: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-prompt-row="selected"] svg {
+  color: #f4efff;
+  opacity: 1 !important;
 }
 
 /* Floating Overlay Popovers / Menus: 5-Layer Star-Indigo Frosted Glass on ::before (0.76 calmed fill, zero transition flash) */
@@ -1499,6 +1688,9 @@ html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="selected"
   html.hakimi-theme-on [data-hk-surface="ai-prose"]:focus-within,
   html.hakimi-theme-on [data-hk-surface="composer"],
   html.hakimi-theme-on [data-hk-surface="composer"]:focus-within,
+  html.hakimi-theme-on [data-hk-surface="queue"],
+  html.hakimi-theme-on [data-hk-surface="queue"]:hover,
+  html.hakimi-theme-on [data-hk-surface="queue"]:focus-within,
   html.hakimi-theme-on [data-hk-surface="prompt"],
   html.hakimi-theme-on [data-hk-surface="prompt"]:hover,
   html.hakimi-theme-on [data-hk-surface="prompt"]:focus-within,
@@ -1523,6 +1715,7 @@ html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="selected"
   }
   html.hakimi-theme-on [data-hk-surface="ai-prose"][data-hk-frost="1"]::before,
   html.hakimi-theme-on [data-hk-surface="composer"]::before,
+  html.hakimi-theme-on [data-hk-surface="queue"]::before,
   html.hakimi-theme-on [data-hk-surface="prompt"]::before,
   html.hakimi-theme-on [data-hk-surface="popover"]::before,
   html.hakimi-theme-on [data-hk-surface="popover"][data-hk-tooltip="1"]::before,
@@ -1549,6 +1742,12 @@ html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="composer"],
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="composer"],
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="composer"]:focus-within,
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="composer"]:focus-within,
+html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="queue"],
+html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="queue"],
+html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="queue"]:hover,
+html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="queue"]:hover,
+html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="queue"]:focus-within,
+html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="queue"]:focus-within,
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="prompt"],
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="prompt"],
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="prompt"]:hover,
@@ -1593,6 +1792,8 @@ html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="ai-prose"][data-hk-f
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="ai-prose"][data-hk-frost="1"]::before,
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="composer"]::before,
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="composer"]::before,
+html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="queue"]::before,
+html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="queue"]::before,
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="prompt"]::before,
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="prompt"]::before,
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="popover"]::before,
@@ -1621,6 +1822,8 @@ html[data-glass-fallback] #hakimi-file-ctxmenu::before,
  * look permanently, even during window/drag resize (no clear-flicker). */
 html.hakimi-theme-on[data-resizing] [data-hk-surface="prompt"]::before,
 html.hakimi-theme-on [data-resizing] [data-hk-surface="prompt"]::before,
+html.hakimi-theme-on[data-resizing] [data-hk-surface="queue"]::before,
+html.hakimi-theme-on [data-resizing] [data-hk-surface="queue"]::before,
 html.hakimi-theme-on[data-resizing] [data-hk-surface="popover"]::before,
 html.hakimi-theme-on [data-resizing] [data-hk-surface="popover"]::before,
 html.hakimi-theme-on[data-resizing] [data-hk-surface="popover"][data-hk-tooltip="1"]::before,
@@ -1676,6 +1879,12 @@ html.hakimi-theme-on[data-resizing] [data-hk-surface="prompt"]:hover,
 html.hakimi-theme-on [data-resizing] [data-hk-surface="prompt"]:hover,
 html.hakimi-theme-on[data-resizing] [data-hk-surface="prompt"]:focus-within,
 html.hakimi-theme-on [data-resizing] [data-hk-surface="prompt"]:focus-within,
+html.hakimi-theme-on[data-resizing] [data-hk-surface="queue"],
+html.hakimi-theme-on [data-resizing] [data-hk-surface="queue"],
+html.hakimi-theme-on[data-resizing] [data-hk-surface="queue"]:hover,
+html.hakimi-theme-on [data-resizing] [data-hk-surface="queue"]:hover,
+html.hakimi-theme-on[data-resizing] [data-hk-surface="queue"]:focus-within,
+html.hakimi-theme-on [data-resizing] [data-hk-surface="queue"]:focus-within,
 html.hakimi-theme-on[data-resizing] [data-hk-surface="popover"],
 html.hakimi-theme-on [data-resizing] [data-hk-surface="popover"],
 html[data-resizing] #hakimi-file-ctxmenu,
@@ -1714,6 +1923,7 @@ html[data-resizing] #hakimi-file-ctxmenu,
   html.hakimi-theme-on [data-hk-surface="bubble"],
   html.hakimi-theme-on [data-hk-surface="card"],
   html.hakimi-theme-on [data-hk-surface="composer"],
+  html.hakimi-theme-on [data-hk-surface="queue"],
   html.hakimi-theme-on [data-hk-surface="prompt"],
   html.hakimi-theme-on [data-hk-surface="sidebar"],
   html.hakimi-theme-on [data-hk-surface="sidebar-row"],

@@ -21,8 +21,8 @@
 
   const SKIP_ROLES = new Set(['dialog', 'alertdialog', 'menu', 'menubar', 'listbox', 'tooltip', 'combobox']);
   const HK_OWN_IDS = new Set(['hakimi-theme-stage', 'hakimi-theme-toggle', 'hakimi-file-ctxmenu', 'hakimi-file-toast']);
-  const NON_PROSE_PROTECTED = new Set(['bubble', 'card', 'code', 'composer', 'prompt', 'popover', 'sidebar', 'pane', 'chrome', 'page-header']);
-  const PROSE_PROTECTED = new Set(['ai-prose', 'bubble', 'card', 'code', 'composer', 'prompt', 'popover', 'sidebar', 'pane', 'chrome', 'page-header']);
+  const NON_PROSE_PROTECTED = new Set(['bubble', 'card', 'code', 'composer', 'queue', 'queue-inner', 'prompt', 'popover', 'sidebar', 'pane', 'chrome', 'page-header']);
+  const PROSE_PROTECTED = new Set(['ai-prose', 'bubble', 'card', 'code', 'composer', 'queue', 'queue-inner', 'prompt', 'popover', 'sidebar', 'pane', 'chrome', 'page-header']);
   const BOUND_IFRAMES = new WeakSet();
   const MAX_FROST_PROSE = 6;
   const OBSERVED_PROSE = new WeakSet();
@@ -422,6 +422,174 @@
     return a > 0.72 && r < 58 && g < 58 && b < 68 && (b - r < 14);
   }
 
+  function hasRingBoxShadow(st) {
+    if (!st || !st.boxShadow || st.boxShadow === 'none') return false;
+    const layers = st.boxShadow.split(/,(?![^(]*\))/);
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers[i].trim();
+      if (!layer) continue;
+      const m = layer.match(/(rgba?\([^)]+\))\s+[-\d.]+(?:px)?\s+[-\d.]+(?:px)?\s+(?:0(?:px)?)\s+([\d.]+)px/i);
+      if (m && parseFloat(m[2]) >= 0.5 && getBgAlpha(m[1]) > 0.02) return true;
+    }
+    return false;
+  }
+
+  function hasBoxRim(st) {
+    if (!st) return false;
+    if (hasVisibleBorder(st)) return true;
+    if (
+      parseFloat(st.borderLeftWidth) >= 0.5 &&
+      st.borderLeftStyle !== 'none' &&
+      getBgAlpha(st.borderLeftColor) > 0.01
+    ) {
+      return true;
+    }
+    if (hasRingBoxShadow(st)) return true;
+    if (st.outlineStyle && st.outlineStyle !== 'none' && parseFloat(st.outlineWidth) >= 0.5 && getBgAlpha(st.outlineColor) > 0.02) {
+      return true;
+    }
+    return false;
+  }
+
+  function tagSidebarRows(sidebarEl) {
+    if (!sidebarEl || !sidebarEl.isConnected) return;
+    const sNodes = sidebarEl.querySelectorAll('div, button, a, li, section, header');
+    const prevSurfs = new Map();
+    for (let i = 0; i < sNodes.length; i++) {
+      const se = sNodes[i];
+      const ps = se.getAttribute('data-hk-surface');
+      if (ps === 'sidebar-active' || ps === 'sidebar-row') {
+        prevSurfs.set(se, ps);
+        se.removeAttribute('data-hk-surface');
+      }
+    }
+
+    const rowMeta = [];
+    for (let i = 0; i < sNodes.length; i++) {
+      const se = sNodes[i];
+      const curSurf = se.getAttribute('data-hk-surface');
+      if (curSurf === 'sidebar' || curSurf === 'sidebar-inner') continue;
+
+      const sr = se.getBoundingClientRect();
+      if (sr.height < 18 || sr.height > 72 || sr.width < 40) continue;
+
+      const sst = getComputedStyle(se);
+      const rad = parseFloat(sst.borderRadius) || 0;
+      const bgAlpha = getBgAlpha(sst.backgroundColor);
+      const hasGradientBg = Boolean(sst.backgroundImage && sst.backgroundImage !== 'none' && sst.backgroundImage.includes('gradient'));
+      const hasPillBg = bgAlpha >= 0.03 || hasGradientBg;
+      const rim = hasBoxRim(sst);
+      const hasFormInput = Boolean(se.querySelector('input, textarea'));
+      const role = se.getAttribute('role') || '';
+      const isAccordionHeader = se.hasAttribute('aria-expanded') || Boolean(se.querySelector('[aria-expanded]'));
+
+      const explicitActive =
+        role !== 'tab' &&
+        role !== 'switch' &&
+        !hasFormInput &&
+        (
+          se.getAttribute('aria-selected') === 'true' ||
+          se.getAttribute('aria-current') === 'page' ||
+          se.getAttribute('aria-current') === 'true' ||
+          se.getAttribute('aria-current') === 'location' ||
+          se.getAttribute('data-active') === 'true' ||
+          se.getAttribute('data-selected') === 'true' ||
+          se.getAttribute('data-current') === 'true' ||
+          se.getAttribute('data-state') === 'active' ||
+          se.getAttribute('data-state') === 'checked'
+        );
+
+      const heuristicCandidate =
+        !hasFormInput &&
+        !isAccordionHeader &&
+        role !== 'tab' &&
+        role !== 'switch' &&
+        sr.height <= 64 &&
+        sr.width >= 110 &&
+        rad >= 5 &&
+        rim &&
+        (hasPillBg || Boolean(se.parentElement && se.parentElement.children.length >= 2));
+
+      rowMeta.push({
+        se,
+        sr,
+        sst,
+        bgAlpha,
+        rim,
+        hasPillBg,
+        isAccordionHeader,
+        explicitActive,
+        heuristicCandidate,
+      });
+    }
+
+    // Reject heuristic false positives where >= 2 sibling rows in the same container
+    // share the same rimmed box (e.g., all workspace group cards styled identically).
+    const parentRimCounts = new Map();
+    for (let i = 0; i < rowMeta.length; i++) {
+      const m = rowMeta[i];
+      if (!m.heuristicCandidate || !m.se.parentElement) continue;
+      const p = m.se.parentElement;
+      parentRimCounts.set(p, (parentRimCounts.get(p) || 0) + 1);
+    }
+
+    const activeCandidates = [];
+    for (let i = 0; i < rowMeta.length; i++) {
+      const m = rowMeta[i];
+      if (m.explicitActive) {
+        activeCandidates.push(m);
+      } else if (m.heuristicCandidate) {
+        const sibRims = m.se.parentElement ? (parentRimCounts.get(m.se.parentElement) || 0) : 0;
+        if (sibRims <= 1 || m.hasPillBg) {
+          // If multiple siblings have a rim, require that this one uniquely has a fill or is not an accordion
+          if (sibRims <= 1) {
+            activeCandidates.push(m);
+          } else {
+            let sibFillCount = 0;
+            for (let j = 0; j < rowMeta.length; j++) {
+              if (rowMeta[j].se.parentElement === m.se.parentElement && rowMeta[j].hasPillBg) sibFillCount++;
+            }
+            if (sibFillCount <= 1 && m.hasPillBg) activeCandidates.push(m);
+          }
+        }
+      }
+    }
+
+    // Deduplicate nested active candidates (never mark both parent and child active).
+    const activeSet = new Set();
+    for (let i = 0; i < activeCandidates.length; i++) {
+      const c = activeCandidates[i];
+      let shadowed = false;
+      for (let j = 0; j < activeCandidates.length; j++) {
+        if (i === j) continue;
+        const o = activeCandidates[j];
+        if (c.se.contains(o.se) || o.se.contains(c.se)) {
+          if (o.explicitActive && !c.explicitActive) {
+            shadowed = true;
+            break;
+          }
+          if (o.explicitActive === c.explicitActive && o.se.contains(c.se)) {
+            shadowed = true;
+            break;
+          }
+        }
+      }
+      if (!shadowed) activeSet.add(c.se);
+    }
+
+    for (let i = 0; i < rowMeta.length; i++) {
+      const m = rowMeta[i];
+      if (activeSet.has(m.se)) {
+        m.se.setAttribute('data-hk-surface', 'sidebar-active');
+        removeAttrIfPresent(m.se, 'data-hk-active-cls');
+      } else if (parseDarkOpaqueBg(m.sst.backgroundColor)) {
+        m.se.setAttribute('data-hk-surface', 'sidebar-row');
+        removeAttrIfPresent(m.se, 'data-hk-active-cls');
+      } else if (prevSurfs.has(m.se)) {
+        removeAttrIfPresent(m.se, 'data-hk-active-cls');
+      }
+    }
+  }
   // Matches outer dark spread shadows (e.g. Electron's `rgb(17, 17, 20) 0px 0px 0px 20px`
   // inset-shell frame around browser-hole containers) that bleed up over the page-header.
   function hasDarkSpreadBoxShadow(shadowStr) {
@@ -1136,6 +1304,8 @@
     const selfSurf = el.getAttribute('data-hk-surface');
     if (
       selfSurf === 'composer' ||
+      selfSurf === 'queue' ||
+      selfSurf === 'queue-inner' ||
       selfSurf === 'prompt' ||
       selfSurf === 'chrome' ||
       selfSurf === 'page-header' ||
@@ -1155,7 +1325,7 @@
     if (isCompactOverviewSurface(el, st, rect)) return true;
     if (isFullscreenModal(el, vw, vh)) return false;
     if (isTransparentClickAwayBackdrop(el, st, rect, vw, vh)) return false;
-    if (el.closest('[data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="chrome"], [data-hk-surface="code"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"]')) {
+    if (el.closest('[data-hk-surface="composer"], [data-hk-surface="queue"], [data-hk-surface="prompt"], [data-hk-surface="chrome"], [data-hk-surface="code"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"]')) {
       return false;
     }
     if (hasVisibleInputOrFrame(el)) return false;
@@ -1337,11 +1507,11 @@
       const r = rows[i];
       if (!r || r.closest('pre, code')) continue;
       const rr = r.getBoundingClientRect();
-      if (rr.height < 18 || rr.height > 120 || rr.width < 120) continue;
+      if (rr.height < 18 || rr.height > 480 || rr.width < 120) continue;
       const t = normalizeBtnLabel(r);
-      if (t.length < 3 || t.length > 260) continue;
-      if (/^1(?:\s|[.)、])/.test(t)) has1 = true;
-      else if (/^2(?:\s|[.)、])/.test(t)) has2 = true;
+      if (t.length < 3 || t.length > 8000) continue;
+      if (/^1(?:$|\s|[.)、]|[^\d])/.test(t)) has1 = true;
+      else if (/^2(?:$|\s|[.)、]|[^\d])/.test(t)) has2 = true;
       if (has1 && has2) return true;
     }
     return false;
@@ -1388,14 +1558,447 @@
     }
     if (isFullscreenModal(cur, vw, vh)) return true;
     if (rect.width > maxW || rect.height > maxH) return true;
-    if (isScrollableY(st) && rect.height > vh * 0.55) return true;
+    if (isScrollableY(st) && rect.height > vh * 0.86) return true;
     if (cur.querySelector('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], article, [data-role="user"], [data-role="assistant"], [data-message-author]')) return true;
     if (cur.querySelectorAll('[class*="prose"], [class*="markdown"]').length >= 2) return true;
     return false;
   }
 
+  function isFooterPromptBtn(el) {
+    if (!el || !el.matches || !el.matches('button, [role="button"]')) return false;
+    const lbl = normalizeBtnLabel(el);
+    if (!lbl || lbl.length > 28) return false;
+    if (/^[1-9](?:$|\s|[.)、]|[^\d])/.test(lbl)) return false;
+    return PROMPT_BTN_RE.test(lbl);
+  }
+
+  function promptRowOwnerScore(cand) {
+    const n = cand.node;
+    const st = cand.st;
+    let score = 0;
+    if (n.matches('[role="radio"], [role="checkbox"], [role="option"], [role="menuitemradio"], [role="menuitemcheckbox"]')) score += 6;
+    if (n.matches('button, label, li, [tabindex]')) score += 4;
+    if (getBgAlpha(st.backgroundColor) >= 0.03 || hasVisibleBorder(st) || (parseFloat(st.borderRadius) || 0) >= 6) score += 3;
+    if (st.cursor === 'pointer') score += 2;
+    if (n.tagName === 'SPAN') score -= 4;
+    return score;
+  }
+
+  function collectPromptRows(pEl) {
+    if (!pEl || pEl.nodeType !== 1) return [];
+    const pr = pEl.getBoundingClientRect();
+    if (!pr || pr.width < 180 || pr.height < 64) return [];
+    const minRowW = Math.max(140, Math.round(pr.width * 0.42));
+
+    const nodes = pEl.querySelectorAll(
+      '[role="radio"], [role="checkbox"], [role="option"], [role="menuitemradio"], [role="menuitemcheckbox"], [tabindex], button, [role="button"], li, label, div'
+    );
+    const raw = [];
+    const maxRowH = Math.max(480, Math.round(pr.height * 0.85));
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (!n || n === pEl || n.getAttribute('role') === 'switch') continue;
+      if (n.closest('[role="switch"], pre, code, [data-hk-surface="code"]')) continue;
+      if (n.matches('pre, code, textarea, input, svg')) continue;
+      if (n.closest('[data-hk-surface="prompt"]') !== pEl) continue;
+      if (isFooterPromptBtn(n)) continue;
+      if (n.querySelector('pre')) continue;
+
+      const btns = n.querySelectorAll('button, [role="button"]');
+      let wrapsFooterBtn = false;
+      for (let b = 0; b < btns.length; b++) {
+        if (isFooterPromptBtn(btns[b])) {
+          wrapsFooterBtn = true;
+          break;
+        }
+      }
+      if (wrapsFooterBtn) continue;
+
+      const r = n.getBoundingClientRect();
+      if (!r || r.width < minRowW || r.height < 22 || r.height > maxRowH) continue;
+
+      const isSem = n.matches('[role="radio"], [role="checkbox"], [role="option"], [role="menuitemradio"], [role="menuitemcheckbox"]');
+      const norm = normalizeBtnLabel(n);
+      const isNum = /^[1-9](?:$|\s|[.)、]|[^\d])/.test(norm) && norm.length >= 2 && norm.length <= 8000;
+      if (!isSem && !isNum) continue;
+
+      raw.push({ node: n, rect: r, st: getComputedStyle(n), norm });
+    }
+
+    // Drop multi-row containers first, then resolve single-row ancestor/descendant wrappers.
+    const nonContainers = [];
+    for (let i = 0; i < raw.length; i++) {
+      const cand = raw[i];
+      const childTexts = new Set();
+      let childCount = 0;
+      for (let j = 0; j < raw.length; j++) {
+        if (i !== j && cand.node.contains(raw[j].node)) {
+          childCount++;
+          childTexts.add(raw[j].norm);
+          if (childTexts.size >= 2) break;
+        }
+      }
+      if (childCount >= 2 && childTexts.size >= 2) continue;
+      nonContainers.push(cand);
+    }
+
+    const chosen = [];
+    for (let i = 0; i < nonContainers.length; i++) {
+      const cand = nonContainers[i];
+      const candScore = promptRowOwnerScore(cand);
+      let shadowed = false;
+      for (let j = 0; j < nonContainers.length; j++) {
+        if (i === j) continue;
+        const other = nonContainers[j];
+        if (cand.node.contains(other.node) || other.node.contains(cand.node)) {
+          const otherScore = promptRowOwnerScore(other);
+          if (otherScore > candScore) {
+            shadowed = true;
+            break;
+          }
+          if (otherScore === candScore && other.node.contains(cand.node)) {
+            shadowed = true;
+            break;
+          }
+        }
+      }
+      if (!shadowed) chosen.push(cand);
+    }
+    return chosen;
+  }
+
+  function findPromptNumberBadge(rowNode) {
+    if (!rowNode || !rowNode.querySelectorAll) return null;
+    const els = rowNode.querySelectorAll('span, kbd, div');
+    for (let i = 0; i < els.length && i < 12; i++) {
+      const el = els[i];
+      if (!el || el.closest('input, textarea, pre, code')) continue;
+      if (el.children.length > 1) continue;
+      const txt = (el.textContent || '').trim();
+      if (!/^[1-9]$/.test(txt)) continue;
+      const r = el.getBoundingClientRect();
+      if (r && r.width > 0 && r.width <= 42 && r.height > 0 && r.height <= 38) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function clearPromptRowAttrs(root) {
+    if (!root || !root.querySelectorAll) return;
+    const prevRows = root.querySelectorAll('[data-hk-prompt-row]');
+    for (let i = 0; i < prevRows.length; i++) removeAttrIfPresent(prevRows[i], 'data-hk-prompt-row');
+    const prevBadges = root.querySelectorAll('[data-hk-prompt-badge]');
+    for (let i = 0; i < prevBadges.length; i++) removeAttrIfPresent(prevBadges[i], 'data-hk-prompt-badge');
+  }
+
+  function tagPromptRows(pEl) {
+    if (!pEl || pEl.nodeType !== 1 || !pEl.isConnected) return;
+    const rows = collectPromptRows(pEl);
+    if (rows.length < 2) {
+      clearPromptRowAttrs(pEl);
+      return;
+    }
+
+    const rowSet = new Set(rows.map((r) => r.node));
+    const prevRows = pEl.querySelectorAll('[data-hk-prompt-row]');
+    for (let i = 0; i < prevRows.length; i++) {
+      if (!rowSet.has(prevRows[i])) removeAttrIfPresent(prevRows[i], 'data-hk-prompt-row');
+    }
+
+    // Temporarily clear our row attribute synchronously so getComputedStyle reads
+    // Antigravity's native background/border/ink without flicker or stale loops.
+    for (let i = 0; i < rows.length; i++) {
+      removeAttrIfPresent(rows[i].node, 'data-hk-prompt-row');
+    }
+
+    const activeEl = document.activeElement;
+    const meta = [];
+    let hasAnyExplicit = false;
+    let hasAnyCheckSvg = false;
+    let hasAnyFocus = false;
+    let maxBgAlpha = 0;
+    let minBgAlpha = 1;
+    let borderCount = 0;
+    let shadowCount = 0;
+    let lightWeightCount = 0;
+    let minWeight = 900;
+    let maxWeightAll = 0;
+    let dimLumCount = 0;
+    let minLum = 255;
+    let maxLum = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      const node = rows[i].node;
+      const st = getComputedStyle(node);
+      const explicitSel = Boolean(
+        node.getAttribute('aria-selected') === 'true' ||
+        node.getAttribute('aria-checked') === 'true' ||
+        node.getAttribute('aria-current') === 'true' ||
+        node.getAttribute('data-selected') === 'true' ||
+        node.getAttribute('data-active') === 'true' ||
+        node.getAttribute('data-state') === 'checked' ||
+        (node.hasAttribute('data-highlighted') && node.getAttribute('data-highlighted') !== 'false') ||
+        node.querySelector('[aria-selected="true"]:not([role="switch"]), [aria-checked="true"]:not([role="switch"]), [data-state="checked"]:not([role="switch"]), input:checked')
+      );
+      if (explicitSel) hasAnyExplicit = true;
+
+      let checkSvg = null;
+      const svgs = node.querySelectorAll('svg');
+      for (let s = 0; s < svgs.length; s++) {
+        if (isCheckmarkSvg(svgs[s])) {
+          checkSvg = svgs[s];
+          break;
+        }
+      }
+      if (checkSvg) hasAnyCheckSvg = true;
+
+      const badge = findPromptNumberBadge(node);
+      const nativeBgAlpha = getBgAlpha(st.backgroundColor);
+      const nativeBorder = hasBoxRim(st);
+      const nativeShadow = Boolean(st.boxShadow && st.boxShadow !== 'none');
+      if (nativeBgAlpha > maxBgAlpha) maxBgAlpha = nativeBgAlpha;
+      if (nativeBgAlpha < minBgAlpha) minBgAlpha = nativeBgAlpha;
+      if (nativeBorder) borderCount++;
+      if (nativeShadow) shadowCount++;
+
+      let rowWeight = parseInt(st.fontWeight, 10) || 400;
+      let primaryEl = node;
+      const textSpans = node.querySelectorAll('span, div, p, strong, label');
+      for (let t = 0; t < textSpans.length && t < 10; t++) {
+        const ts = textSpans[t];
+        if (ts === badge || (badge && badge.contains(ts))) continue;
+        if (ts.closest('input, textarea, pre, code')) continue;
+        const txt = (ts.textContent || '').trim();
+        if (txt.length < 2) continue;
+        const tcs = getComputedStyle(ts);
+        if (parseFloat(tcs.fontSize) < 11.5) continue;
+        const w = parseInt(tcs.fontWeight, 10) || 400;
+        if (w > rowWeight) rowWeight = w;
+        if (primaryEl === node) primaryEl = ts;
+      }
+      const nativeLum = getEffectiveTextLum(primaryEl);
+      if (rowWeight <= 500) lightWeightCount++;
+      if (rowWeight < minWeight) minWeight = rowWeight;
+      if (rowWeight > maxWeightAll) maxWeightAll = rowWeight;
+      if (nativeLum <= 205) dimLumCount++;
+      if (nativeLum < minLum) minLum = nativeLum;
+      if (nativeLum > maxLum) maxLum = nativeLum;
+
+      const hasFocus = Boolean(activeEl && (node === activeEl || node.contains(activeEl)));
+      if (hasFocus) hasAnyFocus = true;
+
+      meta.push({
+        node,
+        badge,
+        explicitSel,
+        checkSvg,
+        nativeBgAlpha,
+        nativeBorder,
+        nativeShadow,
+        rowWeight,
+        nativeLum,
+        hasFocus,
+      });
+    }
+
+    const hasDistinctBg = maxBgAlpha >= 0.03 && (maxBgAlpha - minBgAlpha) >= 0.025;
+    const hasDistinctBorder = borderCount > 0 && borderCount < meta.length;
+    const hasDistinctShadow = shadowCount > 0 && shadowCount < meta.length;
+    const hasDistinctWeight = (lightWeightCount >= 2 && maxWeightAll >= 600) || (maxWeightAll - minWeight >= 150);
+    const hasDistinctLum = dimLumCount >= 2 && (maxLum - minLum) >= 25 && maxLum >= 215;
+
+    const chosenBadges = new Set();
+    for (let i = 0; i < meta.length; i++) {
+      const m = meta[i];
+      let isSelected = false;
+      if (hasAnyExplicit) {
+        isSelected = m.explicitSel;
+      } else if (hasAnyCheckSvg) {
+        isSelected = Boolean(m.checkSvg);
+      } else if (hasDistinctBg) {
+        isSelected = m.nativeBgAlpha >= maxBgAlpha - 0.015 && m.nativeBgAlpha >= 0.03;
+      } else if (hasDistinctBorder) {
+        isSelected = m.nativeBorder;
+      } else if (hasDistinctShadow) {
+        isSelected = m.nativeShadow;
+      } else if (hasDistinctWeight) {
+        isSelected = m.rowWeight >= Math.max(550, minWeight + 150);
+      } else if (hasDistinctLum) {
+        isSelected = m.nativeLum >= maxLum - 12;
+      } else if (hasAnyFocus) {
+        isSelected = m.hasFocus;
+      }
+
+      setAttrIfChanged(m.node, 'data-hk-prompt-row', isSelected ? 'selected' : 'item');
+      if (m.badge) {
+        chosenBadges.add(m.badge);
+        setAttrIfChanged(m.badge, 'data-hk-prompt-badge', '1');
+      }
+    }
+
+    const allBadges = pEl.querySelectorAll('[data-hk-prompt-badge]');
+    for (let i = 0; i < allBadges.length; i++) {
+      if (!chosenBadges.has(allBadges[i])) removeAttrIfPresent(allBadges[i], 'data-hk-prompt-badge');
+    }
+  }
+
+  const QUEUE_SEMANTIC_RE = /排队消息|Queued\s+Messages?|将在当前智能体停止后发送|智能体完成当前工作后发送|将在后台工作完成后发送|Sends after agent finishes|Sends after background work finishes|Collapse queued messages|Expand queued messages|折叠排队消息|展开排队消息/i;
+
+  function isQueueStopBoundary(cur, st, rect, vw, vh) {
+    if (!cur || cur === document.body || cur === document.documentElement) return true;
+    if (HK_OWN_IDS.has(cur.id) || (stageEl && stageEl.contains(cur))) return true;
+    if (cur.tagName === 'MAIN' || cur.hasAttribute('data-hk-app-root')) return true;
+    const surf = cur.getAttribute('data-hk-surface');
+    if (
+      surf === 'sidebar' || surf === 'pane' || surf === 'chrome' ||
+      surf === 'page-header' || surf === 'popover' || surf === 'composer' || surf === 'prompt'
+    ) {
+      return true;
+    }
+    if (isFullscreenModal(cur, vw, vh)) return true;
+    if (rect.width > 1060 || rect.height > 440) return true;
+    if (cur.querySelector('[data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], textarea:not(.xterm-helper-textarea), [contenteditable="true"]')) {
+      return true;
+    }
+    return false;
+  }
+
+  function tagQueueInner(qEl, qRect) {
+    if (!qEl || qEl.nodeType !== 1 || !qEl.querySelectorAll) return;
+    const qr = qRect || qEl.getBoundingClientRect();
+    if (!qr || qr.width < 160 || qr.height < 24) return;
+    const nodes = qEl.querySelectorAll('div, section, ul');
+    for (let i = 0; i < nodes.length; i++) {
+      const child = nodes[i];
+      if (!child || child === qEl) continue;
+      if (child.matches('button, a, input, textarea, select, pre, code, img, svg')) continue;
+      const prev = child.getAttribute('data-hk-surface');
+      if (prev && prev !== 'queue-inner') continue;
+      const cr = child.getBoundingClientRect();
+      if (!cr || cr.width < qr.width * 0.45 || cr.height < 18) {
+        if (prev === 'queue-inner') removeAttrIfPresent(child, 'data-hk-surface');
+        continue;
+      }
+      const cst = getComputedStyle(child);
+      const isDarkInner = parseDarkOpaqueBg(cst.backgroundColor) || parseSubtleDarkBg(cst.backgroundColor) || getBgAlpha(cst.backgroundColor) >= 0.12;
+      const keepInner = prev === 'queue-inner';
+      if (isDarkInner || keepInner) {
+        setAttrIfChanged(child, 'data-hk-surface', 'queue-inner');
+      }
+    }
+  }
+
+  function detectAndTagQueues(vw, vh, sidebarEl, detectedComposers) {
+    const anchors = [];
+    const pushAnchor = (el) => {
+      if (el && el.nodeType === 1 && !anchors.includes(el)) anchors.push(el);
+    };
+
+    if (document.body) {
+      const testIdNodes = document.body.querySelectorAll('[data-testid="queued-decorators"], [aria-label*="queued" i], [aria-label*="排队"]');
+      for (let i = 0; i < testIdNodes.length; i++) pushAnchor(testIdNodes[i]);
+    }
+
+    const compEls = [];
+    if (Array.isArray(detectedComposers)) {
+      for (let cIdx = 0; cIdx < detectedComposers.length; cIdx++) {
+        if (detectedComposers[cIdx] && detectedComposers[cIdx].el) compEls.push(detectedComposers[cIdx].el);
+      }
+    } else if (document.body) {
+      const taggedComps = document.body.querySelectorAll('[data-hk-surface="composer"]');
+      for (let cIdx = 0; cIdx < taggedComps.length; cIdx++) compEls.push(taggedComps[cIdx]);
+    }
+    for (let cIdx = 0; cIdx < compEls.length; cIdx++) {
+      const compEl = compEls[cIdx];
+      if (!compEl) continue;
+      let dock = compEl.parentElement;
+      for (let up = 0; up < 3 && dock && dock !== document.body; up++, dock = dock.parentElement) {
+        if (dock.tagName === 'MAIN' || dock.hasAttribute('data-hk-app-root')) break;
+        const dr = dock.getBoundingClientRect();
+        if (dr.width > 1120 || dr.height > vh * 0.72) break;
+        const kids = dock.querySelectorAll('div, section, span, p, button, h3, h4');
+        const lim = Math.min(kids.length, 80);
+        for (let k = 0; k < lim; k++) {
+          const kn = kids[k];
+          if (kn.closest('[data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"]')) continue;
+          const kt = (kn.textContent || '').trim();
+          if (kt.length >= 4 && kt.length <= 260 && QUEUE_SEMANTIC_RE.test(kt)) {
+            pushAnchor(kn);
+            break;
+          }
+        }
+      }
+    }
+
+    const candidates = [];
+    for (let i = 0; i < anchors.length; i++) {
+      const a = anchors[i];
+      if (!a || HK_OWN_IDS.has(a.id) || (stageEl && stageEl.contains(a))) continue;
+      if (sidebarEl && sidebarEl.contains(a)) continue;
+      if (isInsideOverlay(a)) continue;
+
+      let chosen = null;
+      let cur = a;
+      for (let depth = 0; depth < 6 && cur; depth++, cur = cur.parentElement) {
+        const cst = getComputedStyle(cur);
+        const cr = cur.getBoundingClientRect();
+        if (isQueueStopBoundary(cur, cst, cr, vw, vh)) break;
+        if (cr.width < 200 || cr.height < 28) continue;
+        const hasVisualCard =
+          hasVisibleBorder(cst) ||
+          hasRingBoxShadow(cst) ||
+          (parseFloat(cst.borderRadius) || 0) >= 6 ||
+          parseDarkOpaqueBg(cst.backgroundColor) ||
+          parseSubtleDarkBg(cst.backgroundColor) ||
+          getBgAlpha(cst.backgroundColor) >= 0.06;
+        const hasQueueEvidence =
+          QUEUE_SEMANTIC_RE.test(cur.textContent || '') ||
+          Boolean(cur.querySelector('[data-testid="queued-decorators"], [aria-label*="queued" i], [aria-label*="排队"]'));
+        if (hasVisualCard && hasQueueEvidence) {
+          chosen = cur;
+        }
+      }
+      if (chosen && !candidates.includes(chosen)) candidates.push(chosen);
+    }
+
+    const queueRoots = candidates.filter((el) => !candidates.some((other) => other !== el && other.contains(el)));
+
+    const prevQueues = document.body ? document.body.querySelectorAll('[data-hk-surface="queue"]') : [];
+    for (let i = 0; i < prevQueues.length; i++) {
+      const qe = prevQueues[i];
+      if (!queueRoots.includes(qe)) {
+        const inners = qe.querySelectorAll('[data-hk-surface="queue-inner"]');
+        for (let j = 0; j < inners.length; j++) removeAttrIfPresent(inners[j], 'data-hk-surface');
+        removeAttrIfPresent(qe, 'data-hk-surface');
+        removeAttrIfPresent(qe, 'data-hk-pos-rel');
+        removeAttrIfPresent(qe, 'data-hk-z0');
+      }
+    }
+
+    for (let i = 0; i < queueRoots.length; i++) {
+      const qEl = queueRoots[i];
+      const qst = getComputedStyle(qEl);
+      const innerTagged = qEl.querySelectorAll('[data-hk-surface="card"], [data-hk-surface="bubble"], [data-hk-surface="stage"], [data-hk-surface="composer"], [data-hk-surface="ai-prose"]');
+      for (let j = 0; j < innerTagged.length; j++) {
+        const sub = innerTagged[j];
+        removeAttrIfPresent(sub, 'data-hk-surface');
+        removeAttrIfPresent(sub, 'data-hk-frost');
+        removeAttrIfPresent(sub, 'data-hk-pad');
+        removeAttrIfPresent(sub, 'data-hk-pos-rel');
+        removeAttrIfPresent(sub, 'data-hk-z0');
+      }
+      setAttrIfChanged(qEl, 'data-hk-surface', 'queue');
+      ensurePositionedForBefore(qEl, qst);
+      clearMiss(qEl);
+      tagQueueInner(qEl, qEl.getBoundingClientRect());
+    }
+
+    if (queueRoots.length > 0) sanitizeChatGlassAncestors();
+  }
+
   function detectAndTagPrompts(vw, vh, sidebarEl, chatWidth) {
-    const maxH = Math.min(720, Math.round(vh * 0.72));
+    const maxH = Math.max(820, Math.round(vh * 0.90));
     const maxW = Math.min(1060, Math.max(chatWidth + 32, 700));
     const btns = document.body ? document.body.querySelectorAll('button, [role="button"]') : [];
     const candidates = [];
@@ -1445,7 +2048,7 @@
           (hasVisibleBorder(pst) || parseFloat(pst.borderRadius) >= 8 || parseDarkOpaqueBg(pst.backgroundColor));
         const addsMissingHeader =
           !baseHasHeader &&
-          pr.height <= chosenRect.height + 240 &&
+          pr.height <= chosenRect.height + 420 &&
           hasPromptHeaderOrCmd(parent);
 
         if (isTightVisualWrap || addsMissingHeader) {
@@ -1467,6 +2070,7 @@
     for (let i = 0; i < prevPrompts.length; i++) {
       const pe = prevPrompts[i];
       if (!promptRoots.includes(pe)) {
+        clearPromptRowAttrs(pe);
         removeAttrIfPresent(pe, 'data-hk-surface');
         removeAttrIfPresent(pe, 'data-hk-pad');
         removeAttrIfPresent(pe, 'data-hk-pos-rel');
@@ -1493,6 +2097,7 @@
       if (pEl.getAttribute('data-hk-pad') !== '1' && (parseFloat(pst.paddingLeft) < 10 || parseFloat(pst.paddingTop) < 8)) {
         setAttrIfChanged(pEl, 'data-hk-pad', '1');
       }
+      tagPromptRows(pEl);
     }
   }
 
@@ -1893,7 +2498,7 @@
    *   We stamp idempotent attributes whose CSS neutralizes ONLY the root trigger
    *   (never the translucent fill), and clean stale stamps on the next scan.
    * -------------------------------------------------------------------------- */
-  const CHAT_GLASS_TARGET_SELECTOR = '[data-hk-surface="composer"], [data-hk-surface="ai-prose"]';
+  const CHAT_GLASS_TARGET_SELECTOR = '[data-hk-surface="composer"], [data-hk-surface="queue"], [data-hk-surface="ai-prose"]';
   const CHAT_GLASS_EXCLUDE_SELECTOR = '[data-hk-surface="pane"], [data-hk-surface="popover"]';
 
   function isChatGlassAncestor(node) {
@@ -2177,7 +2782,7 @@
       // right pane. Only an explicit split pane strictly right of the main chat (or
       // carrying explicit panel/separator identity) may contain nested chat surfaces.
       const containsChatSurface = Boolean(
-        el.querySelector('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="prompt"]')
+        el.querySelector('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="prompt"], [data-hk-surface="queue"]')
       );
       const explicitSplitIdentity = isPanelAttr || nearSeparator || hasEmbeddedFrame || hasSecondaryComposer || curSurf === 'pane';
       const allowedSplitPane =
@@ -2379,8 +2984,9 @@
     const chatRight = rightPaneLeft;
     const chatWidth = Math.max(240, chatRight - chatLeft);
 
-    // Pass 1D: Interactive Approval / Choice Prompt Cards (e.g. command permission / ask_question)
+    // Pass 1D: Interactive Approval / Choice Prompt Cards + Queued Messages Bar
     detectAndTagPrompts(vw, vh, sidebarEl, chatWidth);
+    detectAndTagQueues(vw, vh, sidebarEl, detectedComposers);
 
     // Pass 3: Code blocks, Popovers, User Bubbles (uncapped height!), Cards, Fades, and STRICT Stage
     const bubbleEls = [];
@@ -2408,7 +3014,7 @@
       if (isFullscreenModal(el, vw, vh)) continue;
 
       const curSurf = el.getAttribute('data-hk-surface');
-      if (curSurf === 'composer' || curSurf === 'prompt' || curSurf === 'chrome' || curSurf === 'sidebar' || curSurf === 'pane') continue;
+      if (curSurf === 'composer' || curSurf === 'queue' || curSurf === 'queue-inner' || curSurf === 'prompt' || curSurf === 'chrome' || curSurf === 'sidebar' || curSurf === 'pane') continue;
       // Inner opaque body of a frosted popover stays transparent; never reclassify it as stage/card.
       if (curSurf === 'popover-inner') continue;
 
@@ -2610,7 +3216,7 @@
       // Inside plain non-chat right sidebars (e.g. native inspector / iframe tracker), stop after popover/code/page-header
       if (inRightPane && !inRightChatPane) continue;
 
-      const containsComposer = Boolean(el.querySelector('[data-hk-surface="composer"], [data-hk-surface="prompt"], textarea, [contenteditable="true"]'));
+      const containsComposer = Boolean(el.querySelector('[data-hk-surface="composer"], [data-hk-surface="queue"], [data-hk-surface="prompt"], textarea, [contenteditable="true"]'));
       const hasInputOrFrame = containsComposer || Boolean(el.querySelector('iframe, webview'));
       const multiMsg = containsMultipleMessageGroups(el);
 
@@ -2635,7 +3241,7 @@
       }
 
       // (b) Capped User Bubbles & In-flow Cards (tall code blocks already handled above by isCodeBlockLike)
-      const insideProtected = Boolean(el.closest('[data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"]'));
+      const insideProtected = Boolean(el.closest('[data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="queue"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"]'));
       const looksLikeUserBubble = isExplicitUser || (
         inChatColumn &&
         rad >= 12 &&
@@ -2849,60 +3455,9 @@
     }
     if (nextLatestBubble) setAttrIfChanged(nextLatestBubble, 'data-hk-latest', '1');
 
-    // Pass 5: Left Sidebar rows & active item (FIXED: cleans up stale sidebar-active on every scan!)
+    // Pass 5: Left Sidebar rows & active item (native-style resync + instant active highlight)
     if (sidebarEl) {
-      const sNodes = sidebarEl.querySelectorAll('div, button, a, li, section, header');
-      for (let i = 0; i < sNodes.length; i++) {
-        const se = sNodes[i];
-        const prevSurf = se.getAttribute('data-hk-surface');
-        if (prevSurf === 'sidebar' || prevSurf === 'sidebar-inner') continue;
-
-        const sr = se.getBoundingClientRect();
-        if (sr.height < 18 || sr.height > 72 || sr.width < 40) {
-          if (prevSurf === 'sidebar-active' || prevSurf === 'sidebar-row') {
-            se.removeAttribute('data-hk-surface');
-          }
-          continue;
-        }
-
-        const sst = getComputedStyle(se);
-        const rad = parseFloat(sst.borderRadius) || 0;
-        const hasBorder = parseFloat(sst.borderTopWidth) > 0 && sst.borderTopColor !== 'rgba(0, 0, 0, 0)';
-        const bgM = sst.backgroundColor && sst.backgroundColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-        const bgAlpha = bgM ? (bgM[4] === undefined ? 1 : +bgM[4]) : 0;
-        const isNeutralBg = Boolean(bgM && bgAlpha > 0.05 && Math.abs(+bgM[3] - +bgM[1]) < 16);
-        const hasFormInput = Boolean(se.querySelector('input, textarea'));
-
-        const explicitActive =
-          se.getAttribute('aria-selected') === 'true' ||
-          se.getAttribute('aria-current') === 'page' ||
-          se.getAttribute('aria-current') === 'true' ||
-          se.getAttribute('data-active') === 'true' ||
-          se.getAttribute('data-state') === 'active';
-
-        // Narrow heuristic fallback so search boxes & toolbar buttons don't get stuck as active.
-        // Track className snapshot while active to avoid 150ms flicker AND cleanly clear when selection changes.
-        const clsStr = typeof se.className === 'string' ? se.className : '';
-        const prevActiveCls = se.getAttribute('data-hk-active-cls');
-        const keptHeuristicActive = prevSurf === 'sidebar-active' && prevActiveCls !== null && clsStr === prevActiveCls;
-        const freshHeuristicActive = !hasFormInput && sr.height <= 56 && sr.width >= 110 && rad >= 6 && hasBorder && isNeutralBg;
-        const isActiveNow = explicitActive || keptHeuristicActive || freshHeuristicActive;
-
-        if (isActiveNow) {
-          if (prevSurf !== 'sidebar-active') se.setAttribute('data-hk-surface', 'sidebar-active');
-          if (!explicitActive && freshHeuristicActive && prevActiveCls === null) {
-            se.setAttribute('data-hk-active-cls', clsStr);
-          } else if (explicitActive && prevActiveCls !== null) {
-            se.removeAttribute('data-hk-active-cls');
-          }
-        } else if (prevSurf === 'sidebar-active') {
-          // CRITICAL FIX: Clean up stale sidebar-active when user switches items!
-          se.removeAttribute('data-hk-surface');
-          se.removeAttribute('data-hk-active-cls');
-        } else if (parseDarkOpaqueBg(sst.backgroundColor)) {
-          if (prevSurf !== 'sidebar-row') se.setAttribute('data-hk-surface', 'sidebar-row');
-        }
-      }
+      tagSidebarRows(sidebarEl);
     }
 
     // Pass 6: Full-width Stage geometry (extends behind Left & Right sidebars!)
@@ -3335,11 +3890,20 @@
 
     // Keyboard-driven panel toggles (and any modified shortcut that may resize a
     // side panel) start the lightweight settle loop immediately, no click needed.
+    // Also refresh interactive prompt selection when navigating choices via keyboard.
+    const PROMPT_NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
     document.addEventListener('keydown', (ev) => {
       if (!ev || ev.repeat || isOwnNode(ev.target)) return;
       if (ev.ctrlKey || ev.metaKey || ev.altKey) {
         startGeometryTrack(450);
         scheduleScan();
+      } else if (PROMPT_NAV_KEYS.has(ev.key)) {
+        const prompts = document.querySelectorAll('[data-hk-surface="prompt"]');
+        if (prompts.length > 0) {
+          requestAnimationFrame(() => {
+            for (let i = 0; i < prompts.length; i++) tagPromptRows(prompts[i]);
+          });
+        }
       }
     }, true);
 
@@ -3366,6 +3930,11 @@
       let needScan = false;
       let layoutDirty = false;
       let needAncestorSanitize = false;
+      let needFastQueue = false;
+      let needFastPrompt = false;
+      const dirtyPrompts = new Set();
+      const dirtyQueues = new Set();
+      const dirtySidebars = new Set();
       const vw = window.innerWidth || 1920;
       const vh = window.innerHeight || 1080;
       for (let i = 0; i < records.length; i++) {
@@ -3382,6 +3951,22 @@
             } else if (added.nodeType === 1 && added.closest) {
               const parentPop = added.closest('[data-hk-surface="popover"]');
               if (parentPop) tagPopoverItems(parentPop);
+              const parentPrompt = added.closest('[data-hk-surface="prompt"]');
+              if (parentPrompt) dirtyPrompts.add(parentPrompt);
+              const parentQueue = added.closest('[data-hk-surface="queue"]');
+              if (parentQueue) dirtyQueues.add(parentQueue);
+              const parentSb = added.closest('[data-hk-surface="sidebar"]');
+              if (parentSb) dirtySidebars.add(parentSb);
+
+              if (!parentPrompt && !parentQueue && !added.closest('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="code"], [data-hk-surface="sidebar"], pre, code')) {
+                const txt = added.textContent || '';
+                if (QUEUE_SEMANTIC_RE.test(txt) || (added.querySelector && added.querySelector('[data-testid="queued-decorators"], [aria-label*="queued" i], [aria-label*="排队"]'))) {
+                  needFastQueue = true;
+                }
+                if (PROMPT_SEMANTIC_RE.test(txt) || (added.querySelector && added.querySelector('button, [role="button"]') && /提交|跳过|允许|Submit|Skip|Allow/i.test(txt))) {
+                  needFastPrompt = true;
+                }
+              }
             }
             if (added.nodeType === 1 && (isPanelLikeElement(added) || isRightPaneCandidate(added, vw, vh))) {
               layoutDirty = true;
@@ -3396,6 +3981,14 @@
             }
           }
           if (!hasExternal) continue;
+          if (rec.target && rec.target.nodeType === 1 && rec.target.closest) {
+            const parentPrompt = rec.target.closest('[data-hk-surface="prompt"]');
+            if (parentPrompt) dirtyPrompts.add(parentPrompt);
+            const parentQueue = rec.target.closest('[data-hk-surface="queue"]');
+            if (parentQueue) dirtyQueues.add(parentQueue);
+            const parentSb = rec.target.closest('[data-hk-surface="sidebar"]');
+            if (parentSb) dirtySidebars.add(parentSb);
+          }
           needScan = true;
         } else {
           const attr = rec.attributeName;
@@ -3406,10 +3999,26 @@
             rec.target &&
             rec.target.nodeType === 1 &&
             rec.target.closest &&
-            (attr === 'aria-selected' || attr === 'aria-checked' || attr === 'aria-current' || attr === 'data-active' || attr === 'data-selected' || attr === 'data-state')
+            (attr === 'aria-selected' || attr === 'aria-checked' || attr === 'aria-current' || attr === 'data-active' || attr === 'data-selected' || attr === 'data-current' || attr === 'data-state' || attr === 'data-highlighted')
           ) {
             const parentPop = rec.target.closest('[data-hk-surface="popover"]');
             if (parentPop) tagPopoverItems(parentPop);
+            const parentPrompt = rec.target.closest('[data-hk-surface="prompt"]');
+            if (parentPrompt) dirtyPrompts.add(parentPrompt);
+            const parentSb = rec.target.closest('[data-hk-surface="sidebar"]');
+            if (parentSb) dirtySidebars.add(parentSb);
+          } else if (
+            rec.target &&
+            rec.target.nodeType === 1 &&
+            rec.target.closest &&
+            (attr === 'class' || attr === 'style')
+          ) {
+            const parentPrompt = rec.target.closest('[data-hk-surface="prompt"]');
+            if (parentPrompt && rec.target !== parentPrompt) dirtyPrompts.add(parentPrompt);
+            const parentQueue = rec.target.closest('[data-hk-surface="queue"]');
+            if (parentQueue && rec.target !== parentQueue) dirtyQueues.add(parentQueue);
+            const parentSb = rec.target.closest('[data-hk-surface="sidebar"]');
+            if (parentSb && rec.target !== parentSb) dirtySidebars.add(parentSb);
           }
           if (layoutMutationAttrs.has(attr) && !isLargeLayoutMutationTarget(rec.target, vh)) {
             // Tiny hover/button/icon animations never force a full scan; chat-glass
@@ -3433,6 +4042,27 @@
           }
         }
       }
+      if (isThemeOn()) {
+        const sbEl = lastLayout.sidebarEl || document.querySelector('[data-hk-surface="sidebar"]');
+        if (needFastPrompt) {
+          const cw = (lastLayout.chatRight && lastLayout.chatLeft !== undefined)
+            ? Math.max(240, lastLayout.chatRight - lastLayout.chatLeft)
+            : Math.max(240, vw - 260);
+          detectAndTagPrompts(vw, vh, sbEl, cw);
+        }
+        if (needFastQueue) {
+          detectAndTagQueues(vw, vh, sbEl, null);
+        }
+      }
+      if (dirtyPrompts.size > 0) {
+        dirtyPrompts.forEach((p) => tagPromptRows(p));
+      }
+      if (dirtyQueues.size > 0) {
+        dirtyQueues.forEach((q) => tagQueueInner(q));
+      }
+      if (dirtySidebars.size > 0) {
+        dirtySidebars.forEach((sb) => tagSidebarRows(sb));
+      }
       if (needAncestorSanitize) sanitizeChatGlassAncestors();
       if (needScan) {
         if (layoutDirty) startGeometryTrack(450);
@@ -3443,7 +4073,7 @@
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['aria-selected', 'aria-checked', 'aria-current', 'aria-expanded', 'data-active', 'data-selected', 'data-state', 'hidden', 'style', 'class'],
+      attributeFilter: ['aria-selected', 'aria-checked', 'aria-current', 'aria-expanded', 'data-active', 'data-selected', 'data-current', 'data-state', 'data-highlighted', 'hidden', 'style', 'class'],
     });
     document.addEventListener('click', (ev) => {
       if (ev.target && isOwnNode(ev.target)) return;
@@ -3456,8 +4086,21 @@
         requestAnimationFrame(scanAndLayout);
         setTimeout(() => requestAnimationFrame(scanAndLayout), 60);
       }
+      const inPrompt = ev.target && ev.target.closest && ev.target.closest('[data-hk-surface="prompt"]');
+      if (inPrompt) {
+        requestAnimationFrame(() => tagPromptRows(inPrompt));
+      }
+      const inSidebar = ev.target && ev.target.closest && ev.target.closest('[data-hk-surface="sidebar"]');
+      if (inSidebar) {
+        requestAnimationFrame(() => tagSidebarRows(inSidebar));
+      }
       scheduleScan();
     }, { passive: true, capture: true });
+    document.addEventListener('focusin', (ev) => {
+      if (ev.target && isOwnNode(ev.target)) return;
+      const inPrompt = ev.target && ev.target.closest && ev.target.closest('[data-hk-surface="prompt"]');
+      if (inPrompt) tagPromptRows(inPrompt);
+    }, true);
     // Run an immediate layout pass on mount so initial classification happens right away
     requestAnimationFrame(scanAndLayout);
   }
