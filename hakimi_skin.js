@@ -614,8 +614,12 @@
   }
 
   function ensurePositionedForBefore(el, st) {
-    // NEVER set position: relative when element is already fixed/absolute/sticky!
-    if (st.position === 'static') {
+    // NEVER set position: relative when element is already fixed/absolute/sticky,
+    // including when an inline transition switches a previously static element to fixed/absolute!
+    const inlinePos = el && el.style ? el.style.position : '';
+    if (inlinePos === 'fixed' || inlinePos === 'absolute' || inlinePos === 'sticky') {
+      removeAttrIfPresent(el, 'data-hk-pos-rel');
+    } else if (st.position === 'static') {
       setAttrIfChanged(el, 'data-hk-pos-rel', '1');
     } else if (st.position !== 'relative') {
       removeAttrIfPresent(el, 'data-hk-pos-rel');
@@ -1626,8 +1630,33 @@
     return isPanelLikeElement(el) && (r.height >= vh * 0.18 || r.width >= 160);
   }
 
+  function hasMaximizedPaneIdentity(el, st, curSurf, mainComposerEl, hasEmbeddedFrame) {
+    if (!el || !st) return false;
+    // HARD GUARD: a pointer-events:none overlay layer (e.g. z-20 floating portal host
+    // painted ABOVE a z-10 maximized right pane) must NEVER be classified as a pane!
+    if (st.pointerEvents === 'none') return false;
+    if (el.getAttribute('data-hk-app-root') === '1' || el.id === 'root' || el.id === 'app') return false;
+    if (mainComposerEl && (el === mainComposerEl || el.contains(mainComposerEl))) return false;
+    // DOUBLE GUARD: a maximized pane must carry a real visible dark surface background
+    // (or already be tagged `pane`) — never a transparent rgba(0,0,0,0) layout/overlay wrapper.
+    const hasVisibleDarkBg =
+      curSurf === 'pane' ||
+      parseDarkOpaqueBg(st.backgroundColor) ||
+      parseSubtleDarkBg(st.backgroundColor);
+    if (!hasVisibleDarkBg) return false;
+
+    if (curSurf === 'pane') return true;
+    if (el.tagName === 'ASIDE' || el.hasAttribute('data-panel') || el.hasAttribute('data-panel-id')) return true;
+    if (hasEmbeddedFrame || Boolean(el.querySelector('[data-testid="builtin-browser-pane"]'))) return true;
+    // Freshly mounted maximized right pane (e.g. Antigravity's bg-[var(--shell-canvas)]):
+    // dark opaque right-docked workspace sibling that does NOT contain the underlying main chat composer.
+    if (Boolean(mainComposerEl) && parseDarkOpaqueBg(st.backgroundColor)) return true;
+    return false;
+  }
+
   function isRightPaneCandidate(el, vw, vh) {
     if (!el || !el.isConnected) return false;
+    if (el.getAttribute('data-hk-app-root') === '1') return false;
     const sidebarEl = layoutAnchors.sidebarEl;
     if (el === sidebarEl || (sidebarEl && sidebarEl.contains(el))) return false;
     const mainChatColEl = layoutAnchors.mainChatColEl;
@@ -1639,6 +1668,8 @@
       surf === 'ai-prose' || surf === 'bubble' || surf === 'card' ||
       surf === 'page-header' || surf === 'popover'
     ) return false;
+    const st = getComputedStyle(el);
+    if (st.pointerEvents === 'none') return false;
     const panelLike = isPanelLikeElement(el);
     // Never capture a wrapper around center chat content unless it is an explicit
     // panel-like split pane (subagent / side-chat docked right of the main composer).
@@ -1648,15 +1679,29 @@
     ) return false;
     const r = el.getBoundingClientRect();
     if (r.height < vh * 0.35) return false;
-    const minRightLeft = Math.max(vw * 0.28, (lastLayout.sidebarRight || 0) + 220);
-    if (r.left < minRightLeft) return false;
+    const sbRight = lastLayout.sidebarRight || 0;
+    const minSideLeft = sbRight > 0 ? Math.max(0, sbRight - 8) : 0;
+    const hasFrame = Boolean(el.querySelector('iframe, webview'));
+    const hasVisibleDarkBg =
+      surf === 'pane' ||
+      parseDarkOpaqueBg(st.backgroundColor) ||
+      parseSubtleDarkBg(st.backgroundColor);
+    const isMaximizedDocked =
+      r.right >= vw - 24 &&
+      r.left >= minSideLeft &&
+      r.width >= 180 &&
+      hasVisibleDarkBg &&
+      (surf === 'pane' || panelLike || hasFrame);
+    const minRightLeft = Math.max(vw * 0.28, sbRight + 220);
+    if (!isMaximizedDocked && r.left < minRightLeft) return false;
     if (r.width < 80) {
       return panelLike && r.left >= minRightLeft && r.right >= vw - 40;
     }
     return (
+      isMaximizedDocked ||
       panelLike ||
       surf === 'pane' ||
-      Boolean(el.querySelector('iframe, webview')) ||
+      hasFrame ||
       (r.right >= vw - 24 && r.width <= vw * 0.62)
     );
   }
@@ -2064,9 +2109,11 @@
       }
     }
 
+    const minSideLeft = sidebarRight > 0 ? Math.max(0, sidebarRight - 8) : 0;
     for (let i = 0; i < nodes.length; i++) {
       const el = nodes[i];
       if (HK_OWN_IDS.has(el.id) || stageEl.contains(el)) continue;
+      if (el.getAttribute('data-hk-app-root') === '1') continue;
       if (sidebarEl && (el === sidebarEl || sidebarEl.contains(el))) continue;
       if (isFullscreenModal(el, vw, vh)) continue;
 
@@ -2077,18 +2124,43 @@
         curSurf === 'card' || curSurf === 'prompt'
       ) continue;
 
+      // Clear stale data-hk-pos-rel before measuring if the host transitioned to fixed/absolute/sticky.
+      if (
+        el.hasAttribute('data-hk-pos-rel') &&
+        el.style &&
+        (el.style.position === 'fixed' || el.style.position === 'absolute' || el.style.position === 'sticky')
+      ) {
+        removeAttrIfPresent(el, 'data-hk-pos-rel');
+      }
+
       const rect = el.getBoundingClientRect();
       if (rect.width < 180 || rect.height < vh * 0.40) continue;
-      if (rect.left < minRightLeft || rect.left >= vw - 160) continue;
+      if (rect.left >= vw - 160) continue;
       if (mainComposerEl && (el === mainComposerEl || el.contains(mainComposerEl))) continue;
-      // A column touching the left sidebar is the center chat column, never a right pane.
-      if (sidebarRight > 0 && rect.left <= sidebarRight + 40) continue;
 
-      const isDockedRightEdge = rect.right >= vw - 24 && rect.width <= vw * 0.72;
-      const isMidRightColumn = !isDockedRightEdge && rect.width <= vw * 0.62;
-      if (!isDockedRightEdge && !isMidRightColumn) continue;
+      const touchesSidebar = sidebarRight > 0 && rect.left <= sidebarRight + 40;
+      const isNormalDocked =
+        rect.right >= vw - 24 &&
+        rect.width <= vw * 0.72 &&
+        rect.left >= minRightLeft &&
+        !touchesSidebar;
+      const isMaximizedDocked =
+        rect.right >= vw - 24 &&
+        !isNormalDocked &&
+        rect.left >= minSideLeft;
+      const isMidRightColumn =
+        !isNormalDocked &&
+        !isMaximizedDocked &&
+        rect.width <= vw * 0.62 &&
+        rect.left >= minRightLeft &&
+        !touchesSidebar;
+      if (!isNormalDocked && !isMaximizedDocked && !isMidRightColumn) continue;
 
       const st = getComputedStyle(el);
+      // NEVER classify a pointer-events:none overlay layer (such as Antigravity's z-20
+      // inset-0 pointer-events-none floating portal container) as a right pane!
+      if (st.pointerEvents === 'none') continue;
+
       const hasEmbeddedFrame = Boolean(el.querySelector('iframe, webview'));
       const hasSecondaryComposer = Boolean(el.querySelector('[data-hk-surface="composer"]'));
       const hasVisibleLeftBorder =
@@ -2110,10 +2182,14 @@
       const explicitSplitIdentity = isPanelAttr || nearSeparator || hasEmbeddedFrame || hasSecondaryComposer || curSurf === 'pane';
       const allowedSplitPane =
         (rightOfMainComposer && (explicitSplitIdentity || hasVisibleLeftBorder)) ||
-        (explicitSplitIdentity && rect.left >= minRightLeft);
+        (explicitSplitIdentity && (rect.left >= minRightLeft || isMaximizedDocked));
       if (containsChatSurface && !allowedSplitPane) continue;
 
-      if (isDockedRightEdge) {
+      if (isMaximizedDocked) {
+        if (hasMaximizedPaneIdentity(el, st, curSurf, mainComposerEl, hasEmbeddedFrame)) {
+          rightPanes.push({ el, rect, hasEmbeddedFrame });
+        }
+      } else if (isNormalDocked) {
         const isRightDockedPanel =
           hasEmbeddedFrame ||
           hasSecondaryComposer ||
@@ -2147,16 +2223,31 @@
       for (let depth = 0; depth < 3 && parent && parent !== document.body; depth++, parent = parent.parentElement) {
         if (HK_OWN_IDS.has(parent.id) || stageEl.contains(parent)) break;
         if (parent.getAttribute('data-hk-app-root') === '1') break;
+        if (sidebarEl && (parent === sidebarEl || parent.contains(sidebarEl))) break;
         if (mainComposerEl && (parent === mainComposerEl || parent.contains(mainComposerEl))) break;
+        const pst = getComputedStyle(parent);
+        if (pst.pointerEvents === 'none') break;
         const pr = parent.getBoundingClientRect();
-        if (
+        const fitsNormal =
           pr.left >= minRightLeft &&
           pr.left < vw - 160 &&
           pr.width >= 180 &&
           pr.width <= vw * 0.72 &&
           pr.height >= vh * 0.40 &&
-          (separatorRightX === null || pr.left >= separatorRightX - 4)
-        ) {
+          (separatorRightX === null || pr.left >= separatorRightX - 4);
+        const fitsMax =
+          pr.right >= vw - 24 &&
+          pr.left >= minSideLeft &&
+          pr.width > vw * 0.72 &&
+          pr.height >= vh * 0.40 &&
+          hasMaximizedPaneIdentity(
+            parent,
+            pst,
+            parent.getAttribute('data-hk-surface'),
+            mainComposerEl,
+            Boolean(parent.querySelector('iframe, webview'))
+          );
+        if (fitsNormal || fitsMax) {
           outerEl = parent;
         } else {
           break;
@@ -2187,6 +2278,7 @@
         removeAttrIfPresent(pe, 'data-hk-surface');
         removeAttrIfPresent(pe, 'data-hk-has-iframe');
         removeAttrIfPresent(pe, 'data-hk-chat-pane');
+        removeAttrIfPresent(pe, 'data-hk-pane-max');
         removeAttrIfPresent(pe, 'data-hk-pos-rel');
         removeAttrIfPresent(pe, 'data-hk-z0');
       }
@@ -2201,6 +2293,11 @@
       else paneEl.removeAttribute('data-hk-has-iframe');
       if (rp.hasChatComposer) paneEl.setAttribute('data-hk-chat-pane', '1');
       else paneEl.removeAttribute('data-hk-chat-pane');
+      const isMaximizedPane =
+        rp.rect.right >= vw - 24 &&
+        (rp.rect.width >= vw * 0.70 || (sidebarRight > 0 && rp.rect.left <= sidebarRight + 60));
+      if (isMaximizedPane) setAttrIfChanged(paneEl, 'data-hk-pane-max', '1');
+      else removeAttrIfPresent(paneEl, 'data-hk-pane-max');
 
       // Clip-aware boundary: a fixed-width inner pane inside a narrower
       // overflow:hidden/clip animating shell must report the visible left edge.
@@ -2251,8 +2348,9 @@
       const de = dyn[i];
       if (!de || !de.el || !de.el.isConnected) continue;
       if (!isRightPaneCandidate(de.el, vw, vh)) continue;
-      // Drop stale dynamic captures that now touch the (possibly widened) left sidebar.
-      if (de.el.getBoundingClientRect().left <= sidebarRight + 40) continue;
+      // Drop stale dynamic captures that now touch the (possibly widened) left sidebar,
+      // unless they are legitimately maximized right panes.
+      if (!de.el.hasAttribute('data-hk-pane-max') && de.el.getBoundingClientRect().left <= sidebarRight + 40) continue;
       let covered = false;
       for (let rIdx = 0; rIdx < rightPaneRoots.length; rIdx++) {
         if (rightPaneRoots[rIdx].el === de.el) { covered = true; break; }

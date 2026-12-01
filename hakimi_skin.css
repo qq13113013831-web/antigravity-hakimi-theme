@@ -35,10 +35,13 @@
   /* Dark, strong-blur 5-layer Right Sidebar ([data-hk-surface="pane"]) tokens (v6.6) */
   --hk-glass-fill-pane: rgba(14, 13, 34, 0.68);
   --hk-glass-fill-pane-hover: rgba(16, 15, 38, 0.76);
+  --hk-glass-fill-pane-max: rgb(14 13 34 / min(0.95, calc(0.88 * var(--hk-bg-clarity, 1))));
+  --hk-glass-fill-pane-max-hover: rgb(16 15 38 / min(0.96, calc(0.91 * var(--hk-bg-clarity, 1))));
   --hk-glass-fill-pane-iframe: rgba(14, 13, 34, 0.44);
   --hk-glass-fill-pane-iframe-hover: rgba(16, 15, 38, 0.52);
   --hk-glass-sheen-pane: linear-gradient(180deg, rgba(210, 200, 255, 0.10), rgba(168, 156, 236, 0.03) 36%, transparent);
   --hk-glass-frost-pane: blur(calc(24px * var(--hk-glass-blur))) saturate(1.30) brightness(0.96) contrast(1.04);
+  --hk-glass-frost-pane-max: blur(calc(28px * var(--hk-glass-blur))) saturate(1.24) brightness(0.88) contrast(1.04);
   --hk-glass-bevel-pane:
     inset 1px 0 0 rgba(216, 206, 255, 0.20),
     inset 0 1px 0 rgba(226, 216, 255, 0.16),
@@ -746,6 +749,22 @@ html.hakimi-theme-on [data-hk-surface="pane"][data-hk-has-iframe="1"]:hover,
 html.hakimi-theme-on [data-hk-surface="pane"][data-hk-has-iframe="1"]:focus-within {
   background-color: var(--hk-glass-fill-pane-iframe-hover) !important;
   background-image: var(--hk-glass-sheen-pane) !important;
+}
+
+/* Maximized right pane ([data-hk-pane-max="1"]): opaque-weighted dark frost to cleanly veil
+ * the underlying main chat column while keeping the panel's own controls crisp and readable. */
+html.hakimi-theme-on [data-hk-surface="pane"][data-hk-pane-max="1"] {
+  background-color: var(--hk-glass-fill-pane-max) !important;
+  background-image: var(--hk-glass-sheen-pane) !important;
+}
+html.hakimi-theme-on [data-hk-surface="pane"][data-hk-pane-max="1"]:hover,
+html.hakimi-theme-on [data-hk-surface="pane"][data-hk-pane-max="1"]:focus-within {
+  background-color: var(--hk-glass-fill-pane-max-hover) !important;
+  background-image: var(--hk-glass-sheen-pane) !important;
+}
+html.hakimi-theme-on [data-hk-surface="pane"][data-hk-pane-max="1"]::before {
+  -webkit-backdrop-filter: var(--hk-glass-frost-pane-max) !important;
+  backdrop-filter: var(--hk-glass-frost-pane-max) !important;
 }
 
 html.hakimi-theme-on [data-hk-surface="pane"] iframe,
@@ -1496,7 +1515,10 @@ html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="selected"
   html.hakimi-theme-on [data-hk-surface="pane"]:focus-within,
   html.hakimi-theme-on [data-hk-surface="pane"][data-hk-has-iframe="1"],
   html.hakimi-theme-on [data-hk-surface="pane"][data-hk-has-iframe="1"]:hover,
-  html.hakimi-theme-on [data-hk-surface="pane"][data-hk-has-iframe="1"]:focus-within {
+  html.hakimi-theme-on [data-hk-surface="pane"][data-hk-has-iframe="1"]:focus-within,
+  html.hakimi-theme-on [data-hk-surface="pane"][data-hk-pane-max="1"],
+  html.hakimi-theme-on [data-hk-surface="pane"][data-hk-pane-max="1"]:hover,
+  html.hakimi-theme-on [data-hk-surface="pane"][data-hk-pane-max="1"]:focus-within {
     background-color: var(--hk-glass-fallback-pane-bg) !important;
   }
   html.hakimi-theme-on [data-hk-surface="ai-prose"][data-hk-frost="1"]::before,
@@ -1507,6 +1529,7 @@ html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="selected"
   html.hakimi-theme-on [role="tooltip"][data-hk-surface="popover"]::before,
   html.hakimi-theme-on [data-hk-surface="page-header"]::before,
   html.hakimi-theme-on [data-hk-surface="pane"]::before,
+  html.hakimi-theme-on [data-hk-surface="pane"][data-hk-pane-max="1"]::before,
   #hakimi-theme-toggle::before,
   #hakimi-file-ctxmenu::before {
     -webkit-backdrop-filter: none !important;
@@ -1557,7 +1580,13 @@ html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="pane"][data-hk-has-
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="pane"][data-hk-has-iframe="1"]:hover,
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="pane"][data-hk-has-iframe="1"]:hover,
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="pane"][data-hk-has-iframe="1"]:focus-within,
-html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="pane"][data-hk-has-iframe="1"]:focus-within {
+html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="pane"][data-hk-has-iframe="1"]:focus-within,
+html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="pane"][data-hk-pane-max="1"],
+html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="pane"][data-hk-pane-max="1"],
+html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="pane"][data-hk-pane-max="1"]:hover,
+html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="pane"][data-hk-pane-max="1"]:hover,
+html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="pane"][data-hk-pane-max="1"]:focus-within,
+html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="pane"][data-hk-pane-max="1"]:focus-within {
   background-color: var(--hk-glass-fallback-pane-bg) !important;
 }
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="ai-prose"][data-hk-frost="1"]::before,
@@ -1576,6 +1605,8 @@ html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="page-header"]::befor
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="page-header"]::before,
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="pane"]::before,
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="pane"]::before,
+html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="pane"][data-hk-pane-max="1"]::before,
+html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="pane"][data-hk-pane-max="1"]::before,
 html[data-glass-fallback] #hakimi-theme-toggle::before,
 [data-glass-fallback] #hakimi-theme-toggle::before,
 html[data-glass-fallback] #hakimi-file-ctxmenu::before,
@@ -1600,6 +1631,8 @@ html.hakimi-theme-on[data-resizing] [data-hk-surface="page-header"]::before,
 html.hakimi-theme-on [data-resizing] [data-hk-surface="page-header"]::before,
 html.hakimi-theme-on[data-resizing] [data-hk-surface="pane"]::before,
 html.hakimi-theme-on [data-resizing] [data-hk-surface="pane"]::before,
+html.hakimi-theme-on[data-resizing] [data-hk-surface="pane"][data-hk-pane-max="1"]::before,
+html.hakimi-theme-on [data-resizing] [data-hk-surface="pane"][data-hk-pane-max="1"]::before,
 html[data-resizing] #hakimi-theme-toggle::before,
 [data-resizing] #hakimi-theme-toggle::before,
 html[data-resizing] #hakimi-file-ctxmenu::before,
@@ -1627,7 +1660,13 @@ html.hakimi-theme-on [data-resizing] [data-hk-surface="pane"][data-hk-has-iframe
 html.hakimi-theme-on[data-resizing] [data-hk-surface="pane"][data-hk-has-iframe="1"]:hover,
 html.hakimi-theme-on [data-resizing] [data-hk-surface="pane"][data-hk-has-iframe="1"]:hover,
 html.hakimi-theme-on[data-resizing] [data-hk-surface="pane"][data-hk-has-iframe="1"]:focus-within,
-html.hakimi-theme-on [data-resizing] [data-hk-surface="pane"][data-hk-has-iframe="1"]:focus-within {
+html.hakimi-theme-on [data-resizing] [data-hk-surface="pane"][data-hk-has-iframe="1"]:focus-within,
+html.hakimi-theme-on[data-resizing] [data-hk-surface="pane"][data-hk-pane-max="1"],
+html.hakimi-theme-on [data-resizing] [data-hk-surface="pane"][data-hk-pane-max="1"],
+html.hakimi-theme-on[data-resizing] [data-hk-surface="pane"][data-hk-pane-max="1"]:hover,
+html.hakimi-theme-on [data-resizing] [data-hk-surface="pane"][data-hk-pane-max="1"]:hover,
+html.hakimi-theme-on[data-resizing] [data-hk-surface="pane"][data-hk-pane-max="1"]:focus-within,
+html.hakimi-theme-on [data-resizing] [data-hk-surface="pane"][data-hk-pane-max="1"]:focus-within {
   background-color: var(--hk-glass-fallback-pane-bg) !important;
   box-shadow: var(--hk-glass-bevel-resizing) !important;
 }

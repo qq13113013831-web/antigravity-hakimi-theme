@@ -2435,6 +2435,178 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       };
     }
 
+    function runMaximizedRightPaneTest(keepMounted) {
+      const rightEl = document.getElementById('mock-native-right-sidebar');
+      const sidebarEl = document.querySelector('aside.pv-sidebar');
+      if (!rightEl || !sidebarEl || !window.__hakimiTheme) {
+        return { ok: false, reason: 'missing-mocks' };
+      }
+
+      const prevMode = rightModeIdx;
+      const prevStyle = rightEl.getAttribute('style');
+      const hadFb = document.documentElement.hasAttribute('data-glass-fallback');
+      const hadRes = document.documentElement.hasAttribute('data-resizing');
+      const parseAlpha = (bg) => {
+        const m = String(bg || '').match(/rgba?\(\d+,\s*\d+,\s*\d+(?:,\s*([\d.]+))?\)/);
+        return m ? (m[1] === undefined ? 1 : parseFloat(m[1])) : 0;
+      };
+
+      applyRightSidebarMode(0);
+      window.__hakimiTheme.rescan();
+
+      const sbRight = Math.round(sidebarEl.getBoundingClientRect().right);
+
+      // (1) In-place maximize of existing docked right pane + exact Antigravity z-20
+      //     transparent pointer-events-none sibling overlay containing a secondary composer!
+      rightEl.style.position = 'fixed';
+      rightEl.style.left = (sbRight + 1) + 'px';
+      rightEl.style.right = '0px';
+      rightEl.style.top = '44px';
+      rightEl.style.bottom = '0px';
+      rightEl.style.width = 'auto';
+      rightEl.style.zIndex = '10';
+
+      const z20Overlay = document.createElement('div');
+      z20Overlay.id = 'mock-z20-pointer-none-overlay';
+      z20Overlay.className = 'absolute inset-0 pointer-events-none overflow-clip z-20';
+      z20Overlay.style.cssText =
+        'position:fixed;left:' + (sbRight + 1) + 'px;right:0;top:44px;bottom:0;' +
+        'pointer-events:none;overflow:clip;z-index:20;background:transparent;';
+      z20Overlay.innerHTML =
+        '<div style="position:absolute;left:50%;bottom:16px;transform:translateX(-50%);pointer-events:auto;' +
+        'width:280px;height:52px;border-radius:14px;border:1px solid #2e2e36;background:#141418;padding:8px 12px;">' +
+        '<textarea style="width:100%;height:28px;background:transparent;border:0;color:#eef3ff;" placeholder="Ask anything"></textarea>' +
+        '</div>';
+      rootAppEl.appendChild(z20Overlay);
+
+      window.__hakimiTheme.rescan();
+
+      const maxSurf = rightEl.getAttribute('data-hk-surface');
+      const maxFlag = rightEl.getAttribute('data-hk-pane-max');
+      const maxAlpha = Number(parseAlpha(getComputedStyle(rightEl).backgroundColor).toFixed(3));
+      const maxHostBf = getComputedStyle(rightEl).backdropFilter;
+      const maxBeforeBf = getComputedStyle(rightEl, '::before').backdropFilter;
+
+      const z20Surf = z20Overlay.getAttribute('data-hk-surface');
+      const z20MaxFlag = z20Overlay.getAttribute('data-hk-pane-max');
+      const z20Bg = getComputedStyle(z20Overlay).backgroundColor;
+      const z20BeforeBf = getComputedStyle(z20Overlay, '::before').backdropFilter;
+
+      // Verify Leg 2 ([data-glass-fallback]) and Leg 3 ([data-resizing]) on maximized pane
+      document.documentElement.setAttribute('data-glass-fallback', '1');
+      const fbAlpha = Number(parseAlpha(getComputedStyle(rightEl).backgroundColor).toFixed(3));
+      const fbBeforeBf = getComputedStyle(rightEl, '::before').backdropFilter;
+      if (!hadFb) document.documentElement.removeAttribute('data-glass-fallback');
+
+      document.documentElement.setAttribute('data-resizing', '1');
+      const resAlpha = Number(parseAlpha(getComputedStyle(rightEl).backgroundColor).toFixed(3));
+      const resBeforeBf = getComputedStyle(rightEl, '::before').backdropFilter;
+      if (!hadRes) document.documentElement.removeAttribute('data-resizing');
+
+      // (2) Freshly mounted Antigravity maximized right pane inside a transparent layout wrapper
+      const freshOuter = document.createElement('div');
+      freshOuter.id = 'mock-fresh-max-outer';
+      freshOuter.style.cssText =
+        'position:fixed;left:' + (sbRight + 1) + 'px;right:0;top:44px;bottom:0;z-index:12;background:transparent;display:flex;';
+      const freshPane = document.createElement('div');
+      freshPane.id = 'mock-fresh-max-pane';
+      freshPane.className = 'relative flex-1 flex min-w-0 h-full browser-hole-ancestor';
+      freshPane.style.cssText =
+        'position:relative;flex:1;display:flex;flex-direction:column;height:100%;background:rgb(17, 17, 20);';
+      freshPane.innerHTML =
+        '<div style="height:40px;background:rgb(17, 17, 20);border-bottom:1px solid #222;padding:8px 14px;">审查 · 文件 · 终端</div>' +
+        '<div style="flex:1;background:rgb(7, 7, 8);padding:20px;"><input type="search" placeholder="搜索或输入 URL" /></div>';
+      freshOuter.appendChild(freshPane);
+
+      let freshSurf = null;
+      let freshMaxFlag = null;
+      let freshOuterSurf = null;
+      let restoreSurf = null;
+      let restoreMaxFlag = null;
+      let restoreAlpha = 0;
+      let restoreBeforeBf = '';
+
+      if (!keepMounted) {
+        rightEl.style.display = 'none';
+        rootAppEl.appendChild(freshOuter);
+        window.__hakimiTheme.rescan();
+        freshSurf = freshPane.getAttribute('data-hk-surface');
+        freshMaxFlag = freshPane.getAttribute('data-hk-pane-max');
+        freshOuterSurf = freshOuter.getAttribute('data-hk-surface');
+        freshOuter.remove();
+        z20Overlay.remove();
+
+        // (3) Restore to docked 30% and confirm data-hk-pane-max clears cleanly
+        if (prevStyle === null) rightEl.removeAttribute('style');
+        else rightEl.setAttribute('style', prevStyle);
+        applyRightSidebarMode(prevMode);
+        window.__hakimiTheme.rescan();
+        restoreSurf = rightEl.getAttribute('data-hk-surface');
+        restoreMaxFlag = rightEl.getAttribute('data-hk-pane-max');
+        restoreAlpha = Number(parseAlpha(getComputedStyle(rightEl).backgroundColor).toFixed(3));
+        restoreBeforeBf = getComputedStyle(rightEl, '::before').backdropFilter;
+      }
+
+      const isFb = hadFb || hadRes;
+      const maxFrostOk = isFb
+        ? (maxBeforeBf === 'none' && maxAlpha >= 0.90)
+        : (maxBeforeBf.includes('blur(28px)') && maxAlpha >= 0.85 && maxAlpha <= 0.92);
+      const z20Ok =
+        z20Surf === null &&
+        z20MaxFlag === null &&
+        (z20Bg === 'rgba(0, 0, 0, 0)' || z20Bg === 'transparent') &&
+        z20BeforeBf === 'none';
+      const fallbacksOk =
+        fbAlpha >= 0.94 &&
+        fbBeforeBf === 'none' &&
+        resAlpha >= 0.94 &&
+        resBeforeBf === 'none';
+      const freshOk = keepMounted
+        ? true
+        : (freshSurf === 'pane' && freshMaxFlag === '1' && freshOuterSurf === null);
+      const restoreFrostOk = keepMounted
+        ? true
+        : (
+          restoreSurf === 'pane' &&
+          restoreMaxFlag === null &&
+          (isFb
+            ? (restoreBeforeBf === 'none' && restoreAlpha >= 0.90)
+            : (restoreBeforeBf.includes('blur(24px)') && restoreAlpha >= 0.64 && restoreAlpha <= 0.72))
+        );
+
+      return {
+        ok:
+          maxSurf === 'pane' &&
+          maxFlag === '1' &&
+          maxHostBf === 'none' &&
+          maxFrostOk &&
+          z20Ok &&
+          fallbacksOk &&
+          freshOk &&
+          restoreFrostOk,
+        maxSurf,
+        maxFlag,
+        maxAlpha,
+        maxHostBf,
+        maxBeforeBf,
+        z20Surf,
+        z20MaxFlag,
+        z20Bg,
+        z20BeforeBf,
+        fbAlpha,
+        fbBeforeBf,
+        resAlpha,
+        resBeforeBf,
+        freshSurf,
+        freshMaxFlag,
+        freshOuterSurf,
+        restoreSurf,
+        restoreMaxFlag,
+        restoreAlpha,
+        restoreBeforeBf,
+      };
+    }
+
     async function runStabilitySelfTest() {
       const outEl = document.getElementById('stability-result');
       const noiseEl = document.getElementById('stability-noise');
@@ -2542,6 +2714,8 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const wideSidebarRes = await runWideLeftSidebarTest();
       // Model selector popover readability + active-model distinction regression.
       const modelRes = await runModelSelectorReadabilityTest(false);
+      // Maximized right pane + z-20 pointer-events-none sibling overlay regression.
+      const maxPaneRes = runMaximizedRightPaneTest(false);
 
       const panelOk = document.getElementById('mock-chat-panel')?.getAttribute('data-hk-surface') === 'stage';
       const utilAllOk = utilityStates.every(Boolean);
@@ -2553,7 +2727,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const frostedCount = document.querySelectorAll('[data-hk-surface="ai-prose"][data-hk-frost="1"]').length;
       const frostCapOk = frostedCount > 0 && frostedCount <= 6;
 
-      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
+      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
         document.title = 'STABLE';
         if (outEl) {
           outEl.classList.add('show');
@@ -2561,6 +2735,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             'STABLE\nscans=10 diffs=0 panel=stage utility_ai_prose=10/10 long_ai_no_latest=true frosted_ai_cards=' +
             frostedCount + '/6 popover_instant=PASS(menu=' + popRes.dtMs + 'ms,sub=' + popRes.subDtMs + 'ms,tt=' + popRes.ttDtMs + 'ms,plainTt=' + popRes.plainDtMs + 'ms,plainPos=' + popRes.plainPos + ',plainPosRel=' + popRes.plainPosRel + ',plainBeforeBf=' + popRes.plainBeforeBf + ',plainMuted=' + popRes.plainMutedColor + '@' + popRes.plainMutedOp + ',subSurf=' + popRes.subSurf + ',innerRow=' + popRes.innerRowSurf + ')' +
             '\nmodel_selector=PASS(bgAlpha=' + modelRes.bgAlpha + ',unsel=' + modelRes.unselColor + ',sel=' + modelRes.selColor + ',selBgAlpha=' + modelRes.selBgAlpha + ',check=' + modelRes.checkColor + ',beforeBf=' + modelRes.beforeBf + ')' +
+            '\nmax_pane=PASS(surf=' + maxPaneRes.maxSurf + ',flag=' + maxPaneRes.maxFlag + ',alpha=' + maxPaneRes.maxAlpha + ',beforeBf=' + maxPaneRes.maxBeforeBf + ',z20Surf=' + maxPaneRes.z20Surf + ',z20Bg=' + maxPaneRes.z20Bg + ',fresh=' + maxPaneRes.freshSurf + '/' + maxPaneRes.freshMaxFlag + ',restoreAlpha=' + maxPaneRes.restoreAlpha + ')' +
             '\nright_sidebar=PASS(rightPaneLeft=' + diagOpen.rightPaneLeft + ',rightRectLeft=' + Math.round(rightRect.left) + ',decorRight=' + Math.round(decorRect.right) + ',heroRight=' + Math.round(heroRect.right) + ',clearance=' + (diagOpen.rightPaneLeft - Math.round(heroRect.right)) + 'px,closedOk=' + closedRightOk + ',posRel=' + panePosRel + ',z0=' + paneZ0 + ',fallback=' + isFallbackActive + ',paneBg=' + paneBg + ',hostBf=' + paneHostBf + ',beforeBf=' + paneBeforeBf + ')' +
             '\ncustom_header=PASS(surf=' + customRes.surf + ',subSurf=' + customRes.subSurf + ',topChrome=' + customRes.topChromeSurf + ',alpha=' + customRes.alpha + ',hostBf=' + customRes.hostBf + ',beforeBf=' + customRes.beforeBf + ',fallback=' + customRes.isFb + ',mutedColor=' + customRes.mutedZincColor + ',mutedOp=' + customRes.mutedZincOpacity + ',codeShadow=' + customRes.cardCodeShadow + ')' +
             '\nsubagent_split=PASS(mainChatRight=' + subRes.mainChatRight + ',decorRight=' + subRes.decorRight + ',heroRight=' + subRes.heroRight + ',subPane=' + subRes.subPaneSurf + ',subCompBeforeBf=' + subRes.subCompBeforeBf + ',hdrMatch=' + (subRes.leftHdrBg === subRes.rightHdrBg) + ',overview=' + subRes.ovSurf + '@' + subRes.ovDtMs + 'ms,ovRole=' + subRes.ovRole + ',ovAriaModal=' + subRes.ovAriaModal + ',ovInner=' + subRes.ovInnerSurf + '/' + subRes.ovInnerBg + ',ovSubs=' + subRes.ovCustomSurf + '+' + subRes.ovSwarmSurf + ',ovTip=' + subRes.ovTooltip + ')' +
@@ -2580,6 +2755,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           !frostCapOk ? ('frosted_count=' + frostedCount) : '',
           !popRes.ok ? ('popover_instant=' + JSON.stringify(popRes)) : '',
           !modelRes.ok ? ('model_selector=' + JSON.stringify(modelRes)) : '',
+          !maxPaneRes.ok ? ('max_pane=' + JSON.stringify(maxPaneRes)) : '',
           !rightSidebarOk ? ('right_sidebar=' + JSON.stringify({ closedRightOk, rightPaneLeft: diagOpen.rightPaneLeft, rightLeft: rightRect && Math.round(rightRect.left), decorRight: decorRect && Math.round(decorRect.right), heroRight: heroRect && Math.round(heroRect.right), rightOpen: diagOpen.rightOpen, panePosRel, paneZ0, paneHostBf, paneBeforeBf, paneBg, isFallbackActive })) : '',
           !customRes.ok ? ('custom_header=' + JSON.stringify(customRes)) : '',
           !subRes.ok ? ('subagent_split=' + JSON.stringify(subRes)) : '',
@@ -2667,6 +2843,16 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         if (outEl) {
           outEl.classList.add('show');
           outEl.textContent = (r.ok ? 'BROWSER_PASS ' : 'BROWSER_FAIL ') + JSON.stringify(r);
+        }
+      } else if (location.search.includes('max_pane_view=1')) {
+        runMaximizedRightPaneTest(true);
+      } else if (location.search.includes('max_pane_test=1')) {
+        const r = runMaximizedRightPaneTest(false);
+        const outEl = document.getElementById('stability-result');
+        document.title = r.ok ? 'MAX_PANE_PASS' : 'MAX_PANE_FAIL';
+        if (outEl) {
+          outEl.classList.add('show');
+          outEl.textContent = (r.ok ? 'MAX_PANE_PASS ' : 'MAX_PANE_FAIL ') + JSON.stringify(r);
         }
       } else if (location.search.includes('model_view=1')) {
         runModelSelectorReadabilityTest(true);
