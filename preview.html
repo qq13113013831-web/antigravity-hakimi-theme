@@ -2651,7 +2651,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       };
     }
 
-    function runSidebarActiveTest() {
+    async function runSidebarActiveTest() {
       const sb = document.querySelector('aside.pv-sidebar');
       if (!sb) return { ok: false, reason: 'no-sidebar' };
 
@@ -2660,11 +2660,31 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       wrap.style.cssText = 'display:flex;flex-direction:column;gap:2px;margin-top:6px;';
       wrap.innerHTML =
         '<div id="mock-sb-folder" aria-expanded="true" style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:#1a1b22;color:#e4e4e7;font-size:12.5px;">antigravity_workplace</div>' +
-        '<div id="mock-sb-conv-1" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>CLI 选项UI优化设计</span><span class="text-muted">36m</span></div>' +
-        '<div id="mock-sb-conv-2" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(34,38,58,0.72);border:1px solid rgba(255,255,255,0.16);color:#ffffff;font-size:12.5px;"><span id="mock-sb-conv-2-title">Chat UI Text Rendering Fix</span><span id="mock-sb-conv-2-time" class="text-muted">19h</span></div>' +
-        '<div id="mock-sb-conv-3" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>界面应用毛玻璃材质</span><span class="text-muted">1d</span></div>';
+        '<div id="mock-sb-conv-1" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>CLI 选项UI优化设计</span><span id="mock-sb-conv-1-time" class="text-muted">36m</span></div>' +
+        '<div id="mock-sb-conv-2" style="position:relative;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(34,38,58,0.72);border:1px solid rgba(255,255,255,0.16);color:#ffffff;font-size:12.5px;overflow:hidden;">' +
+        '  <span id="mock-sb-conv-2-title" style="white-space:nowrap;overflow:hidden;flex:1;min-width:0;">CLI 选项UI优化设计 超长标题验证</span>' +
+        '  <span id="mock-sb-conv-2-time" class="text-muted">19h</span>' +
+        '  <div id="mock-sb-conv-2-actions" style="position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;gap:2px;padding-left:22px;padding-right:4px;background-color:#1f1f24;background-image:linear-gradient(90deg,transparent,rgb(31,31,36) 28%,rgb(31,31,36));">' +
+        '    <button type="button" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M4 4h16v4H4z"/></svg></button>' +
+        '    <button id="mock-sb-conv-2-more" type="button" aria-expanded="false" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2v20"/></svg></button>' +
+        '  </div>' +
+        '</div>' +
+        '<div id="mock-sb-conv-3" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>界面应用毛玻璃材质</span><span id="mock-sb-conv-3-time" class="text-muted">1d</span></div>';
+
+      // Watch for any infinite style/attribute MutationObserver spin while mounted!
+      let mutCount = 0;
+      let styleMutCount = 0;
+      const loopWatch = new MutationObserver((recs) => {
+        mutCount += recs.length;
+        for (let i = 0; i < recs.length; i++) {
+          if (recs[i].attributeName === 'style') styleMutCount++;
+        }
+      });
       sb.appendChild(wrap);
       if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+      loopWatch.observe(wrap, { subtree: true, attributes: true, attributeFilter: ['style', 'class', 'data-hk-sb-label'] });
+      await new Promise((r) => setTimeout(r, 40));
+      loopWatch.disconnect();
 
       const folderEl = document.getElementById('mock-sb-folder');
       const conv1El = document.getElementById('mock-sb-conv-1');
@@ -2679,6 +2699,18 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const conv2Shadow = conv2El ? getComputedStyle(conv2El).boxShadow : '';
       const title2Color = title2 ? getComputedStyle(title2).color : '';
       const time2Color = time2 ? getComputedStyle(time2).color : '';
+      const time1 = document.getElementById('mock-sb-conv-1-time');
+      const time3 = document.getElementById('mock-sb-conv-3-time');
+      const time1Disp = time1 ? getComputedStyle(time1).display : '';
+      const time2TimeAttr = time2 ? time2.getAttribute('data-hk-sb-time') : null;
+      const time2Disp = time2 ? getComputedStyle(time2).display : '';
+      const actEl = document.getElementById('mock-sb-conv-2-actions');
+      const actTag = actEl ? actEl.getAttribute('data-hk-sb-actions') : null;
+      const actBg = actEl ? getComputedStyle(actEl).backgroundColor : '';
+      const actBgImg = actEl ? getComputedStyle(actEl).backgroundImage : '';
+      const moreBtn = document.getElementById('mock-sb-conv-2-more');
+      const moreBtnBg = moreBtn ? getComputedStyle(moreBtn).backgroundColor : '';
+      const title2LabelAttr = title2 ? title2.getAttribute('data-hk-sb-label') : null;
 
       // Switch selection to conv3 using ring-like box-shadow + 0.05 alpha bg (no borderTopWidth)
       if (conv2El && conv3El) {
@@ -2693,6 +2725,8 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
 
       const switched2Surf = conv2El ? conv2El.getAttribute('data-hk-surface') : null;
       const switched3Surf = conv3El ? conv3El.getAttribute('data-hk-surface') : null;
+      const switchedTime2Disp = time2 ? getComputedStyle(time2).display : '';
+      const switchedTime3Disp = time3 ? getComputedStyle(time3).display : '';
 
       wrap.remove();
       if (window.__hakimiTheme) window.__hakimiTheme.rescan();
@@ -2704,8 +2738,20 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         conv2Shadow.includes('244, 220, 168') &&
         title2Color === 'rgb(255, 255, 255)' &&
         time2Color === 'rgb(235, 230, 255)' &&
+        time1Disp !== 'none' &&
+        time2TimeAttr === '1' &&
+        time2Disp === 'none' &&
+        actTag === '1' &&
+        (actBg === 'rgba(0, 0, 0, 0)' || actBg === 'transparent') &&
+        actBgImg === 'none' &&
+        (moreBtnBg === 'rgba(0, 0, 0, 0)' || moreBtnBg === 'transparent') &&
+        title2LabelAttr === '1' &&
+        mutCount === 0 &&
+        styleMutCount === 0 &&
         switched2Surf !== 'sidebar-active' &&
-        switched3Surf === 'sidebar-active';
+        switched3Surf === 'sidebar-active' &&
+        switchedTime2Disp !== 'none' &&
+        switchedTime3Disp === 'none';
 
       return {
         ok,
@@ -2714,8 +2760,19 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         conv2Surf,
         title2Color,
         time2Color,
+        time1Disp,
+        time2TimeAttr,
+        time2Disp,
+        actTag,
+        actBg,
+        actBgImg,
+        title2LabelAttr,
+        mutCount,
+        styleMutCount,
         switched2Surf,
         switched3Surf,
+        switchedTime2Disp,
+        switchedTime3Disp,
       };
     }
 
@@ -2905,7 +2962,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       // Maximized right pane + z-20 pointer-events-none sibling overlay regression.
       const maxPaneRes = runMaximizedRightPaneTest(false);
       // Left sidebar real-Antigravity active conversation highlight + switch cleanup regression.
-      const sidebarActiveRes = runSidebarActiveTest();
+      const sidebarActiveRes = await runSidebarActiveTest();
       // Queued messages bar (docked above composer) L2 frosted glass regression.
       const queueRes = await runQueuedMessagesTest();
 

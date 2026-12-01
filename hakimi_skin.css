@@ -699,6 +699,42 @@ html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-surface="sidebar-activ
   opacity: 1 !important;
 }
 
+/* Left Sidebar hover action strip ([archive] [pin] [more]): remove opaque black gradient patch
+ * and smoothly mask-fade the title label instead so icons float over Star-Orbit glass cleanly. */
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-actions="1"],
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-actions="1"]::before,
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-actions="1"]::after,
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-actions="1"] :is(div, span, nav, button, a, [role="button"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  transition: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-actions="1"] :is(button, a, [role="button"]):hover,
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-actions="1"] :is(button, a, [role="button"])[data-state="open"] {
+  background-color: rgba(244, 220, 168, 0.16) !important;
+  color: #ffffff !important;
+}
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:hover [data-hk-sb-label="1"],
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:focus-within [data-hk-sb-label="1"],
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"][data-hk-sb-act-vis="1"] [data-hk-sb-label="1"] {
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 var(--hk-sb-fade-start, 68%), transparent var(--hk-sb-fade-end, 82%)) !important;
+  mask-image: linear-gradient(90deg, #000 0%, #000 var(--hk-sb-fade-start, 68%), transparent var(--hk-sb-fade-end, 82%)) !important;
+}
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:hover [data-hk-sb-hide-on-hover="1"],
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:focus-within [data-hk-sb-hide-on-hover="1"],
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"][data-hk-sb-act-vis="1"] [data-hk-sb-hide-on-hover="1"],
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:hover [data-hk-sb-time="1"],
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:focus-within [data-hk-sb-time="1"] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-surface="sidebar-active"] [data-hk-sb-time="1"],
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-active="1"] [data-hk-sb-time="1"] {
+  display: none !important;
+}
+
 /* Lift muted sidebar labels, timestamps, and icons above WCAG AA (>= 4.5:1) */
 html.hakimi-theme-on [data-hk-surface="sidebar"] :is(
   [class*="text-muted"],

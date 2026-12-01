@@ -451,6 +451,200 @@
     return false;
   }
 
+  function tagSidebarRowActions(rowEl, rowRect) {
+    if (!rowEl || rowEl.nodeType !== 1 || !rowEl.isConnected) return;
+    const sr = rowRect || rowEl.getBoundingClientRect();
+    if (!sr || sr.width < 110 || sr.height < 18 || sr.height > 68) return;
+
+    const candidates = rowEl.querySelectorAll('div, span, nav');
+    let actEl = null;
+    let actRect = null;
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (!c || c === rowEl) continue;
+      if (c.matches('button, a, svg')) continue;
+      const btns = c.querySelectorAll('button, [role="button"], svg');
+      if (btns.length < 2) continue;
+      if ((c.textContent || '').trim().length > 20) continue;
+      const cr = c.getBoundingClientRect();
+      if (!cr || cr.width < 32 || cr.width > sr.width * 0.65 || cr.height < 16 || cr.height > sr.height + 6) continue;
+      if (cr.right < sr.right - 22 || cr.left <= sr.left + sr.width * 0.32) continue;
+      const cst = getComputedStyle(c);
+      const isOverlayPos = cst.position === 'absolute' || cst.position === 'fixed' || cst.position === 'sticky';
+      const hasDarkLayer =
+        parseDarkOpaqueBg(cst.backgroundColor) ||
+        parseSubtleDarkBg(cst.backgroundColor) ||
+        getBgAlpha(cst.backgroundColor) >= 0.12 ||
+        isDarkGradientFade(cst.backgroundImage) ||
+        (cst.backgroundImage && cst.backgroundImage !== 'none' && cst.backgroundImage.includes('gradient'));
+      let childDark = false;
+      if (!hasDarkLayer) {
+        const sub = c.querySelectorAll('div, span');
+        for (let s = 0; s < sub.length && s < 6; s++) {
+          const sst = getComputedStyle(sub[s]);
+          if (
+            parseDarkOpaqueBg(sst.backgroundColor) ||
+            parseSubtleDarkBg(sst.backgroundColor) ||
+            getBgAlpha(sst.backgroundColor) >= 0.12 ||
+            isDarkGradientFade(sst.backgroundImage) ||
+            (sst.backgroundImage && sst.backgroundImage !== 'none' && sst.backgroundImage.includes('gradient'))
+          ) {
+            childDark = true;
+            break;
+          }
+        }
+      }
+      if (!isOverlayPos && !hasDarkLayer && !childDark) continue;
+      actEl = c;
+      actRect = cr;
+      break;
+    }
+
+    if (!actEl || !actRect) {
+      if (rowEl.hasAttribute('data-hk-sb-has-actions')) {
+        removeAttrIfPresent(rowEl, 'data-hk-sb-has-actions');
+        removeAttrIfPresent(rowEl, 'data-hk-sb-act-vis');
+        const oldActs = rowEl.querySelectorAll('[data-hk-sb-actions]');
+        for (let i = 0; i < oldActs.length; i++) removeAttrIfPresent(oldActs[i], 'data-hk-sb-actions');
+        const oldLbls = rowEl.querySelectorAll('[data-hk-sb-label]');
+        for (let i = 0; i < oldLbls.length; i++) {
+          removeAttrIfPresent(oldLbls[i], 'data-hk-sb-label');
+          if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-start')) oldLbls[i].style.removeProperty('--hk-sb-fade-start');
+          if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-end')) oldLbls[i].style.removeProperty('--hk-sb-fade-end');
+        }
+        const oldHides = rowEl.querySelectorAll('[data-hk-sb-hide-on-hover]');
+        for (let i = 0; i < oldHides.length; i++) removeAttrIfPresent(oldHides[i], 'data-hk-sb-hide-on-hover');
+      }
+      return;
+    }
+
+    setAttrIfChanged(rowEl, 'data-hk-sb-has-actions', '1');
+    setAttrIfChanged(actEl, 'data-hk-sb-actions', '1');
+    const prevSib = actEl.previousElementSibling;
+    if (prevSib && prevSib !== rowEl && !prevSib.matches('button, a')) {
+      const psr = prevSib.getBoundingClientRect();
+      const psSt = getComputedStyle(prevSib);
+      if (
+        psr &&
+        psr.width > 0 &&
+        psr.width <= 64 &&
+        psr.right <= actRect.left + 12 &&
+        (isDarkGradientFade(psSt.backgroundImage) || (psSt.backgroundImage && psSt.backgroundImage.includes('gradient')) || parseDarkOpaqueBg(psSt.backgroundColor) || parseSubtleDarkBg(psSt.backgroundColor))
+      ) {
+        setAttrIfChanged(prevSib, 'data-hk-sb-actions', '1');
+      }
+    }
+    const actSubs = actEl.querySelectorAll('div, span');
+    for (let i = 0; i < actSubs.length; i++) {
+      const sub = actSubs[i];
+      if (!sub.closest('button, a')) setAttrIfChanged(sub, 'data-hk-sb-actions', '1');
+    }
+
+    const actSt = getComputedStyle(actEl);
+    const actVisible = actSt.display !== 'none' && actSt.visibility !== 'hidden' && parseFloat(actSt.opacity) > 0.05;
+    if (actVisible && rowEl.matches(':hover')) setAttrIfChanged(rowEl, 'data-hk-sb-act-vis', '1');
+    else removeAttrIfPresent(rowEl, 'data-hk-sb-act-vis');
+
+    // Locate left edge of first actual icon trigger inside actEl so label fades cleanly before the icons
+    let iconLeft = actRect.left;
+    const triggers = actEl.querySelectorAll('button, [role="button"], a, svg');
+    for (let i = 0; i < triggers.length; i++) {
+      const tr = triggers[i].getBoundingClientRect();
+      if (tr && tr.width > 0 && tr.left >= actRect.left - 2) {
+        iconLeft = i === 0 ? tr.left : Math.min(iconLeft, tr.left);
+      }
+    }
+
+    const textEls = rowEl.querySelectorAll('div, span, p, a');
+    const markedLabels = new Set();
+    const markedHides = new Set();
+    for (let i = 0; i < textEls.length; i++) {
+      const te = textEls[i];
+      if (te === actEl || actEl.contains(te) || te.contains(actEl)) continue;
+      if (te.querySelector('svg') && (te.textContent || '').trim().length === 0) continue;
+      const r = te.getBoundingClientRect();
+      if (!r || r.width < 8 || r.height < 10) continue;
+      // Avoid double-masking child inside an already-marked label wrapper
+      let hasMarkedAnc = false;
+      for (const ml of markedLabels) {
+        if (ml.contains(te)) { hasMarkedAnc = true; break; }
+      }
+      if (hasMarkedAnc) continue;
+
+      if (te.getAttribute('data-hk-sb-time') === '1') continue;
+      if (r.left >= iconLeft - 24) {
+        setAttrIfChanged(te, 'data-hk-sb-hide-on-hover', '1');
+        markedHides.add(te);
+      } else if (r.right > iconLeft - 14) {
+        const fadeStart = Math.max(0, Math.round(iconLeft - r.left - 20)) + 'px';
+        const fadeEnd = Math.max(parseInt(fadeStart, 10) + 12, Math.round(iconLeft - r.left - 2)) + 'px';
+        if (te.style.getPropertyValue('--hk-sb-fade-start') !== fadeStart) {
+          te.style.setProperty('--hk-sb-fade-start', fadeStart);
+        }
+        if (te.style.getPropertyValue('--hk-sb-fade-end') !== fadeEnd) {
+          te.style.setProperty('--hk-sb-fade-end', fadeEnd);
+        }
+        setAttrIfChanged(te, 'data-hk-sb-label', '1');
+        markedLabels.add(te);
+      }
+    }
+
+    const oldLbls = rowEl.querySelectorAll('[data-hk-sb-label]');
+    for (let i = 0; i < oldLbls.length; i++) {
+      if (!markedLabels.has(oldLbls[i])) {
+        removeAttrIfPresent(oldLbls[i], 'data-hk-sb-label');
+        if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-start')) oldLbls[i].style.removeProperty('--hk-sb-fade-start');
+        if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-end')) oldLbls[i].style.removeProperty('--hk-sb-fade-end');
+      }
+    }
+    const oldHides = rowEl.querySelectorAll('[data-hk-sb-hide-on-hover]');
+    for (let i = 0; i < oldHides.length; i++) {
+      if (!markedHides.has(oldHides[i])) removeAttrIfPresent(oldHides[i], 'data-hk-sb-hide-on-hover');
+    }
+  }
+
+  const SB_TIME_RE = /^(?:\d+\s*(?:s|sec|m|min|h|hr|d|w|wk|mo|y|yr|秒|分|分钟|小时|天|周|月|年)|刚刚|刚才|今天|昨天|前天|just\s*now|today|yesterday|\d{1,2}:\d{2})$/i;
+
+  function tagSidebarTimeLabels(rowEl, rowRect) {
+    if (!rowEl || rowEl.nodeType !== 1 || !rowEl.isConnected) return;
+    const sr = rowRect || rowEl.getBoundingClientRect();
+    if (!sr || sr.width < 110 || sr.height < 18 || sr.height > 68) return;
+
+    const nodes = rowEl.querySelectorAll('span, div, time, p, small');
+    const marked = new Set();
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (!el || el === rowEl || el.children.length > 0) continue;
+      if (el.closest('[data-hk-sb-actions="1"]')) continue;
+      const btnAnc = el.closest('button, a');
+      if (btnAnc && btnAnc !== rowEl && rowEl.contains(btnAnc)) continue;
+      const txt = (el.textContent || '').trim();
+      if (!txt || txt.length > 18) continue;
+
+      const isAlready = el.getAttribute('data-hk-sb-time') === '1';
+      if (isAlready && SB_TIME_RE.test(txt)) {
+        marked.add(el);
+        continue;
+      }
+
+      const r = el.getBoundingClientRect();
+      if (!r || r.width <= 0 || r.height <= 0 || r.width > 96) continue;
+      const onRightEdge = r.left >= sr.left + sr.width * 0.55 && r.right >= sr.right - 44;
+      if (!onRightEdge) continue;
+      if (SB_TIME_RE.test(txt)) {
+        setAttrIfChanged(el, 'data-hk-sb-time', '1');
+        marked.add(el);
+      }
+    }
+
+    const prevTimes = rowEl.querySelectorAll('[data-hk-sb-time="1"]');
+    for (let i = 0; i < prevTimes.length; i++) {
+      if (!marked.has(prevTimes[i]) && !SB_TIME_RE.test((prevTimes[i].textContent || '').trim())) {
+        removeAttrIfPresent(prevTimes[i], 'data-hk-sb-time');
+      }
+    }
+  }
+
   function tagSidebarRows(sidebarEl) {
     if (!sidebarEl || !sidebarEl.isConnected) return;
     const sNodes = sidebarEl.querySelectorAll('div, button, a, li, section, header');
@@ -481,7 +675,7 @@
       const rim = hasBoxRim(sst);
       const hasFormInput = Boolean(se.querySelector('input, textarea'));
       const role = se.getAttribute('role') || '';
-      const isAccordionHeader = se.hasAttribute('aria-expanded') || Boolean(se.querySelector('[aria-expanded]'));
+      const isAccordionHeader = se.hasAttribute('aria-expanded');
 
       const explicitActive =
         role !== 'tab' &&
@@ -587,6 +781,23 @@
         removeAttrIfPresent(m.se, 'data-hk-active-cls');
       } else if (prevSurfs.has(m.se)) {
         removeAttrIfPresent(m.se, 'data-hk-active-cls');
+      }
+    }
+
+    for (let i = 0; i < rowMeta.length; i++) {
+      const m = rowMeta[i];
+      if (!m.isAccordionHeader && m.sr.height <= 68 && m.sr.width >= 110) {
+        if (m.se.querySelector('[data-hk-surface="sidebar-active"]')) {
+          setAttrIfChanged(m.se, 'data-hk-sb-has-active', '1');
+        } else {
+          removeAttrIfPresent(m.se, 'data-hk-sb-has-active');
+        }
+        tagSidebarTimeLabels(m.se, m.sr);
+        if (m.se.querySelector('button, [role="button"], svg')) {
+          tagSidebarRowActions(m.se, m.sr);
+        }
+      } else {
+        removeAttrIfPresent(m.se, 'data-hk-sb-has-active');
       }
     }
   }
@@ -3960,11 +4171,13 @@
 
               if (!parentPrompt && !parentQueue && !added.closest('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="code"], [data-hk-surface="sidebar"], pre, code')) {
                 const txt = added.textContent || '';
-                if (QUEUE_SEMANTIC_RE.test(txt) || (added.querySelector && added.querySelector('[data-testid="queued-decorators"], [aria-label*="queued" i], [aria-label*="排队"]'))) {
-                  needFastQueue = true;
-                }
-                if (PROMPT_SEMANTIC_RE.test(txt) || (added.querySelector && added.querySelector('button, [role="button"]') && /提交|跳过|允许|Submit|Skip|Allow/i.test(txt))) {
-                  needFastPrompt = true;
+                if (txt.length <= 12000 && !(added.querySelector && added.querySelector('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], article'))) {
+                  if (QUEUE_SEMANTIC_RE.test(txt) || (added.querySelector && added.querySelector('[data-testid="queued-decorators"], [aria-label*="queued" i], [aria-label*="排队"]'))) {
+                    needFastQueue = true;
+                  }
+                  if (PROMPT_SEMANTIC_RE.test(txt) || (added.querySelector && added.querySelector('button, [role="button"]') && /提交|跳过|允许|Submit|Skip|Allow/i.test(txt))) {
+                    needFastPrompt = true;
+                  }
                 }
               }
             }
@@ -4011,7 +4224,7 @@
             rec.target &&
             rec.target.nodeType === 1 &&
             rec.target.closest &&
-            (attr === 'class' || attr === 'style')
+            attr === 'class'
           ) {
             const parentPrompt = rec.target.closest('[data-hk-surface="prompt"]');
             if (parentPrompt && rec.target !== parentPrompt) dirtyPrompts.add(parentPrompt);
@@ -4019,6 +4232,17 @@
             if (parentQueue && rec.target !== parentQueue) dirtyQueues.add(parentQueue);
             const parentSb = rec.target.closest('[data-hk-surface="sidebar"]');
             if (parentSb && rec.target !== parentSb) dirtySidebars.add(parentSb);
+          } else if (
+            rec.target &&
+            rec.target.nodeType === 1 &&
+            rec.target.closest &&
+            attr === 'style' &&
+            rec.target.getAttribute('data-hk-sb-label') !== '1'
+          ) {
+            const parentPrompt = rec.target.closest('[data-hk-surface="prompt"]');
+            if (parentPrompt && rec.target !== parentPrompt) dirtyPrompts.add(parentPrompt);
+            const parentQueue = rec.target.closest('[data-hk-surface="queue"]');
+            if (parentQueue && rec.target !== parentQueue) dirtyQueues.add(parentQueue);
           }
           if (layoutMutationAttrs.has(attr) && !isLargeLayoutMutationTarget(rec.target, vh)) {
             // Tiny hover/button/icon animations never force a full scan; chat-glass
@@ -4100,6 +4324,35 @@
       if (ev.target && isOwnNode(ev.target)) return;
       const inPrompt = ev.target && ev.target.closest && ev.target.closest('[data-hk-surface="prompt"]');
       if (inPrompt) tagPromptRows(inPrompt);
+    }, true);
+    let lastHoverSbRow = null;
+    document.addEventListener('mouseover', (ev) => {
+      if (!isThemeOn() || !ev.target || isOwnNode(ev.target) || !ev.target.closest) return;
+      const sb = ev.target.closest('[data-hk-surface="sidebar"]');
+      if (!sb) { lastHoverSbRow = null; return; }
+      let cur = ev.target;
+      let targetRow = null;
+      for (let d = 0; d < 6 && cur && cur !== sb; d++, cur = cur.parentElement) {
+        if (cur.nodeType !== 1) continue;
+        const r = cur.getBoundingClientRect();
+        if (r && r.width >= 110 && r.height >= 18 && r.height <= 68) {
+          targetRow = cur;
+          if (cur.getAttribute('data-hk-surface') === 'sidebar-active' || cur.hasAttribute('data-hk-sb-has-actions')) {
+            // Check parent too if it's a tight wrapper holding sibling action strip
+            const p = cur.parentElement;
+            if (p && p !== sb) {
+              const pr = p.getBoundingClientRect();
+              if (pr && pr.height <= 68 && pr.width >= 110 && p.querySelectorAll('button, [role="button"], svg').length >= 2) {
+                targetRow = p;
+              }
+            }
+            break;
+          }
+        }
+      }
+      if (!targetRow || targetRow === lastHoverSbRow) return;
+      lastHoverSbRow = targetRow;
+      tagSidebarRowActions(targetRow);
     }, true);
     // Run an immediate layout pass on mount so initial classification happens right away
     requestAnimationFrame(scanAndLayout);
