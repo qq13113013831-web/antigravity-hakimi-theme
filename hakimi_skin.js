@@ -3612,6 +3612,15 @@
       if (el.getAttribute('data-hk-pad') !== '1' && parseFloat(st.paddingLeft) < 8) {
         setAttrIfChanged(el, 'data-hk-pad', '1');
       }
+      const proseTables = el.querySelectorAll('table');
+      for (let t = 0; t < proseTables.length; t++) {
+        let p = proseTables[t].parentElement;
+        for (let d = 0; d < 4 && p && p !== el; d++, p = p.parentElement) {
+          if (p.tagName === 'DIV' || p.tagName === 'SECTION') {
+            setAttrIfChanged(p, 'data-hk-table-wrap', d === 0 ? 'card' : 'outer');
+          }
+        }
+      }
       if (!seenProse.has(el)) {
         seenProse.add(el);
         aiProseEls.push({ el, bottom: rect.bottom });
