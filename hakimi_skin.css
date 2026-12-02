@@ -524,6 +524,7 @@ html.hakimi-theme-on [data-hk-surface="sidebar-inner"],
 html.hakimi-theme-on [data-hk-surface="pane-inner"] {
   background: transparent !important;
   background-color: transparent !important;
+  background-image: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -559,6 +560,29 @@ html.hakimi-theme-on [data-hk-opacity-fix="1"] {
 }
 
 html.hakimi-theme-on [data-hk-surface="fade"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Layer 1 Frame-0 zero-flash neutralization for Tailwind vertical scroll-edge
+ * gradient fades mounted during conversation switches (before JS scan runs). */
+html.hakimi-theme-on [data-hk-app-root="1"] :is(
+  [class*="bg-gradient-to-t"],
+  [class*="bg-gradient-to-b"],
+  [class*="bg-linear-to-t"],
+  [class*="bg-linear-to-b"]
+)[class*="pointer-events-none"]:not(
+  [data-hk-surface="sidebar"] *,
+  [data-hk-surface="pane"] *,
+  [data-hk-surface="popover"] *,
+  [data-hk-surface="composer"] *,
+  [data-hk-surface="prompt"] *,
+  [data-hk-surface="queue"] *,
+  [data-hk-surface="code"] *,
+  [data-hk-surface="chrome"] *,
+  [data-hk-surface="page-header"] *
+) {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;

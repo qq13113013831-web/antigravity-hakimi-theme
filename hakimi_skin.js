@@ -886,8 +886,7 @@
 
   function isDarkGradientFade(bgImg) {
     if (!bgImg || bgImg === 'none' || !bgImg.includes('gradient')) return false;
-    return /rgb\(\s*[0-5]?\d\s*,\s*[0-5]?\d\s*,\s*[0-6]?\d/.test(bgImg) ||
-           /rgba\(\s*[0-5]?\d\s*,\s*[0-5]?\d\s*,\s*[0-6]?\d/.test(bgImg);
+    return /rgba?\(\s*[0-5]?\d[\s,]+\s*[0-5]?\d[\s,]+\s*[0-6]?\d\s*[,/)]/.test(bgImg);
   }
 
   function isScrollableY(st) {
@@ -2843,6 +2842,270 @@
   }
 
   /* --------------------------------------------------------------------------
+   * Layer 2 Synchronous Microtask Chat Fast-Path (0ms before Frame 1 paint)
+   *   Eliminates the 150ms+1rAF flash of raw dark bottom gradient fades, stage
+   *   wrappers, user bubbles, composers, and semantic AI prose when switching
+   *   conversations. Strictly skips streaming text/inline mutations inside
+   *   already-tagged chat cards so AI token streaming stays O(1) zero-cost.
+   * -------------------------------------------------------------------------- */
+  const FAST_CHAT_GUARD_SEL =
+    '[data-hk-surface="sidebar"], [data-hk-surface="pane"]:not([data-hk-chat-pane="1"]), [data-hk-surface="popover"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="queue"], pre, code';
+  const FAST_CHAT_SKIP_LEAF_TAGS = new Set([
+    'SVG', 'PATH', 'G', 'CIRCLE', 'RECT', 'LINE', 'POLYLINE', 'POLYGON',
+    'IMG', 'BR', 'HR', 'STYLE', 'SCRIPT', 'LINK', 'META', 'SOURCE',
+  ]);
+  const FAST_CHAT_INLINE_TAGS = new Set([
+    'SPAN', 'A', 'B', 'I', 'EM', 'STRONG', 'SMALL', 'CODE', 'KBD', 'SAMP',
+    'SUB', 'SUP', 'LABEL', 'TIME', 'MARK', 'ABBR', 'CITE', 'Q', 'S', 'U',
+  ]);
+
+  function shouldCollectFastChatRoot(added) {
+    if (!added || added.nodeType !== 1 || !added.isConnected) return false;
+    if (HK_OWN_IDS.has(added.id) || added.id === 'stability-result' || (stageEl && stageEl.contains(added))) return false;
+    // Reject portal/overlay wrappers mounted directly on document.body or outside the app root
+    if (added.parentElement === document.body && added.getAttribute('data-hk-app-root') !== '1') return false;
+    if (added.closest && !added.closest('[data-hk-app-root="1"]')) return false;
+    const tag = added.tagName;
+    if (FAST_CHAT_SKIP_LEAF_TAGS.has(tag)) return false;
+    if (FAST_CHAT_INLINE_TAGS.has(tag) && !added.firstElementChild) return false;
+    const curSurf = added.getAttribute('data-hk-surface');
+    if (curSurf === 'popover' || curSurf === 'sidebar' || curSurf === 'prompt' || curSurf === 'queue' || curSurf === 'code') return false;
+    if (added.closest && added.closest(FAST_CHAT_GUARD_SEL)) return false;
+    if (isInsideOverlay(added) || isPortalWrapperOnly(added)) return false;
+    if (added.querySelector && added.querySelector('[data-hk-surface="popover"]')) return false;
+    return true;
+  }
+
+  function fastClassifyChatSubtree(roots, vw, vh) {
+    if (!isThemeOn() || !stageEl || !roots || roots.size === 0) return;
+
+    const sidebarEl = layoutAnchors.sidebarEl || document.querySelector('[data-hk-surface="sidebar"]');
+    const sidebarRight = (typeof lastLayout.sidebarRight === 'number' && lastLayout.sidebarRight >= 0)
+      ? lastLayout.sidebarRight
+      : (sidebarEl ? Math.round(sidebarEl.getBoundingClientRect().right) : 0);
+    const chatLeft = (typeof lastLayout.chatLeft === 'number') ? lastLayout.chatLeft : sidebarRight;
+    const chatRight = (typeof lastLayout.chatRight === 'number' && lastLayout.chatRight > chatLeft)
+      ? lastLayout.chatRight
+      : vw;
+    const chatWidth = Math.max(240, chatRight - chatLeft);
+
+    const topRoots = [];
+    roots.forEach((r) => {
+      if (!r || !r.isConnected) return;
+      let cur = r.parentElement;
+      while (cur && cur !== document.body) {
+        if (roots.has(cur)) return;
+        cur = cur.parentElement;
+      }
+      topRoots.push(r);
+    });
+    if (topRoots.length === 0) return;
+
+    let stampedGlass = false;
+
+    for (let rIdx = 0; rIdx < topRoots.length; rIdx++) {
+      const root = topRoots[rIdx];
+      if (!root.isConnected || isFullscreenModal(root, vw, vh) || isInsideOverlay(root)) continue;
+      if (sidebarEl && (root === sidebarEl || sidebarEl.contains(root))) continue;
+      if (root.closest && root.closest(FAST_CHAT_GUARD_SEL)) continue;
+
+      // 1. Newly mounted composer(s) (matches Pass 1B)
+      const inputs = [];
+      if (root.matches && root.matches('textarea:not(.xterm-helper-textarea), [contenteditable="true"]')) {
+        inputs.push(root);
+      }
+      if (root.querySelectorAll) {
+        const foundInputs = root.querySelectorAll('textarea:not(.xterm-helper-textarea), [contenteditable="true"]');
+        for (let i = 0; i < foundInputs.length; i++) inputs.push(foundInputs[i]);
+      }
+      for (let i = 0; i < inputs.length; i++) {
+        const inp = inputs[i];
+        if (HK_OWN_IDS.has(inp.id) || stageEl.contains(inp)) continue;
+        if (inp.closest && inp.closest('[data-hk-surface="prompt"], [data-hk-surface="sidebar"], [data-hk-surface="popover"]')) continue;
+        const ir = inp.getBoundingClientRect();
+        if (ir.width < 30 || ir.height < 16) continue;
+        let cur = inp.parentElement;
+        for (let depth = 0; depth < 6 && cur && cur !== document.body; depth++, cur = cur.parentElement) {
+          const cr = cur.getBoundingClientRect();
+          const cst = getComputedStyle(cur);
+          const hasBorder = parseFloat(cst.borderTopWidth) > 0 || parseFloat(cst.borderRadius) >= 10;
+          if (
+            hasBorder &&
+            cr.height >= 48 &&
+            cr.height <= 380 &&
+            cr.width >= 200 &&
+            cr.width <= 1040 &&
+            cr.bottom > vh * 0.50
+          ) {
+            if (cur.getAttribute('data-hk-surface') !== 'composer') {
+              cur.setAttribute('data-hk-surface', 'composer');
+              stampedGlass = true;
+            }
+            ensurePositionedForBefore(cur, cst);
+            break;
+          }
+        }
+      }
+
+      // 2. Newly mounted fade / stage / bubble / code elements (matches Pass 3)
+      const candidates = [root];
+      if (root.querySelectorAll) {
+        const desc = root.querySelectorAll('div, main, section, article, footer, header');
+        const lim = Math.min(desc.length, 320);
+        for (let i = 0; i < lim; i++) candidates.push(desc[i]);
+      }
+
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        if (!el || HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || stageEl.contains(el)) continue;
+        if (isFullscreenModal(el, vw, vh) || isInsideOverlay(el)) continue;
+        if (sidebarEl && (el === sidebarEl || sidebarEl.contains(el))) continue;
+
+        const curSurf = el.getAttribute('data-hk-surface');
+        if (
+          curSurf === 'composer' || curSurf === 'queue' || curSurf === 'queue-inner' ||
+          curSurf === 'prompt' || curSurf === 'chrome' || curSurf === 'sidebar' ||
+          curSurf === 'pane' || curSurf === 'popover' || curSurf === 'popover-inner' ||
+          curSurf === 'code' || curSurf === 'ai-prose'
+        ) continue;
+
+        const rightPaneAnc = el.closest ? el.closest('[data-hk-surface="pane"]') : null;
+        const inRightPane = Boolean(rightPaneAnc);
+        const inRightChatPane = Boolean(rightPaneAnc && rightPaneAnc.getAttribute('data-hk-chat-pane') === '1');
+        if (inRightPane && !inRightChatPane) continue;
+
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 18 || rect.height < 8) continue;
+        const st = getComputedStyle(el);
+
+        // Explicit code blocks: protect before stage/bubble
+        if (isCodeBlockLike(el) && rect.width >= 80 && rect.height >= 24) {
+          if (!el.closest('[data-hk-surface="code"]')) {
+            setAttrIfChanged(el, 'data-hk-surface', 'code');
+          }
+          continue;
+        }
+
+        // Scroll-edge dark gradient fades (inline-style or non-Tailwind linear-gradient)
+        if (!inRightPane && rect.width >= vw * 0.18 && rect.height <= 160 && isDarkGradientFade(st.backgroundImage)) {
+          setAttrIfChanged(el, 'data-hk-surface', 'fade');
+          continue;
+        }
+
+        const isDarkBg = parseDarkOpaqueBg(st.backgroundColor);
+        const hasDarkFadeBg = isDarkGradientFade(st.backgroundImage);
+        if (!isDarkBg && !hasDarkFadeBg) continue;
+
+        const rad = parseFloat(st.borderRadius) || 0;
+        const isExplicitUser = el.getAttribute('data-role') === 'user' || el.getAttribute('data-message-author') === 'user';
+        const inChatColumn = rect.left >= chatLeft - 8 && rect.right <= chatRight + 8;
+
+        const containsComposer = Boolean(el.querySelector('[data-hk-surface="composer"], [data-hk-surface="queue"], [data-hk-surface="prompt"], textarea, [contenteditable="true"]'));
+        const hasInputOrFrame = containsComposer || Boolean(el.querySelector('iframe, webview'));
+        const multiMsg = containsMultipleMessageGroups(el);
+
+        const isLargeChatContainer =
+          !isExplicitUser &&
+          rect.height >= vh * 0.45 &&
+          rect.width >= Math.max(260, chatWidth * 0.6);
+        const isFeedOrComposerWrapper =
+          !isExplicitUser &&
+          (containsComposer || multiMsg) &&
+          rect.width >= 240 &&
+          rect.height >= 120;
+        const isDarkGradientDock =
+          !isExplicitUser &&
+          hasDarkFadeBg &&
+          containsComposer &&
+          rect.width >= Math.max(240, chatWidth * 0.45) &&
+          rect.height <= 260;
+
+        if (isLargeChatContainer || isFeedOrComposerWrapper || isDarkGradientDock) {
+          setAttrIfChanged(el, 'data-hk-surface', 'stage');
+          clearMiss(el);
+          continue;
+        }
+
+        if (!isDarkBg) continue;
+
+        const insideProtected = Boolean(el.closest('[data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="queue"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"]'));
+        const looksLikeUserBubble = isExplicitUser || (
+          inChatColumn &&
+          rad >= 12 &&
+          rect.width <= Math.min(820, chatWidth * 0.84) &&
+          !el.querySelector('pre, table') &&
+          rect.left > chatLeft + chatWidth * 0.12
+        );
+        const fitsCompactBubble =
+          inChatColumn &&
+          rad >= 12 &&
+          rect.height <= 220 &&
+          rect.width <= Math.min(640, chatWidth * 0.78) &&
+          !el.querySelector('pre, table');
+        const canBeBubble =
+          !insideProtected &&
+          !hasInputOrFrame &&
+          !isScrollableY(st) &&
+          rad >= 8 &&
+          rect.width >= 44 &&
+          rect.width <= Math.min(960, chatWidth * 0.94) &&
+          (rect.height < vh * 0.45 || isExplicitUser || looksLikeUserBubble) &&
+          (looksLikeUserBubble || fitsCompactBubble);
+
+        if (canBeBubble) {
+          setAttrIfChanged(el, 'data-hk-surface', 'bubble');
+          clearMiss(el);
+        }
+      }
+
+      // 3. Newly mounted semantic AI prose containers (matches Pass 4a)
+      const proseNodes = [];
+      const semanticSel = '[class*="prose"], [class*="markdown"], [data-role="assistant"], [data-message-author="assistant"], article';
+      if (root.matches && root.matches(semanticSel)) proseNodes.push(root);
+      if (root.querySelectorAll) {
+        const foundProse = root.querySelectorAll(semanticSel);
+        const pLim = Math.min(foundProse.length, 40);
+        for (let i = 0; i < pLim; i++) proseNodes.push(foundProse[i]);
+      }
+      for (let i = 0; i < proseNodes.length; i++) {
+        const el = proseNodes[i];
+        if (!el || HK_OWN_IDS.has(el.id) || stageEl.contains(el)) continue;
+        if (sidebarEl && (el === sidebarEl || sidebarEl.contains(el))) continue;
+        const pPane = el.closest ? el.closest('[data-hk-surface="pane"]') : null;
+        if (pPane && pPane.getAttribute('data-hk-chat-pane') !== '1') continue;
+        if (isInsideOverlay(el) || isFullscreenModal(el, vw, vh)) continue;
+        if (hasProtectedSurfaceAncestor(el, false, true)) continue;
+        if (el.parentElement && el.parentElement.closest('[data-hk-surface="ai-prose"]')) continue;
+        const cur = el.getAttribute('data-hk-surface');
+        if (cur && cur !== 'ai-prose') continue;
+        if (el.querySelector('textarea, [contenteditable="true"], iframe, webview')) continue;
+        const st = getComputedStyle(el);
+        if (isScrollableY(st)) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 90 || rect.height < 18) continue;
+        const bounds = pPane
+          ? (() => { const pr = pPane.getBoundingClientRect(); return { left: pr.left, right: pr.right }; })()
+          : { left: chatLeft, right: chatRight };
+        const padTol = el.getAttribute('data-hk-pad') === '1' ? 28 : 8;
+        if (rect.left < bounds.left - padTol || rect.right > bounds.right + padTol) continue;
+        if (((el.textContent || '').trim()).length < 2) continue;
+        setAttrIfChanged(el, 'data-hk-surface', 'ai-prose');
+        clearMiss(el);
+        ensurePositionedForBefore(el, st);
+        if (el.getAttribute('data-hk-pad') !== '1' && parseFloat(st.paddingLeft) < 8) {
+          setAttrIfChanged(el, 'data-hk-pad', '1');
+        }
+        stampedGlass = true;
+      }
+    }
+
+    if (stampedGlass) {
+      syncProseFrostCap();
+      sanitizeChatGlassAncestors();
+    }
+  }
+
+  /* --------------------------------------------------------------------------
    * Main Heuristic Layout & Surface Classifier (v6.7.3 Overview Popover & Inner-Clear Fix)
    * -------------------------------------------------------------------------- */
   function scanAndLayout() {
@@ -4224,8 +4487,10 @@
       const dirtyPrompts = new Set();
       const dirtyQueues = new Set();
       const dirtySidebars = new Set();
+      const fastChatRoots = new Set();
       const vw = window.innerWidth || 1920;
       const vh = window.innerHeight || 1080;
+      const themeOn = isThemeOn();
       for (let i = 0; i < records.length; i++) {
         const rec = records[i];
         if (isOwnNode(rec.target)) continue;
@@ -4258,6 +4523,11 @@
                   }
                 }
               }
+            }
+            // Run outside the isOverlayCandidateNode else-if trap so standalone
+            // position:absolute fade bars and freshly mounted chat panes are classified at 0ms.
+            if (themeOn && added.nodeType === 1 && shouldCollectFastChatRoot(added)) {
+              fastChatRoots.add(added);
             }
             if (added.nodeType === 1 && (isPanelLikeElement(added) || isRightPaneCandidate(added, vw, vh))) {
               layoutDirty = true;
@@ -4355,8 +4625,8 @@
           }
         }
       }
-      if (isThemeOn()) {
-        const sbEl = lastLayout.sidebarEl || document.querySelector('[data-hk-surface="sidebar"]');
+      if (themeOn) {
+        const sbEl = layoutAnchors.sidebarEl || document.querySelector('[data-hk-surface="sidebar"]');
         if (needFastPrompt) {
           const cw = (lastLayout.chatRight && lastLayout.chatLeft !== undefined)
             ? Math.max(240, lastLayout.chatRight - lastLayout.chatLeft)
@@ -4365,6 +4635,9 @@
         }
         if (needFastQueue) {
           detectAndTagQueues(vw, vh, sbEl, null);
+        }
+        if (fastChatRoots.size > 0) {
+          fastClassifyChatSubtree(fastChatRoots, vw, vh);
         }
       }
       if (dirtyPrompts.size > 0) {
