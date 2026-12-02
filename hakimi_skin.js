@@ -451,7 +451,7 @@
     return false;
   }
 
-  function tagSidebarRowActions(rowEl, rowRect) {
+  function tagSidebarRowActions(rowEl, rowRect, claimedActs) {
     if (!rowEl || rowEl.nodeType !== 1 || !rowEl.isConnected) return;
     const sr = rowRect || rowEl.getBoundingClientRect();
     if (!sr || sr.width < 110 || sr.height < 18 || sr.height > 68) return;
@@ -462,6 +462,7 @@
     for (let i = 0; i < candidates.length; i++) {
       const c = candidates[i];
       if (!c || c === rowEl) continue;
+      if (claimedActs && claimedActs.has(c)) continue;
       if (c.matches('button, a, svg')) continue;
       const btns = c.querySelectorAll('button, [role="button"], svg');
       if (btns.length < 2) continue;
@@ -469,16 +470,21 @@
       const cr = c.getBoundingClientRect();
       if (!cr || cr.width < 32 || cr.width > sr.width * 0.65 || cr.height < 16 || cr.height > sr.height + 6) continue;
       if (cr.right < sr.right - 22 || cr.left <= sr.left + sr.width * 0.32) continue;
+      const alreadyAct = c.getAttribute('data-hk-sb-actions') === '1';
       const cst = getComputedStyle(c);
       const isOverlayPos = cst.position === 'absolute' || cst.position === 'fixed' || cst.position === 'sticky';
+      const parentPos = c.parentElement && c.parentElement !== rowEl ? getComputedStyle(c.parentElement).position : '';
+      const parentIsOverlay = parentPos === 'absolute' || parentPos === 'fixed' || parentPos === 'sticky';
       const hasDarkLayer =
-        parseDarkOpaqueBg(cst.backgroundColor) ||
-        parseSubtleDarkBg(cst.backgroundColor) ||
-        getBgAlpha(cst.backgroundColor) >= 0.12 ||
-        isDarkGradientFade(cst.backgroundImage) ||
-        (cst.backgroundImage && cst.backgroundImage !== 'none' && cst.backgroundImage.includes('gradient'));
+        !alreadyAct && (
+          parseDarkOpaqueBg(cst.backgroundColor) ||
+          parseSubtleDarkBg(cst.backgroundColor) ||
+          getBgAlpha(cst.backgroundColor) >= 0.12 ||
+          isDarkGradientFade(cst.backgroundImage) ||
+          (cst.backgroundImage && cst.backgroundImage !== 'none' && cst.backgroundImage.includes('gradient'))
+        );
       let childDark = false;
-      if (!hasDarkLayer) {
+      if (!alreadyAct && !isOverlayPos && !parentIsOverlay && !hasDarkLayer) {
         const sub = c.querySelectorAll('div, span');
         for (let s = 0; s < sub.length && s < 6; s++) {
           const sst = getComputedStyle(sub[s]);
@@ -494,32 +500,44 @@
           }
         }
       }
-      if (!isOverlayPos && !hasDarkLayer && !childDark) continue;
+      if (!alreadyAct && !isOverlayPos && !parentIsOverlay && !hasDarkLayer && !childDark) continue;
       actEl = c;
       actRect = cr;
       break;
     }
 
     if (!actEl || !actRect) {
-      if (rowEl.hasAttribute('data-hk-sb-has-actions')) {
+      if (rowEl.hasAttribute('data-hk-sb-has-actions') || rowEl.hasAttribute('data-hk-sb-act-static')) {
         removeAttrIfPresent(rowEl, 'data-hk-sb-has-actions');
-        removeAttrIfPresent(rowEl, 'data-hk-sb-act-vis');
+        removeAttrIfPresent(rowEl, 'data-hk-sb-act-static');
         const oldActs = rowEl.querySelectorAll('[data-hk-sb-actions]');
-        for (let i = 0; i < oldActs.length; i++) removeAttrIfPresent(oldActs[i], 'data-hk-sb-actions');
+        for (let i = 0; i < oldActs.length; i++) {
+          if (!oldActs[i].closest('[data-hk-sb-has-actions="1"]')) {
+            removeAttrIfPresent(oldActs[i], 'data-hk-sb-actions');
+          }
+        }
         const oldLbls = rowEl.querySelectorAll('[data-hk-sb-label]');
         for (let i = 0; i < oldLbls.length; i++) {
-          removeAttrIfPresent(oldLbls[i], 'data-hk-sb-label');
-          if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-start')) oldLbls[i].style.removeProperty('--hk-sb-fade-start');
-          if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-end')) oldLbls[i].style.removeProperty('--hk-sb-fade-end');
+          if (!oldLbls[i].closest('[data-hk-sb-has-actions="1"]')) {
+            removeAttrIfPresent(oldLbls[i], 'data-hk-sb-label');
+            if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-start')) oldLbls[i].style.removeProperty('--hk-sb-fade-start');
+            if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-end')) oldLbls[i].style.removeProperty('--hk-sb-fade-end');
+          }
         }
         const oldHides = rowEl.querySelectorAll('[data-hk-sb-hide-on-hover]');
-        for (let i = 0; i < oldHides.length; i++) removeAttrIfPresent(oldHides[i], 'data-hk-sb-hide-on-hover');
+        for (let i = 0; i < oldHides.length; i++) {
+          if (!oldHides[i].closest('[data-hk-sb-has-actions="1"]')) {
+            removeAttrIfPresent(oldHides[i], 'data-hk-sb-hide-on-hover');
+          }
+        }
       }
       return;
     }
 
-    setAttrIfChanged(rowEl, 'data-hk-sb-has-actions', '1');
-    setAttrIfChanged(actEl, 'data-hk-sb-actions', '1');
+    if (claimedActs) claimedActs.add(actEl);
+
+    // --- READ PASS (all layout/computed-style reads before any DOM writes) ---
+    let markPrevSib = false;
     const prevSib = actEl.previousElementSibling;
     if (prevSib && prevSib !== rowEl && !prevSib.matches('button, a')) {
       const psr = prevSib.getBoundingClientRect();
@@ -531,36 +549,46 @@
         psr.right <= actRect.left + 12 &&
         (isDarkGradientFade(psSt.backgroundImage) || (psSt.backgroundImage && psSt.backgroundImage.includes('gradient')) || parseDarkOpaqueBg(psSt.backgroundColor) || parseSubtleDarkBg(psSt.backgroundColor))
       ) {
-        setAttrIfChanged(prevSib, 'data-hk-sb-actions', '1');
+        markPrevSib = true;
       }
-    }
-    const actSubs = actEl.querySelectorAll('div, span');
-    for (let i = 0; i < actSubs.length; i++) {
-      const sub = actSubs[i];
-      if (!sub.closest('button, a')) setAttrIfChanged(sub, 'data-hk-sb-actions', '1');
     }
 
     const actSt = getComputedStyle(actEl);
-    const actVisible = actSt.display !== 'none' && actSt.visibility !== 'hidden' && parseFloat(actSt.opacity) > 0.05;
-    if (actVisible && rowEl.matches(':hover')) setAttrIfChanged(rowEl, 'data-hk-sb-act-vis', '1');
-    else removeAttrIfPresent(rowEl, 'data-hk-sb-act-vis');
+    const isRowHovered = rowEl.matches(':hover');
+    const isActInteractive =
+      actEl.matches(':focus-within') ||
+      Boolean(actEl.querySelector('[data-state="open"], [aria-expanded="true"]'));
+    let shouldSetStatic = null;
+    if (!isRowHovered && !isActInteractive) {
+      const actCls = typeof actEl.className === 'string' ? actEl.className : '';
+      const hasHiddenOpCls = /(?:^|\s)opacity-0(?:\s|$)/.test(actCls);
+      const actVisibleAtRest =
+        !hasHiddenOpCls &&
+        actSt.display !== 'none' &&
+        actSt.visibility !== 'hidden' &&
+        parseFloat(actSt.opacity) > 0.05;
+      shouldSetStatic = actVisibleAtRest;
+    }
 
     // Locate left edge of first actual icon trigger inside actEl so label fades cleanly before the icons
-    let iconLeft = actRect.left;
+    let iconLeft = Infinity;
     const triggers = actEl.querySelectorAll('button, [role="button"], a, svg');
     for (let i = 0; i < triggers.length; i++) {
       const tr = triggers[i].getBoundingClientRect();
-      if (tr && tr.width > 0 && tr.left >= actRect.left - 2) {
-        iconLeft = i === 0 ? tr.left : Math.min(iconLeft, tr.left);
+      if (tr && tr.width > 0 && tr.height > 0 && tr.left >= actRect.left - 2 && tr.left < iconLeft) {
+        iconLeft = tr.left;
       }
     }
+    if (!Number.isFinite(iconLeft)) iconLeft = actRect.left;
 
-    const textEls = rowEl.querySelectorAll('div, span, p, a');
+    const textEls = rowEl.querySelectorAll('div, span, p, a, button');
     const markedLabels = new Set();
+    const labelUpdates = [];
     const markedHides = new Set();
     for (let i = 0; i < textEls.length; i++) {
       const te = textEls[i];
       if (te === actEl || actEl.contains(te) || te.contains(actEl)) continue;
+      if (te.closest('[data-hk-sb-actions="1"]')) continue;
       if (te.querySelector('svg') && (te.textContent || '').trim().length === 0) continue;
       const r = te.getBoundingClientRect();
       if (!r || r.width < 8 || r.height < 10) continue;
@@ -573,20 +601,40 @@
 
       if (te.getAttribute('data-hk-sb-time') === '1') continue;
       if (r.left >= iconLeft - 24) {
-        setAttrIfChanged(te, 'data-hk-sb-hide-on-hover', '1');
         markedHides.add(te);
       } else if (r.right > iconLeft - 14) {
-        const fadeStart = Math.max(0, Math.round(iconLeft - r.left - 20)) + 'px';
-        const fadeEnd = Math.max(parseInt(fadeStart, 10) + 12, Math.round(iconLeft - r.left - 2)) + 'px';
-        if (te.style.getPropertyValue('--hk-sb-fade-start') !== fadeStart) {
-          te.style.setProperty('--hk-sb-fade-start', fadeStart);
-        }
-        if (te.style.getPropertyValue('--hk-sb-fade-end') !== fadeEnd) {
-          te.style.setProperty('--hk-sb-fade-end', fadeEnd);
-        }
-        setAttrIfChanged(te, 'data-hk-sb-label', '1');
+        const fadeEndPx = Math.max(8, Math.round(iconLeft - r.left - 4));
+        const fadeStartPx = Math.max(0, fadeEndPx - 18);
+        labelUpdates.push({ te, fadeStart: fadeStartPx + 'px', fadeEnd: fadeEndPx + 'px' });
         markedLabels.add(te);
       }
+    }
+
+    // --- WRITE PASS ---
+    setAttrIfChanged(rowEl, 'data-hk-sb-has-actions', '1');
+    if (shouldSetStatic === true) setAttrIfChanged(rowEl, 'data-hk-sb-act-static', '1');
+    else if (shouldSetStatic === false) removeAttrIfPresent(rowEl, 'data-hk-sb-act-static');
+
+    setAttrIfChanged(actEl, 'data-hk-sb-actions', '1');
+    if (markPrevSib) setAttrIfChanged(prevSib, 'data-hk-sb-actions', '1');
+    const actSubs = actEl.querySelectorAll('div, span');
+    for (let i = 0; i < actSubs.length; i++) {
+      const sub = actSubs[i];
+      if (!sub.closest('button, a')) setAttrIfChanged(sub, 'data-hk-sb-actions', '1');
+    }
+
+    for (const te of markedHides) {
+      setAttrIfChanged(te, 'data-hk-sb-hide-on-hover', '1');
+    }
+    for (let i = 0; i < labelUpdates.length; i++) {
+      const u = labelUpdates[i];
+      if (u.te.style.getPropertyValue('--hk-sb-fade-start') !== u.fadeStart) {
+        u.te.style.setProperty('--hk-sb-fade-start', u.fadeStart);
+      }
+      if (u.te.style.getPropertyValue('--hk-sb-fade-end') !== u.fadeEnd) {
+        u.te.style.setProperty('--hk-sb-fade-end', u.fadeEnd);
+      }
+      setAttrIfChanged(u.te, 'data-hk-sb-label', '1');
     }
 
     const oldLbls = rowEl.querySelectorAll('[data-hk-sb-label]');
@@ -787,19 +835,40 @@
     for (let i = 0; i < rowMeta.length; i++) {
       const m = rowMeta[i];
       if (!m.isAccordionHeader && m.sr.height <= 68 && m.sr.width >= 110) {
-        if (m.se.querySelector('[data-hk-surface="sidebar-active"]')) {
-          setAttrIfChanged(m.se, 'data-hk-sb-has-active', '1');
-        } else {
-          removeAttrIfPresent(m.se, 'data-hk-sb-has-active');
-        }
         tagSidebarTimeLabels(m.se, m.sr);
-        if (m.se.querySelector('button, [role="button"], svg')) {
-          tagSidebarRowActions(m.se, m.sr);
-        }
-      } else {
-        removeAttrIfPresent(m.se, 'data-hk-sb-has-active');
       }
     }
+    const claimedActs = new WeakSet();
+    for (let i = rowMeta.length - 1; i >= 0; i--) {
+      const m = rowMeta[i];
+      if (!m.isAccordionHeader && m.sr.height <= 68 && m.sr.width >= 110) {
+        if (m.se.querySelector('button, [role="button"], svg')) {
+          tagSidebarRowActions(m.se, m.sr, claimedActs);
+        } else if (m.se.hasAttribute('data-hk-sb-has-actions') || m.se.hasAttribute('data-hk-sb-act-static')) {
+          tagSidebarRowActions(m.se, m.sr, claimedActs);
+        }
+      }
+    }
+  }
+
+  const pendingSidebarResyncs = new Set();
+  let sbResyncRaf = 0;
+  function scheduleSidebarResync(sb) {
+    if (!sb || !sb.isConnected) return;
+    pendingSidebarResyncs.add(sb);
+    if (sbResyncRaf) return;
+    sbResyncRaf = requestAnimationFrame(() => {
+      sbResyncRaf = 0;
+      if (!isThemeOn()) {
+        pendingSidebarResyncs.clear();
+        return;
+      }
+      const list = Array.from(pendingSidebarResyncs);
+      pendingSidebarResyncs.clear();
+      for (let i = 0; i < list.length; i++) {
+        if (list[i] && list[i].isConnected) tagSidebarRows(list[i]);
+      }
+    });
   }
   // Matches outer dark spread shadows (e.g. Electron's `rgb(17, 17, 20) 0px 0px 0px 20px`
   // inset-shell frame around browser-hole containers) that bleed up over the page-header.
@@ -4194,15 +4263,21 @@
             }
           }
           if (!hasExternal) continue;
+          let sidebarOnlyRec = false;
           if (rec.target && rec.target.nodeType === 1 && rec.target.closest) {
             const parentPrompt = rec.target.closest('[data-hk-surface="prompt"]');
             if (parentPrompt) dirtyPrompts.add(parentPrompt);
             const parentQueue = rec.target.closest('[data-hk-surface="queue"]');
             if (parentQueue) dirtyQueues.add(parentQueue);
             const parentSb = rec.target.closest('[data-hk-surface="sidebar"]');
-            if (parentSb) dirtySidebars.add(parentSb);
+            if (parentSb) {
+              dirtySidebars.add(parentSb);
+              if (!layoutDirty && !parentPrompt && !parentQueue) {
+                sidebarOnlyRec = true;
+              }
+            }
           }
-          needScan = true;
+          if (!sidebarOnlyRec) needScan = true;
         } else {
           const attr = rec.attributeName;
           const isChatAncestorMutation =
@@ -4219,7 +4294,12 @@
             const parentPrompt = rec.target.closest('[data-hk-surface="prompt"]');
             if (parentPrompt) dirtyPrompts.add(parentPrompt);
             const parentSb = rec.target.closest('[data-hk-surface="sidebar"]');
-            if (parentSb) dirtySidebars.add(parentSb);
+            if (parentSb) {
+              const inSbActions = Boolean(rec.target.closest('[data-hk-sb-actions="1"]'));
+              if (!(inSbActions && (attr === 'data-state' || attr === 'aria-expanded'))) {
+                dirtySidebars.add(parentSb);
+              }
+            }
           } else if (
             rec.target &&
             rec.target.nodeType === 1 &&
@@ -4285,7 +4365,7 @@
         dirtyQueues.forEach((q) => tagQueueInner(q));
       }
       if (dirtySidebars.size > 0) {
-        dirtySidebars.forEach((sb) => tagSidebarRows(sb));
+        dirtySidebars.forEach((sb) => scheduleSidebarResync(sb));
       }
       if (needAncestorSanitize) sanitizeChatGlassAncestors();
       if (needScan) {
@@ -4325,35 +4405,41 @@
       const inPrompt = ev.target && ev.target.closest && ev.target.closest('[data-hk-surface="prompt"]');
       if (inPrompt) tagPromptRows(inPrompt);
     }, true);
-    let lastHoverSbRow = null;
+    let hoverSbRaf = 0;
+    let pendingHoverSbTarget = null;
     document.addEventListener('mouseover', (ev) => {
       if (!isThemeOn() || !ev.target || isOwnNode(ev.target) || !ev.target.closest) return;
+      if (ev.target.closest('[data-hk-sb-has-actions="1"]')) return;
       const sb = ev.target.closest('[data-hk-surface="sidebar"]');
-      if (!sb) { lastHoverSbRow = null; return; }
-      let cur = ev.target;
-      let targetRow = null;
-      for (let d = 0; d < 6 && cur && cur !== sb; d++, cur = cur.parentElement) {
-        if (cur.nodeType !== 1) continue;
-        const r = cur.getBoundingClientRect();
-        if (r && r.width >= 110 && r.height >= 18 && r.height <= 68) {
-          targetRow = cur;
-          if (cur.getAttribute('data-hk-surface') === 'sidebar-active' || cur.hasAttribute('data-hk-sb-has-actions')) {
-            // Check parent too if it's a tight wrapper holding sibling action strip
-            const p = cur.parentElement;
-            if (p && p !== sb) {
-              const pr = p.getBoundingClientRect();
-              if (pr && pr.height <= 68 && pr.width >= 110 && p.querySelectorAll('button, [role="button"], svg').length >= 2) {
-                targetRow = p;
-              }
+      if (!sb) return;
+      pendingHoverSbTarget = ev.target;
+      if (hoverSbRaf) return;
+      hoverSbRaf = requestAnimationFrame(() => {
+        hoverSbRaf = 0;
+        const tgt = pendingHoverSbTarget;
+        pendingHoverSbTarget = null;
+        if (!isThemeOn() || !tgt || !tgt.isConnected || !tgt.closest) return;
+        if (tgt.closest('[data-hk-sb-has-actions="1"]')) return;
+        const curSb = tgt.closest('[data-hk-surface="sidebar"]');
+        if (!curSb) return;
+        let cur = tgt;
+        let best = null;
+        for (let d = 0; d < 6 && cur && cur !== curSb; d++, cur = cur.parentElement) {
+          if (cur.nodeType !== 1) continue;
+          const r = cur.getBoundingClientRect();
+          if (r && r.width >= 110 && r.height >= 18 && r.height <= 68) {
+            if (cur.querySelectorAll('button, [role="button"], svg').length >= 2) {
+              best = cur;
+              break;
             }
-            break;
           }
         }
-      }
-      if (!targetRow || targetRow === lastHoverSbRow) return;
-      lastHoverSbRow = targetRow;
-      tagSidebarRowActions(targetRow);
-    }, true);
+        if (best) {
+          tagSidebarTimeLabels(best);
+          tagSidebarRowActions(best);
+        }
+      });
+    }, { passive: true, capture: true });
     // Run an immediate layout pass on mount so initial classification happens right away
     requestAnimationFrame(scanAndLayout);
   }

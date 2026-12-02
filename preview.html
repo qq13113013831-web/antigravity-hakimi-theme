@@ -2669,7 +2669,33 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         '    <button id="mock-sb-conv-2-more" type="button" aria-expanded="false" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2v20"/></svg></button>' +
         '  </div>' +
         '</div>' +
-        '<div id="mock-sb-conv-3" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>界面应用毛玻璃材质</span><span id="mock-sb-conv-3-time" class="text-muted">1d</span></div>';
+        '<div id="mock-sb-conv-3" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>界面应用毛玻璃材质</span><span id="mock-sb-conv-3-time" class="text-muted">1d</span></div>' +
+        '<div id="mock-sb-op0-group" style="display:flex;flex-direction:column;gap:2px;">' +
+        '  <div id="mock-sb-conv-op0" aria-selected="true" style="position:relative;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(34,38,58,0.72);border:1px solid rgba(255,255,255,0.16);color:#ffffff;font-size:12.5px;overflow:hidden;">' +
+        '    <span id="mock-sb-conv-op0-title" style="white-space:nowrap;overflow:hidden;flex:1;min-width:0;">Mod Localization And Changelog</span>' +
+        '    <span id="mock-sb-conv-op0-time" class="text-muted">13h</span>' +
+        '    <div id="mock-sb-conv-op0-actions" class="opacity-0 group-hover:opacity-100" style="position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;gap:2px;padding-left:22px;padding-right:4px;opacity:0;background-color:#1f1f24;">' +
+        '      <button type="button" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M4 4h16v4H4z"/></svg></button>' +
+        '      <button type="button" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2v20"/></svg></button>' +
+        '    </div>' +
+        '  </div>' +
+        '</div>' +
+        '<div id="mock-sb-sweep-a" style="position:relative;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;overflow:hidden;">' +
+        '  <span id="mock-sb-sweep-a-title" style="white-space:nowrap;overflow:hidden;flex:1;min-width:0;">Sweep Row Alpha Long Title</span>' +
+        '  <span id="mock-sb-sweep-a-time" class="text-muted">3d</span>' +
+        '  <div id="mock-sb-sweep-a-actions" class="opacity-0 group-hover:opacity-100" style="position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;gap:2px;padding-left:22px;padding-right:4px;opacity:0;background-color:#1f1f24;">' +
+        '    <button type="button" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M4 4h16v4H4z"/></svg></button>' +
+        '    <button type="button" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2v20"/></svg></button>' +
+        '  </div>' +
+        '</div>' +
+        '<div id="mock-sb-sweep-b" style="position:relative;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;overflow:hidden;">' +
+        '  <span id="mock-sb-sweep-b-title" style="white-space:nowrap;overflow:hidden;flex:1;min-width:0;">Sweep Row Beta Long Title</span>' +
+        '  <span id="mock-sb-sweep-b-time" class="text-muted">4d</span>' +
+        '  <div id="mock-sb-sweep-b-actions" class="opacity-0 group-hover:opacity-100" style="position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;gap:2px;padding-left:22px;padding-right:4px;opacity:0;background-color:#1f1f24;">' +
+        '    <button type="button" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M4 4h16v4H4z"/></svg></button>' +
+        '    <button type="button" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2v20"/></svg></button>' +
+        '  </div>' +
+        '</div>';
 
       // Watch for any infinite style/attribute MutationObserver spin while mounted!
       let mutCount = 0;
@@ -2686,6 +2712,13 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       await new Promise((r) => setTimeout(r, 40));
       loopWatch.disconnect();
 
+      const hasMask = (el) => {
+        if (!el) return false;
+        const st = getComputedStyle(el);
+        const mi = st.maskImage || st.webkitMaskImage || 'none';
+        return mi !== 'none';
+      };
+
       const folderEl = document.getElementById('mock-sb-folder');
       const conv1El = document.getElementById('mock-sb-conv-1');
       const conv2El = document.getElementById('mock-sb-conv-2');
@@ -2697,13 +2730,16 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const conv1Surf = conv1El ? conv1El.getAttribute('data-hk-surface') : null;
       const conv2Surf = conv2El ? conv2El.getAttribute('data-hk-surface') : null;
       const conv2Shadow = conv2El ? getComputedStyle(conv2El).boxShadow : '';
+      const conv2StaticAttr = conv2El ? conv2El.getAttribute('data-hk-sb-act-static') : null;
       const title2Color = title2 ? getComputedStyle(title2).color : '';
+      const title2HasMask = hasMask(title2);
       const time2Color = time2 ? getComputedStyle(time2).color : '';
       const time1 = document.getElementById('mock-sb-conv-1-time');
       const time3 = document.getElementById('mock-sb-conv-3-time');
       const time1Disp = time1 ? getComputedStyle(time1).display : '';
       const time2TimeAttr = time2 ? time2.getAttribute('data-hk-sb-time') : null;
-      const time2Disp = time2 ? getComputedStyle(time2).display : '';
+      const time2St = time2 ? getComputedStyle(time2) : null;
+      const time2Hidden = Boolean(time2St && (time2St.visibility === 'hidden' || time2St.opacity === '0' || time2St.display === 'none'));
       const actEl = document.getElementById('mock-sb-conv-2-actions');
       const actTag = actEl ? actEl.getAttribute('data-hk-sb-actions') : null;
       const actBg = actEl ? getComputedStyle(actEl).backgroundColor : '';
@@ -2711,6 +2747,39 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const moreBtn = document.getElementById('mock-sb-conv-2-more');
       const moreBtnBg = moreBtn ? getComputedStyle(moreBtn).backgroundColor : '';
       const title2LabelAttr = title2 ? title2.getAttribute('data-hk-sb-label') : null;
+
+      // Case 2: Active row with opacity-0 hover-only action strip must stay hidden at rest
+      const convOp0El = document.getElementById('mock-sb-conv-op0');
+      const titleOp0 = document.getElementById('mock-sb-conv-op0-title');
+      const timeOp0 = document.getElementById('mock-sb-conv-op0-time');
+      const actOp0 = document.getElementById('mock-sb-conv-op0-actions');
+      const op0ActOpacity = actOp0 ? parseFloat(getComputedStyle(actOp0).opacity) : -1;
+      const op0StaticAttr = convOp0El ? convOp0El.getAttribute('data-hk-sb-act-static') : null;
+      const op0TitleHasMask = hasMask(titleOp0);
+      const timeOp0St = timeOp0 ? getComputedStyle(timeOp0) : null;
+      const op0TimeVisible = Boolean(timeOp0St && timeOp0St.display !== 'none' && timeOp0St.visibility !== 'hidden' && parseFloat(timeOp0St.opacity) > 0.5);
+
+      // Case 3: Multi-row hover sweep must leave zero stuck act-vis, masks, or hidden timestamps
+      const sweepA = document.getElementById('mock-sb-sweep-a');
+      const sweepB = document.getElementById('mock-sb-sweep-b');
+      const sweepATitle = document.getElementById('mock-sb-sweep-a-title');
+      const sweepBTitle = document.getElementById('mock-sb-sweep-b-title');
+      const sweepATime = document.getElementById('mock-sb-sweep-a-time');
+      const sweepBTime = document.getElementById('mock-sb-sweep-b-time');
+      if (sweepA) sweepA.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      if (sweepB) sweepB.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      document.body.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const stuckActVisCount = wrap.querySelectorAll('[data-hk-sb-act-vis]').length;
+      const sweepAStuckMask = hasMask(sweepATitle);
+      const sweepBStuckMask = hasMask(sweepBTitle);
+      const sweepATimeSt = sweepATime ? getComputedStyle(sweepATime) : null;
+      const sweepBTimeSt = sweepBTime ? getComputedStyle(sweepBTime) : null;
+      const sweepTimesVisible = Boolean(
+        sweepATimeSt && sweepATimeSt.opacity !== '0' && sweepATimeSt.visibility !== 'hidden' && sweepATimeSt.display !== 'none' &&
+        sweepBTimeSt && sweepBTimeSt.opacity !== '0' && sweepBTimeSt.visibility !== 'hidden' && sweepBTimeSt.display !== 'none'
+      );
 
       // Switch selection to conv3 using ring-like box-shadow + 0.05 alpha bg (no borderTopWidth)
       if (conv2El && conv3El) {
@@ -2725,7 +2794,6 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
 
       const switched2Surf = conv2El ? conv2El.getAttribute('data-hk-surface') : null;
       const switched3Surf = conv3El ? conv3El.getAttribute('data-hk-surface') : null;
-      const switchedTime2Disp = time2 ? getComputedStyle(time2).display : '';
       const switchedTime3Disp = time3 ? getComputedStyle(time3).display : '';
 
       wrap.remove();
@@ -2736,42 +2804,60 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         conv1Surf !== 'sidebar-active' &&
         conv2Surf === 'sidebar-active' &&
         conv2Shadow.includes('244, 220, 168') &&
+        conv2StaticAttr === '1' &&
         title2Color === 'rgb(255, 255, 255)' &&
+        title2HasMask &&
         time2Color === 'rgb(235, 230, 255)' &&
         time1Disp !== 'none' &&
         time2TimeAttr === '1' &&
-        time2Disp === 'none' &&
+        time2Hidden &&
         actTag === '1' &&
         (actBg === 'rgba(0, 0, 0, 0)' || actBg === 'transparent') &&
         actBgImg === 'none' &&
         (moreBtnBg === 'rgba(0, 0, 0, 0)' || moreBtnBg === 'transparent') &&
         title2LabelAttr === '1' &&
+        op0ActOpacity === 0 &&
+        op0StaticAttr !== '1' &&
+        !op0TitleHasMask &&
+        op0TimeVisible &&
+        stuckActVisCount === 0 &&
+        !sweepAStuckMask &&
+        !sweepBStuckMask &&
+        sweepTimesVisible &&
         mutCount === 0 &&
         styleMutCount === 0 &&
         switched2Surf !== 'sidebar-active' &&
         switched3Surf === 'sidebar-active' &&
-        switchedTime2Disp !== 'none' &&
-        switchedTime3Disp === 'none';
+        switchedTime3Disp !== 'none';
 
       return {
         ok,
         folderSurf,
         conv1Surf,
         conv2Surf,
+        conv2StaticAttr,
         title2Color,
+        title2HasMask,
         time2Color,
         time1Disp,
         time2TimeAttr,
-        time2Disp,
+        time2Hidden,
         actTag,
         actBg,
         actBgImg,
         title2LabelAttr,
+        op0ActOpacity,
+        op0StaticAttr,
+        op0TitleHasMask,
+        op0TimeVisible,
+        stuckActVisCount,
+        sweepAStuckMask,
+        sweepBStuckMask,
+        sweepTimesVisible,
         mutCount,
         styleMutCount,
         switched2Surf,
         switched3Surf,
-        switchedTime2Disp,
         switchedTime3Disp,
       };
     }
