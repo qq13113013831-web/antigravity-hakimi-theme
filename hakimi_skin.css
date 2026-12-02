@@ -970,15 +970,112 @@ html.hakimi-theme-on [data-hk-surface="ai-prose"]:focus-within {
 html.hakimi-theme-on [data-hk-surface="ai-prose"] a {
   color: #bfb8ff;
 }
-html.hakimi-theme-on [data-hk-surface="ai-prose"] table {
-  background: rgba(14, 12, 34, 0.56);
-  border-radius: 10px;
+/* Route 2: Symmetrical Floating Breakout Table Card.
+ * Wrapped Markdown tables (div.overflow-x-auto > table) and bare direct-child tables
+ * share one intentional standalone data card. The card breaks out evenly by 10px on
+ * both sides of the AI prose glass bubble — never asymmetrically to the right.
+ * STRICT ZERO NESTED FROST: the card owns no backdrop-filter; its ::before is also
+ * neutralized, so the table never double-frosts inside the frosted ai-prose card. */
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table),
+html.hakimi-theme-on [data-hk-surface="ai-prose"] > table {
+  margin: 14px -10px !important;
+  width: calc(100% + 20px) !important;
+  max-width: calc(100% + 20px) !important;
+  box-sizing: border-box !important;
+  background: linear-gradient(180deg, rgba(20, 18, 48, 0.90), rgba(13, 11, 34, 0.88)) !important;
+  border: 1px solid rgba(214, 200, 255, 0.24) !important;
+  border-radius: 12px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 26px rgba(6, 5, 22, 0.48), 0 2px 6px rgba(10, 8, 30, 0.32) !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(190, 178, 255, 0.34) transparent;
+}
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table)::before,
+html.hakimi-theme-on [data-hk-surface="ai-prose"] > table::before {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-html.hakimi-theme-on [data-hk-surface="ai-prose"] table::before {
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table)::-webkit-scrollbar,
+html.hakimi-theme-on [data-hk-surface="ai-prose"] > table::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table)::-webkit-scrollbar-track,
+html.hakimi-theme-on [data-hk-surface="ai-prose"] > table::-webkit-scrollbar-track {
+  background: transparent;
+}
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table)::-webkit-scrollbar-thumb,
+html.hakimi-theme-on [data-hk-surface="ai-prose"] > table::-webkit-scrollbar-thumb {
+  background: rgba(190, 178, 255, 0.34);
+  border-radius: 999px;
+}
+
+/* Narrow split panes: no breakout, no clipping, no horizontal page scroll. */
+html.hakimi-theme-on [data-hk-surface="pane"] [data-hk-surface="ai-prose"] :is(div, section):has(> table),
+html.hakimi-theme-on [data-hk-surface="pane"] [data-hk-surface="ai-prose"] > table {
+  margin: 12px 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+/* The outer card owns the border, radius and shadow; the inner grid stays flat. */
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table) > table {
+  width: 100% !important;
+  min-width: 100%;
+  margin: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table) > table::before {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table) > table > thead th,
+html.hakimi-theme-on [data-hk-surface="ai-prose"] > table > thead th {
+  background: rgba(138, 122, 240, 0.16) !important;
+  color: #f6f4ff !important;
+  font-weight: 600 !important;
+  text-align: left;
+  padding: 10px 14px !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(214, 200, 255, 0.22) !important;
+  white-space: nowrap;
+}
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table) > table > tbody td,
+html.hakimi-theme-on [data-hk-surface="ai-prose"] > table > tbody td {
+  padding: 10px 14px !important;
+  color: var(--hk-ink-1);
+  border: 0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+  vertical-align: top;
+  line-height: 1.55;
+  word-break: break-word;
+}
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table) > table > tbody tr:last-child td,
+html.hakimi-theme-on [data-hk-surface="ai-prose"] > table > tbody tr:last-child td {
+  border-bottom: 0 !important;
+}
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table) > table > tbody tr:hover td,
+html.hakimi-theme-on [data-hk-surface="ai-prose"] > table > tbody tr:hover td {
+  background: rgba(164, 152, 238, 0.07) !important;
+}
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table) > table th code,
+html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(div, section):has(> table) > table td code,
+html.hakimi-theme-on [data-hk-surface="ai-prose"] > table th code,
+html.hakimi-theme-on [data-hk-surface="ai-prose"] > table td code {
+  font-size: 0.88em !important;
+  padding: 1px 5px !important;
+  background: rgba(164, 152, 238, 0.18) !important;
+  border: 1px solid rgba(210, 198, 255, 0.22) !important;
+  border-radius: 5px !important;
 }
 
 /* Boost muted & secondary text/opacity inside AI prose, Cards & Prompts to WCAG AA/AAA (v6.6.3) */

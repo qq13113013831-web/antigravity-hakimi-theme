@@ -710,6 +710,52 @@
             </div>
           </div>
 
+          <!-- Route 2: Markdown table card showcase (wrapped table inside an ai-prose reply) -->
+          <div class="pv-msg-row ai">
+            <div id="mock-table-ai-reply" class="prose pv-ai-reply" data-role="assistant">
+              <p>下表对比推荐工作流。表格会以对称外扩 <strong>10px</strong> 的独立悬浮数据卡呈现，左右留白完全一致，且只保留行分隔线、不再有刺眼的竖向网格。</p>
+              <div id="mock-table-card-wrap" class="overflow-x-auto">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>方案</th>
+                      <th>启动命令</th>
+                      <th>玻璃层级</th>
+                      <th>适用场景</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>主聊天</td>
+                      <td><code>@pc</code></td>
+                      <td>L2 · <code>blur(18px)</code></td>
+                      <td>宽屏对照与长回复</td>
+                    </tr>
+                    <tr>
+                      <td>侧边分栏</td>
+                      <td><code>agy --pane</code></td>
+                      <td>pane · <code>blur(24px)</code></td>
+                      <td>子智能体与终端</td>
+                    </tr>
+                    <tr>
+                      <td>代码审查</td>
+                      <td><code>@review</code></td>
+                      <td>L1 · 零嵌套霜</td>
+                      <td>差异与表格密集视图</td>
+                    </tr>
+                    <tr>
+                      <td>窄屏阅读</td>
+                      <td><code>agy</code></td>
+                      <td>12px 悬浮卡片</td>
+                      <td>单列阅读与触控滚动</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p>外层卡片负责边框、圆角与阴影；内层 <code>table</code> 完全透明，滚动条为 6px 薰衣草细轨。</p>
+            </div>
+          </div>
+
           <!-- Plain utility-class AI reply with NO prose/markdown class (exact 4b path real Antigravity uses!) -->
           <div class="pv-msg-row ai">
             <div id="mock-utility-ai-wrap" class="flex flex-col gap-2 pv-utility-reply">
@@ -2938,6 +2984,59 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       });
     }
 
+    // Route 2: table card must stay a symmetrical, non-frosted floating card with
+    // zero style/attribute churn across rescan (no runtime table DOM mutation).
+    async function runTableCardTest() {
+      const wrap = document.getElementById('mock-table-card-wrap');
+      const aiCard = document.getElementById('mock-table-ai-reply');
+      if (!wrap || !aiCard) return { ok: false, reason: 'missing-table-card-mock' };
+
+      let mutCount = 0;
+      let styleMutCount = 0;
+      const loopWatch = new MutationObserver((recs) => {
+        mutCount += recs.length;
+        for (let i = 0; i < recs.length; i++) {
+          if (recs[i].attributeName === 'style') styleMutCount++;
+        }
+      });
+      loopWatch.observe(wrap, { subtree: true, attributes: true, attributeFilter: ['style'] });
+      window.__hakimiTheme.rescan();
+      await new Promise((r) => setTimeout(r, 40));
+      loopWatch.disconnect();
+
+      const cs = getComputedStyle(wrap);
+      const borderRadius = cs.borderRadius;
+      const backdropFilter = cs.backdropFilter;
+      const overflowX = cs.overflowX;
+      const marginLeft = cs.marginLeft;
+      const marginRight = cs.marginRight;
+      const beforeBackdropFilter = getComputedStyle(wrap, '::before').backdropFilter;
+
+      const ok =
+        aiCard.getAttribute('data-hk-surface') === 'ai-prose' &&
+        borderRadius === '12px' &&
+        backdropFilter === 'none' &&
+        overflowX === 'auto' &&
+        marginLeft === '-10px' &&
+        marginRight === '-10px' &&
+        beforeBackdropFilter === 'none' &&
+        mutCount === 0 &&
+        styleMutCount === 0;
+
+      return {
+        ok,
+        surf: aiCard.getAttribute('data-hk-surface'),
+        borderRadius,
+        backdropFilter,
+        overflowX,
+        marginLeft,
+        marginRight,
+        beforeBackdropFilter,
+        mutCount,
+        styleMutCount,
+      };
+    }
+
     async function runStabilitySelfTest() {
       const outEl = document.getElementById('stability-result');
       const noiseEl = document.getElementById('stability-noise');
@@ -3051,6 +3150,8 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const sidebarActiveRes = await runSidebarActiveTest();
       // Queued messages bar (docked above composer) L2 frosted glass regression.
       const queueRes = await runQueuedMessagesTest();
+      // Symmetrical floating Markdown table card (zero nested frost, zero DOM churn).
+      const tableRes = await runTableCardTest();
 
       const panelOk = document.getElementById('mock-chat-panel')?.getAttribute('data-hk-surface') === 'stage';
       const utilAllOk = utilityStates.every(Boolean);
@@ -3062,7 +3163,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const frostedCount = document.querySelectorAll('[data-hk-surface="ai-prose"][data-hk-frost="1"]').length;
       const frostCapOk = frostedCount > 0 && frostedCount <= 6;
 
-      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && sidebarActiveRes.ok && queueRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
+      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && sidebarActiveRes.ok && queueRes.ok && tableRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
         document.title = 'STABLE';
         if (outEl) {
           outEl.classList.add('show');
@@ -3073,6 +3174,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             '\nmax_pane=PASS(surf=' + maxPaneRes.maxSurf + ',flag=' + maxPaneRes.maxFlag + ',alpha=' + maxPaneRes.maxAlpha + ',beforeBf=' + maxPaneRes.maxBeforeBf + ',z20Surf=' + maxPaneRes.z20Surf + ',z20Bg=' + maxPaneRes.z20Bg + ',fresh=' + maxPaneRes.freshSurf + '/' + maxPaneRes.freshMaxFlag + ',restoreAlpha=' + maxPaneRes.restoreAlpha + ')' +
             '\nsidebar_active=PASS(folder=' + sidebarActiveRes.folderSurf + ',conv2=' + sidebarActiveRes.conv2Surf + ',title=' + sidebarActiveRes.title2Color + ',time=' + sidebarActiveRes.time2Color + ',switched=' + sidebarActiveRes.switched2Surf + '->' + sidebarActiveRes.switched3Surf + ')' +
             '\nqueue_bar=PASS(surf=' + queueRes.qSurf + '@' + queueRes.dtMs + 'ms,alpha=' + queueRes.qAlpha + ',beforeBf=' + queueRes.qBeforeBf + ',inner=' + queueRes.innerSurf + '@' + queueRes.innerBg + ',hint=' + queueRes.hintColor + '@' + queueRes.hintOp + ')' +
+            '\ntable_card=PASS(surf=' + tableRes.surf + ',radius=' + tableRes.borderRadius + ',backdrop=' + tableRes.backdropFilter + ',overflowX=' + tableRes.overflowX + ',margin=' + tableRes.marginLeft + '/' + tableRes.marginRight + ',beforeBf=' + tableRes.beforeBackdropFilter + ',mut=' + tableRes.mutCount + '/style=' + tableRes.styleMutCount + ')' +
             '\nright_sidebar=PASS(rightPaneLeft=' + diagOpen.rightPaneLeft + ',rightRectLeft=' + Math.round(rightRect.left) + ',decorRight=' + Math.round(decorRect.right) + ',heroRight=' + Math.round(heroRect.right) + ',clearance=' + (diagOpen.rightPaneLeft - Math.round(heroRect.right)) + 'px,closedOk=' + closedRightOk + ',posRel=' + panePosRel + ',z0=' + paneZ0 + ',fallback=' + isFallbackActive + ',paneBg=' + paneBg + ',hostBf=' + paneHostBf + ',beforeBf=' + paneBeforeBf + ')' +
             '\ncustom_header=PASS(surf=' + customRes.surf + ',subSurf=' + customRes.subSurf + ',topChrome=' + customRes.topChromeSurf + ',alpha=' + customRes.alpha + ',hostBf=' + customRes.hostBf + ',beforeBf=' + customRes.beforeBf + ',fallback=' + customRes.isFb + ',mutedColor=' + customRes.mutedZincColor + ',mutedOp=' + customRes.mutedZincOpacity + ',codeShadow=' + customRes.cardCodeShadow + ')' +
             '\nsubagent_split=PASS(mainChatRight=' + subRes.mainChatRight + ',decorRight=' + subRes.decorRight + ',heroRight=' + subRes.heroRight + ',subPane=' + subRes.subPaneSurf + ',subCompBeforeBf=' + subRes.subCompBeforeBf + ',hdrMatch=' + (subRes.leftHdrBg === subRes.rightHdrBg) + ',overview=' + subRes.ovSurf + '@' + subRes.ovDtMs + 'ms,ovRole=' + subRes.ovRole + ',ovAriaModal=' + subRes.ovAriaModal + ',ovInner=' + subRes.ovInnerSurf + '/' + subRes.ovInnerBg + ',ovSubs=' + subRes.ovCustomSurf + '+' + subRes.ovSwarmSurf + ',ovTip=' + subRes.ovTooltip + ')' +
@@ -3095,6 +3197,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           !maxPaneRes.ok ? ('max_pane=' + JSON.stringify(maxPaneRes)) : '',
           !sidebarActiveRes.ok ? ('sidebar_active=' + JSON.stringify(sidebarActiveRes)) : '',
           !queueRes.ok ? ('queue_bar=' + JSON.stringify(queueRes)) : '',
+          !tableRes.ok ? ('table_card=' + JSON.stringify(tableRes)) : '',
           !rightSidebarOk ? ('right_sidebar=' + JSON.stringify({ closedRightOk, rightPaneLeft: diagOpen.rightPaneLeft, rightLeft: rightRect && Math.round(rightRect.left), decorRight: decorRect && Math.round(decorRect.right), heroRight: heroRect && Math.round(heroRect.right), rightOpen: diagOpen.rightOpen, panePosRel, paneZ0, paneHostBf, paneBeforeBf, paneBg, isFallbackActive })) : '',
           !customRes.ok ? ('custom_header=' + JSON.stringify(customRes)) : '',
           !subRes.ok ? ('subagent_split=' + JSON.stringify(subRes)) : '',
