@@ -253,6 +253,8 @@ html.hakimi-theme-on body {
   pointer-events: none !important;
   overflow: hidden !important;
   container-type: size;
+  contain: layout style paint;
+  transform: translateZ(0);
   background: #100f25;
   opacity: 0;
   transition: opacity 0.32s ease;
@@ -1838,6 +1840,13 @@ def build_inject_js(assets: dict) -> bytes:
         }}
       }}
 
+      if (sidebarEl && sidebarEl !== el && sidebarEl.contains(el)) {{
+        if (curSurf === 'card' || curSurf === 'bubble' || curSurf === 'chrome' || curSurf === 'chrome-btn') {{
+          el.removeAttribute('data-hk-surface');
+        }}
+        continue;
+      }}
+
       if (rect.top <= 4 && rect.left <= 30 && rect.width >= vw * 0.72 && rect.height >= 24 && rect.height <= 80) {{
         if (curSurf === 'chrome' || parseDarkOpaqueBg(st.backgroundColor)) {{
           if (curSurf !== 'chrome') el.setAttribute('data-hk-surface', 'chrome');
@@ -1884,7 +1893,7 @@ def build_inject_js(assets: dict) -> bytes:
         continue;
       }}
 
-      if (rect.top <= 72 && rect.height <= 46 && rect.width <= 180 && parseDarkOpaqueBg(st.backgroundColor)) {{
+      if (rect.top <= 72 && rect.height <= 46 && rect.width <= 180 && parseDarkOpaqueBg(st.backgroundColor) && !el.matches(':hover')) {{
         if (curSurf !== 'chrome-btn') el.setAttribute('data-hk-surface', 'chrome-btn');
         continue;
       }}
@@ -1898,9 +1907,9 @@ def build_inject_js(assets: dict) -> bytes:
 
       if (rect.height >= 32 && rect.height <= 260 && rect.width >= 44 && rect.width <= 960 && parseFloat(st.borderRadius) >= 8) {{
         if (!el.querySelector('textarea, [contenteditable="true"], iframe, webview')) {{
-          if (rect.width <= 460 && parseFloat(st.borderRadius) >= 14 && rect.height <= 120) {{
+          if (el.tagName !== 'BUTTON' && rect.width <= 460 && parseFloat(st.borderRadius) >= 14 && rect.height <= 120) {{
             if (curSurf !== 'bubble') el.setAttribute('data-hk-surface', 'bubble');
-          }} else {{
+          }} else if (el.tagName !== 'BUTTON' || !el.matches(':hover')) {{
             if (curSurf !== 'card') el.setAttribute('data-hk-surface', 'card');
           }}
           continue;
@@ -1927,24 +1936,8 @@ def build_inject_js(assets: dict) -> bytes:
     }}
 
     if (sidebarEl) {{
-      const sNodes = sidebarEl.querySelectorAll('div, button, a, li, section, header');
-      for (let i = 0; i < sNodes.length; i++) {{
-        const se = sNodes[i];
-        const sr = se.getBoundingClientRect();
-        if (sr.height < 18 || sr.height > 72 || sr.width < 40) continue;
-        const sst = getComputedStyle(se);
-        const rad = parseFloat(sst.borderRadius) || 0;
-        const hasBorder = parseFloat(sst.borderTopWidth) > 0 && sst.borderTopColor !== 'rgba(0, 0, 0, 0)';
-        const bgM = sst.backgroundColor && sst.backgroundColor.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
-        const bgAlpha = bgM ? (bgM[4] === undefined ? 1 : +bgM[4]) : 0;
-        const isNeutralBg = bgM && bgAlpha > 0.04 && Math.abs(+bgM[3] - +bgM[1]) < 16;
-        const isActiveHint = se.getAttribute('aria-selected') === 'true' || se.getAttribute('aria-current') === 'page' || (rad >= 6 && hasBorder && isNeutralBg);
-        if (isActiveHint) {{
-          if (se.getAttribute('data-hk-surface') !== 'sidebar-active') se.setAttribute('data-hk-surface', 'sidebar-active');
-        }} else if (parseDarkOpaqueBg(sst.backgroundColor)) {{
-          if (se.getAttribute('data-hk-surface') !== 'sidebar-row') se.setAttribute('data-hk-surface', 'sidebar-row');
-        }}
-      }}
+      bindSidebarQuickSync(sidebarEl);
+      syncSidebarSurfaces(sidebarEl);
     }}
 
     const minSepLeft = Math.max(vw * 0.25, sidebarRight + 220);
@@ -2001,13 +1994,92 @@ def build_inject_js(assets: dict) -> bytes:
     syncStageGeometry(true);
   }}
 
-  let scanTimer = null;
-  function scheduleScan() {{
-    if (scanTimer) return;
-    scanTimer = setTimeout(() => {{
-      scanTimer = null;
-      requestAnimationFrame(scanAndLayout);
-    }}, 150);
+  const boundSidebars = new WeakSet();
+  let sidebarSyncRaf = 0;
+
+  function syncSidebarSurfaces(sb) {{
+    const targetSb = sb || layoutAnchors.sidebarEl;
+    if (!targetSb || !targetSb.isConnected || !document.documentElement.classList.contains('hakimi-theme-on')) return;
+    const sNodes = targetSb.querySelectorAll('div, button, a, li, section, header');
+    for (let i = 0; i < sNodes.length; i++) {{
+      const se = sNodes[i];
+      const prevSurf = se.getAttribute('data-hk-surface');
+      if (prevSurf === 'card' || prevSurf === 'bubble' || prevSurf === 'chrome' || prevSurf === 'chrome-btn') {{
+        se.removeAttribute('data-hk-surface');
+      }}
+      const sr = se.getBoundingClientRect();
+      if (sr.height < 18 || sr.height > 72 || sr.width < 40) {{
+        if (prevSurf === 'sidebar-active' || prevSurf === 'sidebar-row') se.removeAttribute('data-hk-surface');
+        continue;
+      }}
+      const wasSidebarTagged = (prevSurf === 'sidebar-active' || prevSurf === 'sidebar-row');
+      if (wasSidebarTagged) se.removeAttribute('data-hk-surface');
+      const sst = getComputedStyle(se);
+      const rad = parseFloat(sst.borderRadius) || 0;
+      const hasBorder = parseFloat(sst.borderTopWidth) > 0 && sst.borderTopColor !== 'rgba(0, 0, 0, 0)';
+      const bgM = sst.backgroundColor && sst.backgroundColor.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
+      const bgAlpha = bgM ? (bgM[4] === undefined ? 1 : +bgM[4]) : 0;
+      const isNeutralBg = bgM && bgAlpha > 0.04 && Math.abs(+bgM[3] - +bgM[1]) < 16;
+      const isHover = se.matches(':hover');
+      const ariaCur = se.getAttribute('aria-current');
+      const dataState = se.getAttribute('data-state');
+      const isSemanticActive =
+        se.getAttribute('aria-selected') === 'true' ||
+        ariaCur === 'page' || ariaCur === 'true' ||
+        se.getAttribute('aria-pressed') === 'true' ||
+        se.getAttribute('data-active') === 'true' ||
+        se.getAttribute('data-selected') === 'true' ||
+        dataState === 'active' || dataState === 'open';
+      const isVisualActive = !isHover && rad >= 6 && hasBorder && isNeutralBg;
+      if (isSemanticActive || isVisualActive) {{
+        se.setAttribute('data-hk-surface', 'sidebar-active');
+      }} else if (!isHover && parseDarkOpaqueBg(sst.backgroundColor)) {{
+        se.setAttribute('data-hk-surface', 'sidebar-row');
+      }}
+    }}
+  }}
+
+  function scheduleSidebarSync() {{
+    if (sidebarSyncRaf) return;
+    sidebarSyncRaf = requestAnimationFrame(() => {{
+      sidebarSyncRaf = 0;
+      syncSidebarSurfaces(layoutAnchors.sidebarEl);
+    }});
+  }}
+
+  function bindSidebarQuickSync(sb) {{
+    if (!sb || boundSidebars.has(sb)) return;
+    boundSidebars.add(sb);
+    sb.addEventListener('pointerleave', scheduleSidebarSync, {{ passive: true }});
+    sb.addEventListener('focusout', scheduleSidebarSync, {{ passive: true }});
+  }}
+
+  let scanRaf = 0;
+  let scanTailTimer = null;
+  let lastScanTs = 0;
+  function scheduleScan(immediate) {{
+    if (!document.documentElement.classList.contains('hakimi-theme-on') || !stageEl) return;
+    const now = performance.now();
+    if (immediate || now - lastScanTs >= 80) {{
+      if (!scanRaf) {{
+        scanRaf = requestAnimationFrame(() => {{
+          scanRaf = 0;
+          lastScanTs = performance.now();
+          scanAndLayout();
+        }});
+      }}
+    }}
+    if (scanTailTimer) clearTimeout(scanTailTimer);
+    scanTailTimer = setTimeout(() => {{
+      scanTailTimer = null;
+      if (!scanRaf) {{
+        scanRaf = requestAnimationFrame(() => {{
+          scanRaf = 0;
+          lastScanTs = performance.now();
+          scanAndLayout();
+        }});
+      }}
+    }}, 120);
   }}
 
   function setEnabled(on) {{
@@ -2088,8 +2160,9 @@ def build_inject_js(assets: dict) -> bytes:
 
     document.addEventListener('click', (ev) => {{
       if (ev.target && isOwnNode(ev.target)) return;
-      startGeometryTrack(450);
-      scheduleScan();
+      scheduleSidebarSync();
+      scheduleScan(true);
+      if (syncStageGeometry(false)) startGeometryTrack(320);
     }}, {{ passive: true, capture: true }});
 
     const handleLayoutTransition = (ev) => {{
@@ -2110,9 +2183,12 @@ def build_inject_js(assets: dict) -> bytes:
 
     const mo = new MutationObserver((records) => {{
       let needScan = false;
+      let needImmediateScan = false;
+      let needSidebarSync = false;
       let layoutDirty = false;
       const vw = window.innerWidth || 1920;
       const vh = window.innerHeight || 1080;
+      const sb = layoutAnchors.sidebarEl;
       for (let i = 0; i < records.length; i++) {{
         const rec = records[i];
         if (isOwnNode(rec.target)) continue;
@@ -2122,8 +2198,12 @@ def build_inject_js(assets: dict) -> bytes:
             const added = rec.addedNodes[j];
             if (isOwnNode(added)) continue;
             hasExternal = true;
-            if (added.nodeType === 1 && (isPanelLikeElement(added) || isRightPaneCandidate(added, vw, vh))) {{
-              layoutDirty = true;
+            if (added.nodeType === 1) {{
+              if (isPanelLikeElement(added) || isRightPaneCandidate(added, vw, vh)) {{
+                layoutDirty = true;
+              }}
+              if (!sb || !sb.contains(added)) needImmediateScan = true;
+              else needSidebarSync = true;
             }}
           }}
           if (!hasExternal) {{
@@ -2137,6 +2217,12 @@ def build_inject_js(assets: dict) -> bytes:
           if (hasExternal) needScan = true;
         }} else {{
           const attr = rec.attributeName;
+          const inSidebar = Boolean(sb && sb.contains(rec.target));
+          if (inSidebar) {{
+            needSidebarSync = true;
+            if (!layoutMutationAttrs.has(attr) || isLargeLayoutMutationTarget(rec.target, vh)) needScan = true;
+            continue;
+          }}
           if (layoutMutationAttrs.has(attr) && !isLargeLayoutMutationTarget(rec.target, vh)) continue;
           needScan = true;
           if (isLargeLayoutMutationTarget(rec.target, vh) || isPanelLikeElement(rec.target)) {{
@@ -2144,16 +2230,17 @@ def build_inject_js(assets: dict) -> bytes:
           }}
         }}
       }}
+      if (needSidebarSync) scheduleSidebarSync();
       if (needScan) {{
-        if (layoutDirty) startGeometryTrack(450);
-        scheduleScan();
+        if (layoutDirty) startGeometryTrack(360);
+        scheduleScan(needImmediateScan);
       }}
     }});
     mo.observe(document.body, {{
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['aria-selected', 'aria-current', 'aria-expanded', 'data-active', 'data-state', 'hidden', 'style', 'class'],
+      attributeFilter: ['aria-selected', 'aria-current', 'aria-pressed', 'aria-expanded', 'data-active', 'data-selected', 'data-state', 'hidden', 'style', 'class'],
     }});
     window.addEventListener('resize', () => {{
       syncStageGeometry(false);
