@@ -1991,8 +1991,8 @@ html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-surface="page-header"]::
 /* Top-right toggle pill (::before mounted L2 frost) */
 #hakimi-theme-toggle {
   position: fixed;
-  top: 5px;
-  right: 148px;
+  top: 7px;
+  right: 264px;
   z-index: 99999;
   display: inline-flex;
   align-items: center;
