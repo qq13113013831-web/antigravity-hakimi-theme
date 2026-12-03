@@ -21,8 +21,9 @@
 
   const SKIP_ROLES = new Set(['dialog', 'alertdialog', 'menu', 'menubar', 'listbox', 'tooltip', 'combobox']);
   const HK_OWN_IDS = new Set(['hakimi-theme-stage', 'hakimi-theme-toggle', 'hakimi-file-ctxmenu', 'hakimi-file-toast']);
-  const NON_PROSE_PROTECTED = new Set(['bubble', 'card', 'code', 'composer', 'queue', 'queue-inner', 'prompt', 'popover', 'sidebar', 'pane', 'chrome', 'page-header']);
-  const PROSE_PROTECTED = new Set(['ai-prose', 'bubble', 'card', 'code', 'composer', 'queue', 'queue-inner', 'prompt', 'popover', 'sidebar', 'pane', 'chrome', 'page-header']);
+  const MODAL_SURFACES = new Set(['modal', 'modal-backdrop', 'modal-nav', 'modal-inner', 'modal-card', 'modal-input-wrap']);
+  const NON_PROSE_PROTECTED = new Set(['bubble', 'card', 'code', 'composer', 'queue', 'queue-inner', 'prompt', 'popover', 'sidebar', 'pane', 'chrome', 'page-header', 'modal', 'modal-backdrop', 'modal-nav', 'modal-inner', 'modal-card', 'modal-input-wrap']);
+  const PROSE_PROTECTED = new Set(['ai-prose', 'bubble', 'card', 'code', 'composer', 'queue', 'queue-inner', 'prompt', 'popover', 'sidebar', 'pane', 'chrome', 'page-header', 'modal', 'modal-backdrop', 'modal-nav', 'modal-inner', 'modal-card', 'modal-input-wrap']);
   const BOUND_IFRAMES = new WeakSet();
   const MAX_FROST_PROSE = 6;
   const OBSERVED_PROSE = new WeakSet();
@@ -451,10 +452,44 @@
     return false;
   }
 
-  function tagSidebarRowActions(rowEl, rowRect, claimedActs) {
-    if (!rowEl || rowEl.nodeType !== 1 || !rowEl.isConnected) return;
+  let lastSidebarScrollTs = 0;
+  let sbScrollSettleTimer = null;
+  let lastSidebarClickedRow = null;
+  let lastSidebarClickTs = 0;
+
+  function isSidebarScrolling() {
+    return lastSidebarScrollTs > 0 && (performance.now() - lastSidebarScrollTs) < 150;
+  }
+
+  function getSidebarRowSig(el) {
+    if (!el || el.nodeType !== 1) return '';
+    const ds = el.getAttribute('data-state') || '';
+    const activeDs = (ds === 'active' || ds === 'checked') ? ds : '';
+    return (
+      elementClassName(el) + '|' +
+      (el.getAttribute('style') || '') + '|' +
+      (el.getAttribute('aria-selected') || '') + '|' +
+      (el.getAttribute('aria-current') || '') + '|' +
+      (el.getAttribute('data-active') || '') + '|' +
+      (el.getAttribute('data-selected') || '') + '|' +
+      (el.getAttribute('data-current') || '') + '|' +
+      activeDs
+    );
+  }
+
+  function isRecentlyClickedSidebarRow(el) {
+    return Boolean(
+      lastSidebarClickedRow &&
+      (Date.now() - lastSidebarClickTs) < 1500 &&
+      (el === lastSidebarClickedRow || el.contains(lastSidebarClickedRow))
+    );
+  }
+
+  function planSidebarRowActions(rowEl, rowRect, claimedActs, timeMarkedSet) {
+    if (!rowEl || rowEl.nodeType !== 1 || !rowEl.isConnected) return null;
+    if (rowEl.closest && rowEl.closest('[data-hk-surface="sidebar-sticky"]')) return null;
     const sr = rowRect || rowEl.getBoundingClientRect();
-    if (!sr || sr.width < 110 || sr.height < 18 || sr.height > 68) return;
+    if (!sr || sr.width < 110 || sr.height < 18 || sr.height > 68) return null;
 
     const candidates = rowEl.querySelectorAll('div, span, nav');
     let actEl = null;
@@ -508,30 +543,9 @@
 
     if (!actEl || !actRect) {
       if (rowEl.hasAttribute('data-hk-sb-has-actions') || rowEl.hasAttribute('data-hk-sb-act-static')) {
-        removeAttrIfPresent(rowEl, 'data-hk-sb-has-actions');
-        removeAttrIfPresent(rowEl, 'data-hk-sb-act-static');
-        const oldActs = rowEl.querySelectorAll('[data-hk-sb-actions]');
-        for (let i = 0; i < oldActs.length; i++) {
-          if (!oldActs[i].closest('[data-hk-sb-has-actions="1"]')) {
-            removeAttrIfPresent(oldActs[i], 'data-hk-sb-actions');
-          }
-        }
-        const oldLbls = rowEl.querySelectorAll('[data-hk-sb-label]');
-        for (let i = 0; i < oldLbls.length; i++) {
-          if (!oldLbls[i].closest('[data-hk-sb-has-actions="1"]')) {
-            removeAttrIfPresent(oldLbls[i], 'data-hk-sb-label');
-            if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-start')) oldLbls[i].style.removeProperty('--hk-sb-fade-start');
-            if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-end')) oldLbls[i].style.removeProperty('--hk-sb-fade-end');
-          }
-        }
-        const oldHides = rowEl.querySelectorAll('[data-hk-sb-hide-on-hover]');
-        for (let i = 0; i < oldHides.length; i++) {
-          if (!oldHides[i].closest('[data-hk-sb-has-actions="1"]')) {
-            removeAttrIfPresent(oldHides[i], 'data-hk-sb-hide-on-hover');
-          }
-        }
+        return { kind: 'clear', rowEl };
       }
-      return;
+      return null;
     }
 
     if (claimedActs) claimedActs.add(actEl);
@@ -559,14 +573,21 @@
       actEl.matches(':focus-within') ||
       Boolean(actEl.querySelector('[data-state="open"], [aria-expanded="true"]'));
     let shouldSetStatic = null;
-    if (!isRowHovered && !isActInteractive) {
-      const actCls = typeof actEl.className === 'string' ? actEl.className : '';
-      const hasHiddenOpCls = /(?:^|\s)opacity-0(?:\s|$)/.test(actCls);
+    if (!isRowHovered && !isActInteractive && !isSidebarScrolling()) {
+      const actCls = elementClassName(actEl);
+      const hasHoverRevealCls = /(?:^|\s)(?:opacity-0|invisible|hidden|(?:group-)?hover:|focus-within:|peer-hover:)/.test(actCls);
+      const hasRunningAnim = Boolean(
+        typeof actEl.getAnimations === 'function' &&
+        actEl.getAnimations().some((a) => a && a.playState === 'running')
+      );
+      const actOpacity = parseFloat(actSt.opacity);
       const actVisibleAtRest =
-        !hasHiddenOpCls &&
+        !hasHoverRevealCls &&
+        !hasRunningAnim &&
         actSt.display !== 'none' &&
         actSt.visibility !== 'hidden' &&
-        parseFloat(actSt.opacity) > 0.05;
+        Number.isFinite(actOpacity) &&
+        actOpacity >= 0.95;
       shouldSetStatic = actVisibleAtRest;
     }
 
@@ -599,7 +620,7 @@
       }
       if (hasMarkedAnc) continue;
 
-      if (te.getAttribute('data-hk-sb-time') === '1') continue;
+      if (te.getAttribute('data-hk-sb-time') === '1' || (timeMarkedSet && timeMarkedSet.has(te))) continue;
       if (r.left >= iconLeft - 24) {
         markedHides.add(te);
       } else if (r.right > iconLeft - 14) {
@@ -610,13 +631,54 @@
       }
     }
 
-    // --- WRITE PASS ---
+    return {
+      kind: 'apply',
+      rowEl,
+      actEl,
+      prevSib: markPrevSib ? prevSib : null,
+      shouldSetStatic,
+      markedLabels,
+      labelUpdates,
+      markedHides,
+    };
+  }
+
+  function applySidebarRowActions(plan) {
+    if (!plan || !plan.rowEl || !plan.rowEl.isConnected) return;
+    const rowEl = plan.rowEl;
+    if (plan.kind === 'clear') {
+      removeAttrIfPresent(rowEl, 'data-hk-sb-has-actions');
+      removeAttrIfPresent(rowEl, 'data-hk-sb-act-static');
+      const oldActs = rowEl.querySelectorAll('[data-hk-sb-actions]');
+      for (let i = 0; i < oldActs.length; i++) {
+        if (!oldActs[i].closest('[data-hk-sb-has-actions="1"]')) {
+          removeAttrIfPresent(oldActs[i], 'data-hk-sb-actions');
+        }
+      }
+      const oldLbls = rowEl.querySelectorAll('[data-hk-sb-label]');
+      for (let i = 0; i < oldLbls.length; i++) {
+        if (!oldLbls[i].closest('[data-hk-sb-has-actions="1"]')) {
+          if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-start')) oldLbls[i].style.removeProperty('--hk-sb-fade-start');
+          if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-end')) oldLbls[i].style.removeProperty('--hk-sb-fade-end');
+          removeAttrIfPresent(oldLbls[i], 'data-hk-sb-label');
+        }
+      }
+      const oldHides = rowEl.querySelectorAll('[data-hk-sb-hide-on-hover]');
+      for (let i = 0; i < oldHides.length; i++) {
+        if (!oldHides[i].closest('[data-hk-sb-has-actions="1"]')) {
+          removeAttrIfPresent(oldHides[i], 'data-hk-sb-hide-on-hover');
+        }
+      }
+      return;
+    }
+
+    const { actEl, prevSib, shouldSetStatic, markedLabels, labelUpdates, markedHides } = plan;
     setAttrIfChanged(rowEl, 'data-hk-sb-has-actions', '1');
     if (shouldSetStatic === true) setAttrIfChanged(rowEl, 'data-hk-sb-act-static', '1');
     else if (shouldSetStatic === false) removeAttrIfPresent(rowEl, 'data-hk-sb-act-static');
 
     setAttrIfChanged(actEl, 'data-hk-sb-actions', '1');
-    if (markPrevSib) setAttrIfChanged(prevSib, 'data-hk-sb-actions', '1');
+    if (prevSib) setAttrIfChanged(prevSib, 'data-hk-sb-actions', '1');
     const actSubs = actEl.querySelectorAll('div, span');
     for (let i = 0; i < actSubs.length; i++) {
       const sub = actSubs[i];
@@ -628,21 +690,23 @@
     }
     for (let i = 0; i < labelUpdates.length; i++) {
       const u = labelUpdates[i];
+      // Stamp data-hk-sb-label BEFORE mutating inline style so MO filters our own style write.
+      setAttrIfChanged(u.te, 'data-hk-sb-label', '1');
       if (u.te.style.getPropertyValue('--hk-sb-fade-start') !== u.fadeStart) {
         u.te.style.setProperty('--hk-sb-fade-start', u.fadeStart);
       }
       if (u.te.style.getPropertyValue('--hk-sb-fade-end') !== u.fadeEnd) {
         u.te.style.setProperty('--hk-sb-fade-end', u.fadeEnd);
       }
-      setAttrIfChanged(u.te, 'data-hk-sb-label', '1');
     }
 
     const oldLbls = rowEl.querySelectorAll('[data-hk-sb-label]');
     for (let i = 0; i < oldLbls.length; i++) {
       if (!markedLabels.has(oldLbls[i])) {
-        removeAttrIfPresent(oldLbls[i], 'data-hk-sb-label');
+        // Clear inline vars BEFORE removing data-hk-sb-label so MO filters our own style write.
         if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-start')) oldLbls[i].style.removeProperty('--hk-sb-fade-start');
         if (oldLbls[i].style.getPropertyValue('--hk-sb-fade-end')) oldLbls[i].style.removeProperty('--hk-sb-fade-end');
+        removeAttrIfPresent(oldLbls[i], 'data-hk-sb-label');
       }
     }
     const oldHides = rowEl.querySelectorAll('[data-hk-sb-hide-on-hover]');
@@ -651,15 +715,22 @@
     }
   }
 
+  function tagSidebarRowActions(rowEl, rowRect, claimedActs, timeMarkedSet) {
+    const plan = planSidebarRowActions(rowEl, rowRect, claimedActs, timeMarkedSet);
+    if (plan) applySidebarRowActions(plan);
+  }
+
   const SB_TIME_RE = /^(?:\d+\s*(?:s|sec|m|min|h|hr|d|w|wk|mo|y|yr|秒|分|分钟|小时|天|周|月|年)|刚刚|刚才|今天|昨天|前天|just\s*now|today|yesterday|\d{1,2}:\d{2})$/i;
 
-  function tagSidebarTimeLabels(rowEl, rowRect) {
-    if (!rowEl || rowEl.nodeType !== 1 || !rowEl.isConnected) return;
+  function planSidebarTimeLabels(rowEl, rowRect, globalMarked) {
+    if (!rowEl || rowEl.nodeType !== 1 || !rowEl.isConnected) return null;
+    if (rowEl.closest && rowEl.closest('[data-hk-surface="sidebar-sticky"]')) return null;
     const sr = rowRect || rowEl.getBoundingClientRect();
-    if (!sr || sr.width < 110 || sr.height < 18 || sr.height > 68) return;
+    if (!sr || sr.width < 110 || sr.height < 18 || sr.height > 68) return null;
 
     const nodes = rowEl.querySelectorAll('span, div, time, p, small');
     const marked = new Set();
+    const toAdd = [];
     for (let i = 0; i < nodes.length; i++) {
       const el = nodes[i];
       if (!el || el === rowEl || el.children.length > 0) continue;
@@ -672,6 +743,7 @@
       const isAlready = el.getAttribute('data-hk-sb-time') === '1';
       if (isAlready && SB_TIME_RE.test(txt)) {
         marked.add(el);
+        if (globalMarked) globalMarked.add(el);
         continue;
       }
 
@@ -680,42 +752,120 @@
       const onRightEdge = r.left >= sr.left + sr.width * 0.55 && r.right >= sr.right - 44;
       if (!onRightEdge) continue;
       if (SB_TIME_RE.test(txt)) {
-        setAttrIfChanged(el, 'data-hk-sb-time', '1');
+        toAdd.push(el);
         marked.add(el);
+        if (globalMarked) globalMarked.add(el);
       }
     }
 
+    const toRemove = [];
     const prevTimes = rowEl.querySelectorAll('[data-hk-sb-time="1"]');
     for (let i = 0; i < prevTimes.length; i++) {
       if (!marked.has(prevTimes[i]) && !SB_TIME_RE.test((prevTimes[i].textContent || '').trim())) {
-        removeAttrIfPresent(prevTimes[i], 'data-hk-sb-time');
+        toRemove.push(prevTimes[i]);
       }
     }
+    return { toAdd, toRemove, marked };
+  }
+
+  function applySidebarTimeLabels(plan) {
+    if (!plan) return;
+    for (let i = 0; i < plan.toAdd.length; i++) {
+      setAttrIfChanged(plan.toAdd[i], 'data-hk-sb-time', '1');
+    }
+    for (let i = 0; i < plan.toRemove.length; i++) {
+      removeAttrIfPresent(plan.toRemove[i], 'data-hk-sb-time');
+    }
+  }
+
+  function tagSidebarTimeLabels(rowEl, rowRect) {
+    const plan = planSidebarTimeLabels(rowEl, rowRect);
+    if (plan) applySidebarTimeLabels(plan);
+    return plan ? plan.marked : null;
   }
 
   function tagSidebarRows(sidebarEl) {
     if (!sidebarEl || !sidebarEl.isConnected) return;
     const sNodes = sidebarEl.querySelectorAll('div, button, a, li, section, header');
-    const prevSurfs = new Map();
+
+    // Zero-strip pre-check: only clear an existing sidebar-active / sidebar-row attribute
+    // when its native class/inline-style/active-attr signature actually changed (e.g. selection switch)
+    // or a hover-click-promoted row is no longer hovered.
+    // During steady-state scrolling/hovering, ZERO attributes are stripped before reads.
+    const verifiedFreshActive = new Set();
+    const verifiedFreshRow = new Set();
     for (let i = 0; i < sNodes.length; i++) {
       const se = sNodes[i];
       const ps = se.getAttribute('data-hk-surface');
-      if (ps === 'sidebar-active' || ps === 'sidebar-row') {
-        prevSurfs.set(se, ps);
-        se.removeAttribute('data-hk-surface');
+      if (ps === 'sidebar-active') {
+        const curSig = getSidebarRowSig(se);
+        const explicitNow =
+          se.getAttribute('aria-selected') === 'true' ||
+          se.getAttribute('aria-current') === 'page' ||
+          se.getAttribute('aria-current') === 'true' ||
+          se.getAttribute('aria-current') === 'location' ||
+          se.getAttribute('data-active') === 'true' ||
+          se.getAttribute('data-selected') === 'true' ||
+          se.getAttribute('data-current') === 'true' ||
+          se.getAttribute('data-state') === 'active' ||
+          se.getAttribute('data-state') === 'checked';
+        const needsHoverClickCheck = Boolean(se.__hkActiveFromHoverClick && !(se.matches && se.matches(':hover')));
+        if (!explicitNow && (se.__hkNativeActiveSig !== curSig || needsHoverClickCheck)) {
+          se.removeAttribute('data-hk-surface');
+          verifiedFreshActive.add(se);
+        }
+      } else if (ps === 'sidebar-row') {
+        const curSig = getSidebarRowSig(se);
+        if (se.__hkNativeRowSig !== curSig) {
+          se.removeAttribute('data-hk-surface');
+          verifiedFreshRow.add(se);
+        }
       }
     }
 
+    // ==================== PHASE 1: READ-ONLY PASS (ZERO DOM WRITES) ====================
+    const stickySet = new Set();
+    const staleSticky = [];
     const rowMeta = [];
+
     for (let i = 0; i < sNodes.length; i++) {
       const se = sNodes[i];
       const curSurf = se.getAttribute('data-hk-surface');
       if (curSurf === 'sidebar' || curSurf === 'sidebar-inner') continue;
 
       const sr = se.getBoundingClientRect();
-      if (sr.height < 18 || sr.height > 72 || sr.width < 40) continue;
+      if (sr.height < 18 || sr.height > 120 || sr.width < 40) {
+        if (curSurf === 'sidebar-sticky') {
+          const cst = getComputedStyle(se);
+          const isStillSticky = cst.position === 'sticky' || /(?:^|\s)sticky(?:\s|$)/.test(elementClassName(se));
+          if (!isStillSticky) staleSticky.push(se);
+        }
+        continue;
+      }
 
       const sst = getComputedStyle(se);
+      const clsStr = elementClassName(se);
+      const isSticky = sst.position === 'sticky' || /(?:^|\s)sticky(?:\s|$)/.test(clsStr);
+
+      let insideSticky = false;
+      for (const stEl of stickySet) {
+        if (stEl.contains(se)) { insideSticky = true; break; }
+      }
+
+      if (isSticky && sr.width >= 110 && !insideSticky) {
+        stickySet.add(se);
+        continue;
+      }
+      if (curSurf === 'sidebar-sticky' && !isSticky) {
+        staleSticky.push(se);
+      }
+      if (insideSticky) continue;
+      if (sr.height > 72) continue;
+
+      const isHovered = Boolean(se.matches && se.matches(':hover'));
+      const wasActive = verifiedFreshActive.has(se);
+      const wasRow = verifiedFreshRow.has(se);
+      const allowHoverProbe = !isHovered || wasActive || isRecentlyClickedSidebarRow(se);
       const rad = parseFloat(sst.borderRadius) || 0;
       const bgAlpha = getBgAlpha(sst.backgroundColor);
       const hasGradientBg = Boolean(sst.backgroundImage && sst.backgroundImage !== 'none' && sst.backgroundImage.includes('gradient'));
@@ -724,6 +874,8 @@
       const hasFormInput = Boolean(se.querySelector('input, textarea'));
       const role = se.getAttribute('role') || '';
       const isAccordionHeader = se.hasAttribute('aria-expanded');
+      const keptActive = curSurf === 'sidebar-active';
+      const keptRow = curSurf === 'sidebar-row';
 
       const explicitActive =
         role !== 'tab' &&
@@ -748,9 +900,19 @@
         role !== 'switch' &&
         sr.height <= 64 &&
         sr.width >= 110 &&
-        rad >= 5 &&
-        rim &&
-        (hasPillBg || Boolean(se.parentElement && se.parentElement.children.length >= 2));
+        (
+          keptActive ||
+          (
+            allowHoverProbe &&
+            rad >= 5 &&
+            rim &&
+            (hasPillBg || Boolean(se.parentElement && se.parentElement.children.length >= 2))
+          )
+        );
+
+      const isStaticDarkRow =
+        keptRow ||
+        ((!isHovered || wasRow) && !keptActive && parseDarkOpaqueBg(sst.backgroundColor));
 
       rowMeta.push({
         se,
@@ -759,10 +921,25 @@
         bgAlpha,
         rim,
         hasPillBg,
+        isHovered,
         isAccordionHeader,
         explicitActive,
         heuristicCandidate,
+        keptActive,
+        wasActive,
+        wasRow,
+        isStaticDarkRow,
       });
+    }
+
+    // If a sibling newly became active while an old keptActive/wasActive row exists,
+    // prefer the newly active sibling (explicit or freshly matched).
+    const parentHasNewActive = new Set();
+    for (let i = 0; i < rowMeta.length; i++) {
+      const m = rowMeta[i];
+      if (!m.keptActive && !m.wasActive && (m.explicitActive || m.heuristicCandidate) && m.se.parentElement) {
+        parentHasNewActive.add(m.se.parentElement);
+      }
     }
 
     // Reject heuristic false positives where >= 2 sibling rows in the same container
@@ -771,6 +948,7 @@
     for (let i = 0; i < rowMeta.length; i++) {
       const m = rowMeta[i];
       if (!m.heuristicCandidate || !m.se.parentElement) continue;
+      if ((m.keptActive || m.wasActive) && parentHasNewActive.has(m.se.parentElement)) continue;
       const p = m.se.parentElement;
       parentRimCounts.set(p, (parentRimCounts.get(p) || 0) + 1);
     }
@@ -781,18 +959,21 @@
       if (m.explicitActive) {
         activeCandidates.push(m);
       } else if (m.heuristicCandidate) {
+        if ((m.keptActive || m.wasActive) && m.se.parentElement && parentHasNewActive.has(m.se.parentElement)) {
+          continue;
+        }
         const sibRims = m.se.parentElement ? (parentRimCounts.get(m.se.parentElement) || 0) : 0;
-        if (sibRims <= 1 || m.hasPillBg) {
-          // If multiple siblings have a rim, require that this one uniquely has a fill or is not an accordion
-          if (sibRims <= 1) {
-            activeCandidates.push(m);
-          } else {
-            let sibFillCount = 0;
-            for (let j = 0; j < rowMeta.length; j++) {
-              if (rowMeta[j].se.parentElement === m.se.parentElement && rowMeta[j].hasPillBg) sibFillCount++;
+        if (sibRims <= 1) {
+          activeCandidates.push(m);
+        } else if (m.hasPillBg) {
+          let sibFillCount = 0;
+          for (let j = 0; j < rowMeta.length; j++) {
+            const o = rowMeta[j];
+            if (o.se.parentElement === m.se.parentElement && o.hasPillBg && (!o.isHovered || o.keptActive || o.wasActive || isRecentlyClickedSidebarRow(o.se))) {
+              sibFillCount++;
             }
-            if (sibFillCount <= 1 && m.hasPillBg) activeCandidates.push(m);
           }
+          if (sibFillCount <= 1) activeCandidates.push(m);
         }
       }
     }
@@ -819,35 +1000,82 @@
       if (!shadowed) activeSet.add(c.se);
     }
 
-    for (let i = 0; i < rowMeta.length; i++) {
-      const m = rowMeta[i];
-      if (activeSet.has(m.se)) {
-        m.se.setAttribute('data-hk-surface', 'sidebar-active');
-        removeAttrIfPresent(m.se, 'data-hk-active-cls');
-      } else if (parseDarkOpaqueBg(m.sst.backgroundColor)) {
-        m.se.setAttribute('data-hk-surface', 'sidebar-row');
-        removeAttrIfPresent(m.se, 'data-hk-active-cls');
-      } else if (prevSurfs.has(m.se)) {
-        removeAttrIfPresent(m.se, 'data-hk-active-cls');
-      }
-    }
-
+    // Plan all time-label and row-action updates in Phase 1 (pure reads, zero writes).
+    const timeMarkedAll = new Set();
+    const timePlans = [];
     for (let i = 0; i < rowMeta.length; i++) {
       const m = rowMeta[i];
       if (!m.isAccordionHeader && m.sr.height <= 68 && m.sr.width >= 110) {
-        tagSidebarTimeLabels(m.se, m.sr);
+        const tp = planSidebarTimeLabels(m.se, m.sr, timeMarkedAll);
+        if (tp) timePlans.push(tp);
       }
     }
     const claimedActs = new WeakSet();
+    const actionPlans = [];
     for (let i = rowMeta.length - 1; i >= 0; i--) {
       const m = rowMeta[i];
       if (!m.isAccordionHeader && m.sr.height <= 68 && m.sr.width >= 110) {
-        if (m.se.querySelector('button, [role="button"], svg')) {
-          tagSidebarRowActions(m.se, m.sr, claimedActs);
-        } else if (m.se.hasAttribute('data-hk-sb-has-actions') || m.se.hasAttribute('data-hk-sb-act-static')) {
-          tagSidebarRowActions(m.se, m.sr, claimedActs);
+        if (m.se.querySelector('button, [role="button"], svg') || m.se.hasAttribute('data-hk-sb-has-actions') || m.se.hasAttribute('data-hk-sb-act-static')) {
+          const ap = planSidebarRowActions(m.se, m.sr, claimedActs, timeMarkedAll);
+          if (ap) actionPlans.push(ap);
         }
       }
+    }
+
+    // ==================== PHASE 2: WRITE-ONLY PASS (ZERO LAYOUT READS) ====================
+    for (let i = 0; i < staleSticky.length; i++) {
+      removeAttrIfPresent(staleSticky[i], 'data-hk-surface');
+    }
+    stickySet.forEach((stEl) => {
+      setAttrIfChanged(stEl, 'data-hk-surface', 'sidebar-sticky');
+      removeAttrIfPresent(stEl, 'data-hk-sb-has-actions');
+      removeAttrIfPresent(stEl, 'data-hk-sb-act-static');
+    });
+
+    for (let i = 0; i < rowMeta.length; i++) {
+      const m = rowMeta[i];
+      if (activeSet.has(m.se)) {
+        setAttrIfChanged(m.se, 'data-hk-surface', 'sidebar-active');
+        m.se.__hkNativeActiveSig = getSidebarRowSig(m.se);
+        const fromHoverClick = Boolean(m.isHovered && !m.explicitActive && !m.keptActive && !m.wasActive);
+        if (fromHoverClick) {
+          m.se.__hkActiveFromHoverClick = true;
+          if (!m.se.__hkHoverLeaveBound) {
+            m.se.__hkHoverLeaveBound = true;
+            m.se.addEventListener('mouseleave', () => {
+              m.se.__hkHoverLeaveBound = false;
+              const sb = m.se.closest ? m.se.closest('[data-hk-surface="sidebar"]') : null;
+              if (sb && sb.isConnected) scheduleSidebarResync(sb);
+            }, { once: true, passive: true });
+          }
+        } else if (!m.isHovered || m.explicitActive) {
+          delete m.se.__hkActiveFromHoverClick;
+        }
+        removeAttrIfPresent(m.se, 'data-hk-active-cls');
+      } else if (m.isStaticDarkRow) {
+        setAttrIfChanged(m.se, 'data-hk-surface', 'sidebar-row');
+        m.se.__hkNativeRowSig = getSidebarRowSig(m.se);
+        delete m.se.__hkActiveFromHoverClick;
+        removeAttrIfPresent(m.se, 'data-hk-active-cls');
+      } else {
+        const ps = m.se.getAttribute('data-hk-surface');
+        if (ps === 'sidebar-active' || ps === 'sidebar-row') {
+          removeAttrIfPresent(m.se, 'data-hk-surface');
+        }
+        if (verifiedFreshActive.has(m.se) || verifiedFreshRow.has(m.se) || ps === 'sidebar-active' || ps === 'sidebar-row') {
+          delete m.se.__hkNativeActiveSig;
+          delete m.se.__hkNativeRowSig;
+          delete m.se.__hkActiveFromHoverClick;
+          removeAttrIfPresent(m.se, 'data-hk-active-cls');
+        }
+      }
+    }
+
+    for (let i = 0; i < timePlans.length; i++) {
+      applySidebarTimeLabels(timePlans[i]);
+    }
+    for (let i = 0; i < actionPlans.length; i++) {
+      applySidebarRowActions(actionPlans[i]);
     }
   }
 
@@ -856,6 +1084,8 @@
   function scheduleSidebarResync(sb) {
     if (!sb || !sb.isConnected) return;
     pendingSidebarResyncs.add(sb);
+    // Defer resyncs during active sidebar scrolling; the post-scroll settle timer flushes once.
+    if (isSidebarScrolling()) return;
     if (sbResyncRaf) return;
     sbResyncRaf = requestAnimationFrame(() => {
       sbResyncRaf = 0;
@@ -863,6 +1093,7 @@
         pendingSidebarResyncs.clear();
         return;
       }
+      if (isSidebarScrolling()) return;
       const list = Array.from(pendingSidebarResyncs);
       pendingSidebarResyncs.clear();
       for (let i = 0; i < list.length; i++) {
@@ -947,6 +1178,10 @@
         if (isLargeModalRect(cur.getBoundingClientRect(), vw, vh)) return true;
       }
       if (cur.parentElement === document.body && !HK_OWN_IDS.has(cur.id)) {
+        if (cur.hasAttribute('data-hk-app-root') || cur.id === 'root' || cur.id === 'app') {
+          cur = cur.parentElement;
+          continue;
+        }
         const st = getComputedStyle(cur);
         if (st.position === 'fixed') {
           const r = cur.getBoundingClientRect();
@@ -1169,7 +1404,7 @@
     }
   }
 
-  const OVERLAY_FAST_SEL = '[role="menu"], [role="menubar"], [role="listbox"], [role="combobox"], [role="tooltip"], [role="dialog"], [data-radix-menu-content], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal]';
+  const OVERLAY_FAST_SEL = '[role="menu"], [role="menubar"], [role="listbox"], [role="combobox"], [role="tooltip"], [role="dialog"], [aria-modal="true"], [data-radix-menu-content], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal]';
 
   function isPortalWrapperOnly(el) {
     return Boolean(el && el.hasAttribute && (
@@ -1582,6 +1817,7 @@
 
     const selfSurf = el.getAttribute('data-hk-surface');
     if (
+      MODAL_SURFACES.has(selfSurf) ||
       selfSurf === 'composer' ||
       selfSurf === 'queue' ||
       selfSurf === 'queue-inner' ||
@@ -1604,7 +1840,7 @@
     if (isCompactOverviewSurface(el, st, rect)) return true;
     if (isFullscreenModal(el, vw, vh)) return false;
     if (isTransparentClickAwayBackdrop(el, st, rect, vw, vh)) return false;
-    if (el.closest('[data-hk-surface="composer"], [data-hk-surface="queue"], [data-hk-surface="prompt"], [data-hk-surface="chrome"], [data-hk-surface="code"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"]')) {
+    if (el.closest('[data-hk-surface="composer"], [data-hk-surface="queue"], [data-hk-surface="prompt"], [data-hk-surface="chrome"], [data-hk-surface="code"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"]')) {
       return false;
     }
     if (hasVisibleInputOrFrame(el)) return false;
@@ -1646,6 +1882,10 @@
     if (!node || node.nodeType !== 1) return false;
     if (HK_OWN_IDS.has(node.id) || node.id === 'stability-result' || node.id === 'root' || node.id === 'app' || node.hasAttribute('data-hk-app-root') || (stageEl && stageEl.contains(node))) return false;
     if (node.matches && node.matches(OVERLAY_FAST_SEL)) return true;
+    // Never classify virtualized position:absolute sidebar rows or action strips as overlays.
+    if (node.closest && node.closest('[data-hk-surface="sidebar"]') && !(node.querySelector && node.querySelector(OVERLAY_FAST_SEL))) {
+      return false;
+    }
     if (isInsideOverlay(node) || hasFloatingPortalAncestor(node)) return true;
     if (node.querySelector && node.querySelector(OVERLAY_FAST_SEL)) return true;
     if (node.parentElement === document.body) return true;
@@ -1671,13 +1911,1035 @@
     return true;
   }
 
+  const MODAL_SEMANTIC_COLOR_RE = /(?:^|[\s:!])(?:bg|border|ring|outline|fill|stroke|text|from|via|to)-(?:blue|sky|cyan|indigo|violet|purple|emerald|green|teal|amber|yellow|orange|red|rose|pink|primary|accent|destructive|warning|success|error)(?:$|[\s/-]|\d)/i;
+  const MODAL_INTERACTIVE_SEL = 'button, input, select, textarea, a, [role="switch"], [role="combobox"], [role="slider"], [role="tab"], [role="radio"], [role="checkbox"]';
+  const MODAL_NESTED_POPUP_SEL = '[role="menu"], [role="listbox"], [role="tooltip"], [data-radix-menu-content], [data-radix-popper-content-wrapper]';
+
+  function parseRgbColor(str) {
+    if (!str || str === 'transparent' || str === 'rgba(0, 0, 0, 0)') return null;
+    const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (!m) return null;
+    return {
+      r: parseInt(m[1], 10),
+      g: parseInt(m[2], 10),
+      b: parseInt(m[3], 10),
+      a: m[4] === undefined ? 1 : parseFloat(m[4]),
+    };
+  }
+
+  function parseInlineCssColor(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    const s = raw.trim();
+    if (!s || s === 'transparent' || s === 'inherit' || s === 'initial' || s === 'none') return null;
+    const rgb = parseRgbColor(s);
+    if (rgb) return rgb;
+    const hm = s.match(/#([0-9a-f]{3,8})\b/i);
+    if (hm) {
+      const h = hm[1];
+      if (h.length === 3 || h.length === 4) {
+        return {
+          r: parseInt(h[0] + h[0], 16),
+          g: parseInt(h[1] + h[1], 16),
+          b: parseInt(h[2] + h[2], 16),
+          a: h.length === 4 ? parseInt(h[3] + h[3], 16) / 255 : 1,
+        };
+      }
+      if (h.length === 6 || h.length === 8) {
+        return {
+          r: parseInt(h.slice(0, 2), 16),
+          g: parseInt(h.slice(2, 4), 16),
+          b: parseInt(h.slice(4, 6), 16),
+          a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+        };
+      }
+    }
+    return null;
+  }
+
+  function isNeutralRgb(rgb) {
+    if (!rgb) return true;
+    return (Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b)) < 16;
+  }
+
+  function isNeutralDarkBg(bgStr) {
+    const rgb = parseRgbColor(bgStr);
+    if (!rgb || rgb.a < 0.04) return true;
+    const mx = Math.max(rgb.r, rgb.g, rgb.b);
+    const mn = Math.min(rgb.r, rgb.g, rgb.b);
+    return (mx - mn) < 16 && mx <= 68;
+  }
+
+  function isNeutralBorder(st) {
+    if (!st) return false;
+    const sides = [st.borderTopColor, st.borderRightColor, st.borderBottomColor, st.borderLeftColor];
+    for (let i = 0; i < sides.length; i++) {
+      const rgb = parseRgbColor(sides[i]);
+      if (rgb && rgb.a > 0.02 && !isNeutralRgb(rgb)) return false;
+    }
+    return true;
+  }
+
+  function hasSemanticColorClass(el) {
+    if (!el) return false;
+    const cls = typeof el.className === 'string' ? el.className : '';
+    if (!cls) return false;
+    return MODAL_SEMANTIC_COLOR_RE.test(cls);
+  }
+
+  function hasSemanticInlineColor(el) {
+    if (!el || !el.style) return false;
+    const bg = parseInlineCssColor(el.style.backgroundColor || el.style.background);
+    if (bg && bg.a > 0.03 && !isNeutralRgb(bg)) return true;
+    const bd = parseInlineCssColor(el.style.borderColor || el.style.borderTopColor || el.style.border);
+    if (bd && bd.a > 0.02 && !isNeutralRgb(bd)) return true;
+    return false;
+  }
+
+  function isExplicitSelectedControl(el) {
+    if (!el || !el.getAttribute) return false;
+    const ds = el.getAttribute('data-state');
+    return Boolean(
+      el.getAttribute('aria-selected') === 'true' ||
+      el.getAttribute('aria-pressed') === 'true' ||
+      el.getAttribute('aria-checked') === 'true' ||
+      el.getAttribute('aria-current') === 'page' ||
+      el.getAttribute('aria-current') === 'true' ||
+      el.getAttribute('aria-current') === 'location' ||
+      el.getAttribute('data-selected') === 'true' ||
+      el.getAttribute('data-active') === 'true' ||
+      el.getAttribute('data-current') === 'true' ||
+      ds === 'active' ||
+      ds === 'checked' ||
+      ds === 'on'
+    );
+  }
+
+  function hasVisibleEmbeddedFrame(el) {
+    if (!el || el.nodeType !== 1 || !el.querySelectorAll) return false;
+    const frames = el.querySelectorAll('iframe, webview');
+    for (let i = 0; i < frames.length; i++) {
+      const f = frames[i];
+      const fs = getComputedStyle(f);
+      if (fs.display === 'none' || fs.visibility === 'hidden' || parseFloat(fs.opacity) === 0) continue;
+      const fr = f.getBoundingClientRect();
+      if (fr.width >= 30 && fr.height >= 16) return true;
+    }
+    return false;
+  }
+
+  function hasFullSizeMediaCanvas(el, modalRect) {
+    if (!el || !modalRect || !el.querySelectorAll) return false;
+    const media = el.querySelectorAll('video, canvas');
+    for (let i = 0; i < media.length; i++) {
+      const m = media[i];
+      const ms = getComputedStyle(m);
+      if (ms.display === 'none' || ms.visibility === 'hidden' || parseFloat(ms.opacity) === 0) continue;
+      const mr = m.getBoundingClientRect();
+      if (mr.width >= modalRect.width * 0.55 && mr.height >= modalRect.height * 0.55) return true;
+    }
+    return false;
+  }
+
+  function isEffectivelyHiddenForModal(el, st) {
+    if (!el || !st || st.display === 'none' || st.visibility === 'hidden') return true;
+    if (el.hidden || el.getAttribute('data-state') === 'closed' || el.getAttribute('aria-hidden') === 'true') {
+      return true;
+    }
+    const op = parseFloat(st.opacity);
+    if (op === 0) {
+      // Allow opening / enter-animating modals (e.g. fade-in-0, data-state="open", Framer Motion
+      // initial opacity:0) to be stamped synchronously at Frame 0 BEFORE Chromium paints.
+      const ds = el.getAttribute('data-state');
+      if (ds === 'open' || ds === 'delayed-open' || ds === 'instant-open') return false;
+      const hasRunningAnim = Boolean(
+        typeof el.getAnimations === 'function' &&
+        el.getAnimations().some((a) => a && a.playState === 'running')
+      );
+      if (hasRunningAnim) return false;
+      if (st.pointerEvents === 'none') return true;
+      return false;
+    }
+    return false;
+  }
+
+  function isModalBackdropCandidate(el, st, r, vw, vh) {
+    if (!el || el.nodeType !== 1 || !st || !r) return false;
+    if (HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || el.id === 'root' || el.id === 'app' || el.hasAttribute('data-hk-app-root')) return false;
+    if (stageEl && (el === stageEl || stageEl.contains(el))) return false;
+    if (isEffectivelyHiddenForModal(el, st)) return false;
+    if (st.position !== 'fixed') return false;
+    if (r.width < vw * 0.85 || r.height < vh * 0.85) return false;
+    const surf = el.getAttribute('data-hk-surface');
+    const alpha = getBgAlpha(st.backgroundColor);
+    const hasBlur =
+      (st.backdropFilter && st.backdropFilter !== 'none') ||
+      (st.webkitBackdropFilter && st.webkitBackdropFilter !== 'none');
+    // NEVER tag a transparent click-away backdrop (< 0.15 alpha without blur) as modal-backdrop
+    if (surf === 'modal-backdrop') return alpha >= 0.15 || hasBlur;
+    return alpha >= 0.15 || hasBlur;
+  }
+
+  function findModalNavEl(modalEl, modalRect) {
+    if (!modalEl || !modalRect || !modalEl.querySelectorAll) return null;
+    const maxNavW = Math.min(360, modalRect.width * 0.42);
+    const minNavH = modalRect.height * 0.65;
+    const candidates = modalEl.querySelectorAll('nav, aside, div, section');
+    let best = null;
+    let bestScore = -1;
+    const lim = Math.min(candidates.length, 160);
+    for (let i = 0; i < lim; i++) {
+      const c = candidates[i];
+      if (!c || c === modalEl) continue;
+      if (c.closest && c.closest('[data-hk-surface="popover"]')) continue;
+      const cr = c.getBoundingClientRect();
+      if (cr.width < 140 || cr.width > maxNavW || cr.height < minNavH) continue;
+      if (cr.left > modalRect.left + 24) continue;
+      if (cr.right >= modalRect.right - 240) continue;
+      const cst = getComputedStyle(c);
+      if (cst.display === 'none' || cst.visibility === 'hidden') continue;
+      // Prefer outermost matching rail on the left edge
+      if (best && best.contains(c)) continue;
+      const navBtns = c.querySelectorAll('button, a, [role="tab"], [role="listitem"], [role="option"], [role="menuitem"]');
+      const hasSearch = Boolean(c.querySelector('input[type="search"], input[type="text"], input:not([type])'));
+      if (navBtns.length < 2 && !hasSearch) continue;
+      let score = 0;
+      if (c.tagName === 'NAV' || c.tagName === 'ASIDE') score += 6;
+      if (c.parentElement === modalEl) score += 4;
+      if (c.getAttribute('data-hk-surface') === 'modal-nav') score += 3;
+      if (hasSearch) score += 2;
+      if (navBtns.length >= 3) score += 2;
+      if (!best || c.contains(best) || score > bestScore) {
+        best = c;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  function hasRightModalBody(modalEl, modalRect, navEl) {
+    if (!modalEl || !modalRect || !navEl) return false;
+    const nr = navEl.getBoundingClientRect();
+    const nodes = modalEl.querySelectorAll('div, main, section, article');
+    const lim = Math.min(nodes.length, 120);
+    for (let i = 0; i < lim; i++) {
+      const n = nodes[i];
+      if (!n || n === modalEl || n === navEl || navEl.contains(n) || n.contains(navEl)) continue;
+      const r = n.getBoundingClientRect();
+      if (r.left >= nr.right - 12 && r.width >= modalRect.width * 0.45 && r.height >= modalRect.height * 0.65) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isSettingsModalCandidate(el, vw, vh, knownBackdrop, hasDialogAnc) {
+    if (!el || el.nodeType !== 1 || isPortalWrapperOnly(el)) return null;
+    if (HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || el.id === 'root' || el.id === 'app' || el.hasAttribute('data-hk-app-root')) return null;
+    if (stageEl && (el === stageEl || stageEl.contains(el))) return null;
+    if (el.querySelector && el.querySelector('[data-hk-app-root="1"], [data-hk-surface="sidebar"]')) return null;
+
+    const role = el.getAttribute('role') || '';
+    if (role === 'alertdialog' || (el.closest && el.closest('[role="alertdialog"]'))) return null;
+
+    const r = el.getBoundingClientRect();
+    const minW = Math.min(540, vw * 0.55);
+    const minH = Math.min(400, vh * 0.48);
+    if (r.width < minW || r.height < minH) return null;
+
+    const st = getComputedStyle(el);
+    if (isEffectivelyHiddenForModal(el, st)) return null;
+    // Reject full-screen backdrop wrappers themselves (handled separately as backdropEl)
+    if (st.position === 'fixed' && r.width >= vw * 0.96 && r.height >= vh * 0.96) return null;
+
+    if (isCompactOverviewSurface(el, st, r)) return null;
+    if (hasVisibleEmbeddedFrame(el)) return null;
+    if (hasFullSizeMediaCanvas(el, r)) return null;
+
+    const isExplicitDialog =
+      role === 'dialog' ||
+      el.getAttribute('aria-modal') === 'true' ||
+      Boolean(hasDialogAnc);
+    const inOverlay = isExplicitDialog || isInsideOverlay(el) || st.position === 'fixed' || Boolean(knownBackdrop);
+    if (!inOverlay) return null;
+
+    const navEl = findModalNavEl(el, r);
+    const isTwoPane = Boolean(navEl && hasRightModalBody(el, r, navEl));
+    const ctrlCount = el.querySelectorAll ? el.querySelectorAll(MODAL_INTERACTIVE_SEL).length : 0;
+
+    if (isTwoPane && ctrlCount >= 4) {
+      return { modalEl: el, navEl, modalRect: r, modalSt: st };
+    }
+
+    const curSurf = el.getAttribute('data-hk-surface');
+    const hasModalVisual =
+      curSurf === 'modal' ||
+      parseDarkOpaqueBg(st.backgroundColor) ||
+      parseSubtleDarkBg(st.backgroundColor) ||
+      hasVisibleBorder(st) ||
+      isTwoPane;
+    if (isExplicitDialog && isLargeModalRect(r, vw, vh) && hasModalVisual && ctrlCount >= 2) {
+      return { modalEl: el, navEl, modalRect: r, modalSt: st };
+    }
+    return null;
+  }
+
+  function findSiblingModalBackdrop(modalEl, vw, vh) {
+    if (!modalEl || !document.body) return null;
+    // 1. Check immediate siblings (e.g. inside a Radix/Floating-UI portal wrapper)
+    const parent = modalEl.parentElement;
+    if (parent && parent !== document.body) {
+      for (let i = 0; i < parent.children.length; i++) {
+        const sib = parent.children[i];
+        if (!sib || sib === modalEl) continue;
+        const sr = sib.getBoundingClientRect();
+        if (sr.width < vw * 0.85 || sr.height < vh * 0.85) continue;
+        const sst = getComputedStyle(sib);
+        if (isModalBackdropCandidate(sib, sst, sr, vw, vh)) return sib;
+      }
+    }
+    // 2. Check top-level body sibling right before modalEl's top portal ancestor
+    let topAnc = modalEl;
+    while (topAnc.parentElement && topAnc.parentElement !== document.body) topAnc = topAnc.parentElement;
+    const prevSib = topAnc.previousElementSibling;
+    if (prevSib && prevSib !== modalEl) {
+      const pr = prevSib.getBoundingClientRect();
+      if (pr.width >= vw * 0.85 && pr.height >= vh * 0.85) {
+        const pst = getComputedStyle(prevSib);
+        if (isModalBackdropCandidate(prevSib, pst, pr, vw, vh)) return prevSib;
+      }
+    }
+    const bodyKids = document.body.children;
+    for (let i = bodyKids.length - 1; i >= 0; i--) {
+      const k = bodyKids[i];
+      if (!k || k === topAnc || k === modalEl) continue;
+      if (HK_OWN_IDS.has(k.id) || k.id === 'root' || k.id === 'app' || k.hasAttribute('data-hk-app-root')) continue;
+      const kr = k.getBoundingClientRect();
+      if (kr.width < vw * 0.85 || kr.height < vh * 0.85) continue;
+      const kst = getComputedStyle(k);
+      if (isModalBackdropCandidate(k, kst, kr, vw, vh)) return k;
+    }
+    return null;
+  }
+
+  function findWrappingModalBackdrop(modalEl, vw, vh) {
+    let cur = modalEl ? modalEl.parentElement : null;
+    for (let d = 0; d < 6 && cur && cur !== document.body; d++, cur = cur.parentElement) {
+      const cr = cur.getBoundingClientRect();
+      if (cr.width < vw * 0.85 || cr.height < vh * 0.85) continue;
+      const cst = getComputedStyle(cur);
+      if (isModalBackdropCandidate(cur, cst, cr, vw, vh)) return cur;
+    }
+    return null;
+  }
+
+  function findSettingsModalInSubtree(rootNode, vw, vh) {
+    if (!rootNode || rootNode.nodeType !== 1 || !rootNode.isConnected) return null;
+    if (HK_OWN_IDS.has(rootNode.id) || rootNode.id === 'stability-result' || rootNode.id === 'root' || rootNode.id === 'app' || rootNode.hasAttribute('data-hk-app-root')) return null;
+    if (stageEl && (rootNode === stageEl || stageEl.contains(rootNode))) return null;
+
+    const minW = Math.min(540, vw * 0.55);
+    const minH = Math.min(400, vh * 0.48);
+    const isPortalWrap = isPortalWrapperOnly(rootNode);
+    const rootRect = rootNode.getBoundingClientRect();
+
+    // Fast short-circuit for compact non-portal popups/drawers (e.g. 340x400 Overview, compact menus/tooltips)
+    // so we never call getComputedStyle() or walk 40 children on them — UNLESS they wrap a fixed dialog descendant.
+    const hasDialogDesc = Boolean(
+      rootNode.children &&
+      rootNode.children.length > 0 &&
+      rootNode.querySelector &&
+      rootNode.querySelector('[role="dialog"], [aria-modal="true"]')
+    );
+    if (!isPortalWrap && !hasDialogDesc && rootRect.width > 0 && rootRect.height > 0 && (rootRect.width < minW || rootRect.height < minH)) {
+      return null;
+    }
+
+    const rootSt = getComputedStyle(rootNode);
+    const rootIsBackdrop = isModalBackdropCandidate(rootNode, rootSt, rootRect, vw, vh);
+    const rootHasDialogAttr =
+      rootNode.getAttribute('role') === 'dialog' ||
+      rootNode.getAttribute('aria-modal') === 'true';
+
+    // Direct match when rootNode itself is the modal dialog shell (not a full-screen backdrop)
+    if (!rootIsBackdrop) {
+      const direct = isSettingsModalCandidate(rootNode, vw, vh, null, false);
+      if (direct) {
+        const backdropEl = findWrappingModalBackdrop(rootNode, vw, vh) || findSiblingModalBackdrop(rootNode, vw, vh);
+        return { modalEl: direct.modalEl, backdropEl, navEl: direct.navEl, modalRect: direct.modalRect, modalSt: direct.modalSt };
+      }
+    }
+
+    // Priority 1: Explicit [role="dialog"] / [aria-modal="true"] descendants
+    if (rootNode.querySelectorAll) {
+      const dialogs = rootNode.querySelectorAll('[role="dialog"], [aria-modal="true"]');
+      for (let i = 0; i < dialogs.length; i++) {
+        const d = dialogs[i];
+        const dr = d.getBoundingClientRect();
+        if (dr.width < minW || dr.height < minH) continue;
+        const dst = getComputedStyle(d);
+        // If [role="dialog"] sits on a full-screen wrapper, descend inside it instead!
+        if (isModalBackdropCandidate(d, dst, dr, vw, vh)) {
+          const inner = findCenteredShellInBackdrop(d, dr, vw, vh, true);
+          if (inner) return { modalEl: inner.modalEl, backdropEl: d, navEl: inner.navEl, modalRect: inner.modalRect, modalSt: inner.modalSt };
+          continue;
+        }
+        const cand = isSettingsModalCandidate(d, vw, vh, rootIsBackdrop ? rootNode : null, false);
+        if (cand) {
+          const backdropEl = findWrappingModalBackdrop(d, vw, vh) || (rootIsBackdrop ? rootNode : findSiblingModalBackdrop(d, vw, vh));
+          return { modalEl: cand.modalEl, backdropEl, navEl: cand.navEl, modalRect: cand.modalRect, modalSt: cand.modalSt };
+        }
+      }
+    }
+
+    // Priority 2: Pattern B wrapping backdrop (even when role="dialog" sits on the wrapper or is omitted)
+    if (rootIsBackdrop) {
+      const inner = findCenteredShellInBackdrop(rootNode, rootRect, vw, vh, rootHasDialogAttr);
+      if (inner) return { modalEl: inner.modalEl, backdropEl: rootNode, navEl: inner.navEl, modalRect: inner.modalRect, modalSt: inner.modalSt };
+    }
+
+    // Priority 3: Portal / host wrapper (Radix, Floating-UI, custom body/depth-2 portal, or large/0x0 wrapper)
+    // containing a wrapping backdrop or centered two-pane shell
+    if (
+      isPortalWrap ||
+      rootNode.parentElement === document.body ||
+      (rootNode.parentElement && rootNode.parentElement.parentElement === document.body) ||
+      rootRect.width === 0 ||
+      rootRect.height === 0 ||
+      (rootRect.width >= minW && rootRect.height >= minH)
+    ) {
+      const children = rootNode.querySelectorAll ? rootNode.querySelectorAll('div, section') : [];
+      const lim = Math.min(children.length, 40);
+      let foundBackdrop = rootIsBackdrop ? rootNode : null;
+      for (let i = 0; i < lim; i++) {
+        const ch = children[i];
+        const cr = ch.getBoundingClientRect();
+        if (cr.width < minW || cr.height < minH) continue;
+        const cst = getComputedStyle(ch);
+        if (!foundBackdrop && isModalBackdropCandidate(ch, cst, cr, vw, vh)) {
+          foundBackdrop = ch;
+          const inner = findCenteredShellInBackdrop(ch, cr, vw, vh, ch.getAttribute('role') === 'dialog' || ch.getAttribute('aria-modal') === 'true');
+          if (inner) return { modalEl: inner.modalEl, backdropEl: ch, navEl: inner.navEl, modalRect: inner.modalRect, modalSt: inner.modalSt };
+          continue;
+        }
+        const cand = isSettingsModalCandidate(ch, vw, vh, foundBackdrop, false);
+        if (cand) {
+          const backdropEl = findWrappingModalBackdrop(ch, vw, vh) || foundBackdrop || findSiblingModalBackdrop(ch, vw, vh);
+          return { modalEl: cand.modalEl, backdropEl, navEl: cand.navEl, modalRect: cand.modalRect, modalSt: cand.modalSt };
+        }
+      }
+    }
+
+    return null;
+  }
+
+  function findCenteredShellInBackdrop(backdropEl, backdropRect, vw, vh, hasDialogAnc) {
+    if (!backdropEl || !backdropEl.querySelectorAll) return null;
+    const minW = Math.min(540, vw * 0.55);
+    const minH = Math.min(400, vh * 0.48);
+    const nodes = backdropEl.querySelectorAll('div, section');
+    const lim = Math.min(nodes.length, 48);
+    for (let i = 0; i < lim; i++) {
+      const c = nodes[i];
+      if (!c || c === backdropEl || isPortalWrapperOnly(c)) continue;
+      const cr = c.getBoundingClientRect();
+      if (cr.width < minW || cr.height < minH) continue;
+      // Must be strictly inset inside the full-screen backdrop
+      if (cr.width >= backdropRect.width - 16 && cr.height >= backdropRect.height - 16) continue;
+      const cand = isSettingsModalCandidate(c, vw, vh, backdropEl, hasDialogAnc);
+      if (cand) return cand;
+    }
+    return null;
+  }
+
+  function isPotentialUnmeasuredModal(node) {
+    if (!node || node.nodeType !== 1 || !node.isConnected) return false;
+    if (node.matches && node.matches('[role="menu"], [role="listbox"], [role="tooltip"], [data-radix-menu-content]')) return false;
+    const r = node.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) {
+      if (node.matches && node.matches('[role="dialog"], [aria-modal="true"]')) return true;
+      if (node.querySelector && node.querySelector('[role="dialog"], [aria-modal="true"]')) return true;
+    }
+    return false;
+  }
+
+  function planModalNavItems(modalNav, liveInputWraps) {
+    const plan = { updates: [], removals: [] };
+    if (!modalNav || modalNav.nodeType !== 1 || !modalNav.isConnected) return plan;
+    const nr = modalNav.getBoundingClientRect();
+    if (!nr || nr.width < 120 || nr.height < 120) return plan;
+
+    const minW = Math.max(80, Math.round(nr.width * 0.55));
+    const raw = [];
+    const nodes = modalNav.querySelectorAll('button, a, [role="tab"], [role="listitem"], [role="option"], [role="menuitem"], [tabindex="0"], div[class*="cursor-pointer"]');
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (!n || n === modalNav) continue;
+      if (liveInputWraps && liveInputWraps.has(n)) continue;
+      if (n.closest && n.closest('[data-hk-surface="modal-input-wrap"], [data-hk-surface="popover"]')) continue;
+      if (n.querySelector && n.querySelector('input, textarea, select')) continue;
+      const txt = (n.textContent || '').trim();
+      if (txt.length < 1 || txt.length > 64) continue;
+      const r = n.getBoundingClientRect();
+      if (!r || r.width < minW || r.height < 22 || r.height > 56) continue;
+      raw.push({ node: n, rect: r });
+    }
+
+    // Keep leaf-most nav rows
+    const rows = [];
+    for (let i = 0; i < raw.length; i++) {
+      let wrapsOther = false;
+      for (let j = 0; j < raw.length; j++) {
+        if (i !== j && raw[i].node.contains(raw[j].node)) {
+          wrapsOther = true;
+          break;
+        }
+      }
+      if (!wrapsOther) rows.push(raw[i]);
+    }
+
+    const rowSet = new Set(rows.map((r) => r.node));
+    const prevTagged = modalNav.querySelectorAll('[data-hk-modal-nav]');
+    for (let i = 0; i < prevTagged.length; i++) {
+      if (!rowSet.has(prevTagged[i])) plan.removals.push(prevTagged[i]);
+    }
+    if (rows.length === 0) return plan;
+
+    const STATIC_BG_CLASS_RE = /(?:^|\s)bg-(?!transparent\b|none\b|opacity-\b)[\w/[\].-]+/;
+    function hasStaticBgClass(el) {
+      const cls = el && typeof el.className === 'string' ? el.className : '';
+      return Boolean(cls && STATIC_BG_CLASS_RE.test(cls));
+    }
+
+    let hasAnyExplicit = false;
+    let staticBgCount = 0;
+    const meta = [];
+    for (let i = 0; i < rows.length; i++) {
+      const node = rows[i].node;
+      const explicit = isExplicitSelectedControl(node);
+      const staticBg = hasStaticBgClass(node);
+      if (explicit) hasAnyExplicit = true;
+      if (staticBg) staticBgCount++;
+      meta.push({
+        node,
+        explicit,
+        staticBg,
+        prev: node.getAttribute('data-hk-modal-nav'),
+        isHovered: Boolean(node.matches && node.matches(':hover')),
+        isFilled: false,
+      });
+    }
+
+    // Fallback computed check only when neither explicit ARIA nor a unique static Tailwind bg-* class exists.
+    let nonHoverFilledCount = 0;
+    let totalFilledCount = 0;
+    if (!hasAnyExplicit && staticBgCount !== 1) {
+      for (let i = 0; i < meta.length; i++) {
+        const m = meta[i];
+        const st = getComputedStyle(m.node);
+        const isFilled = getBgAlpha(st.backgroundColor) >= 0.06 || hasBoxRim(st);
+        m.isFilled = isFilled;
+        if (isFilled) {
+          totalFilledCount++;
+          if (!m.isHovered) nonHoverFilledCount++;
+        }
+      }
+    }
+
+    let chosenActive = null;
+    if (hasAnyExplicit) {
+      // handled per-node below
+    } else if (staticBgCount === 1) {
+      for (let i = 0; i < meta.length; i++) {
+        if (meta[i].staticBg) { chosenActive = meta[i].node; break; }
+      }
+    } else if (lastClickedModalNav && rowSet.has(lastClickedModalNav)) {
+      const clickedMeta = meta.find((m) => m.node === lastClickedModalNav);
+      if (clickedMeta && (clickedMeta.staticBg || clickedMeta.isFilled)) {
+        chosenActive = lastClickedModalNav;
+      }
+    }
+    if (!hasAnyExplicit && !chosenActive) {
+      if (totalFilledCount === 1) {
+        const only = meta.find((m) => m.isFilled);
+        if (only) chosenActive = only.node;
+      } else if (nonHoverFilledCount === 1) {
+        const onlyNonHover = meta.find((m) => m.isFilled && !m.isHovered);
+        if (onlyNonHover) chosenActive = onlyNonHover.node;
+      } else if (totalFilledCount > 1) {
+        // Prefer a newly-filled item over the stale previous active item during instant switch
+        const newlyFilled = meta.find((m) => m.isFilled && m.prev !== 'active');
+        if (newlyFilled) chosenActive = newlyFilled.node;
+        else {
+          const prevAct = meta.find((m) => m.prev === 'active' && m.isFilled);
+          if (prevAct) chosenActive = prevAct.node;
+        }
+      }
+    }
+
+    for (let i = 0; i < meta.length; i++) {
+      const m = meta[i];
+      const isActive = hasAnyExplicit ? m.explicit : (m.node === chosenActive);
+      plan.updates.push({ node: m.node, val: isActive ? 'active' : 'item' });
+    }
+    return plan;
+  }
+
+  let lastClickedModalNav = null;
+  let lastClickedModalSegBtn = null;
+
+  function planModalSegmentedControls(modalEl, modalNav) {
+    const plan = { tracks: new Set(), updates: [], removals: [] };
+    if (!modalEl || !modalEl.querySelectorAll) return plan;
+
+    const STATIC_BG_CLASS_RE = /(?:^|\s)bg-(?!transparent\b|none\b|opacity-\b)[\w/[\].-]+/;
+    const hasStaticBg = (el) => {
+      const cls = el && typeof el.className === 'string' ? el.className : '';
+      return Boolean(cls && STATIC_BG_CLASS_RE.test(cls));
+    };
+
+    const allBtns = modalEl.querySelectorAll('button, [role="radio"], [role="tab"]');
+    const candidateSet = new Set();
+    for (let i = 0; i < allBtns.length; i++) {
+      const b = allBtns[i];
+      if (!b || (modalNav && modalNav.contains(b))) continue;
+      const p = b.parentElement;
+      if (!p || p === modalEl || p === modalNav || candidateSet.has(p)) continue;
+      const kLen = p.children ? p.children.length : 0;
+      if (kLen >= 2 && kLen <= 6) candidateSet.add(p);
+    }
+    const candidates = Array.from(candidateSet);
+    const seenBtns = new Set();
+    const lim = candidates.length;
+
+    for (let i = 0; i < lim; i++) {
+      const box = candidates[i];
+      if (!box || box === modalEl || box === modalNav) continue;
+      if (modalNav && modalNav.contains(box)) continue;
+      if (box.closest && box.closest('[data-hk-surface="popover"]')) continue;
+      const kids = box.children;
+      if (!kids || kids.length < 2 || kids.length > 6) continue;
+
+      const btns = [];
+      let nonBtnCount = 0;
+      let badChild = false;
+      for (let k = 0; k < kids.length; k++) {
+        const ch = kids[k];
+        if (!ch || ch.nodeType !== 1) { badChild = true; break; }
+        if (ch.matches && ch.matches('button, [role="radio"], [role="tab"]')) {
+          btns.push(ch);
+        } else if (
+          (ch.tagName === 'DIV' || ch.tagName === 'SPAN') &&
+          (ch.textContent || '').trim().length === 0 &&
+          nonBtnCount < 1
+        ) {
+          nonBtnCount++;
+        } else {
+          badChild = true;
+          break;
+        }
+      }
+      if (badChild || btns.length < 2) continue;
+      if (btns.some((b) => seenBtns.has(b))) continue;
+
+      const br = box.getBoundingClientRect();
+      if (!br || br.width < 56 || br.width > 460 || br.height < 22 || br.height > 48) continue;
+
+      // Verify single-row horizontal segmented pill geometry
+      const bRects = [];
+      let singleRow = true;
+      for (let k = 0; k < btns.length; k++) {
+        const r = btns[k].getBoundingClientRect();
+        if (!r || r.width < 18 || r.height < 18 || r.height > 44) { singleRow = false; break; }
+        if (k > 0 && Math.abs(r.top - bRects[0].top) > 8) { singleRow = false; break; }
+        bRects.push(r);
+      }
+      if (!singleRow) continue;
+
+      const bst = getComputedStyle(box);
+      const boxRad = parseFloat(bst.borderRadius) || 0;
+      const isExplicitGroup = box.getAttribute('role') === 'radiogroup' || box.getAttribute('role') === 'tablist';
+      const hasTrackLook =
+        box.getAttribute('data-hk-modal-seg') === 'track' ||
+        isExplicitGroup ||
+        (boxRad >= 6 && (getBgAlpha(bst.backgroundColor) >= 0.08 || hasVisibleBorder(bst)));
+      if (!hasTrackLook) continue;
+
+      // Determine which single option is active (explicit ARIA -> static bg class -> computed fill/rim)
+      let hasExplicit = false;
+      let staticCount = 0;
+      const bMeta = [];
+      for (let k = 0; k < btns.length; k++) {
+        const b = btns[k];
+        const explicit = isExplicitSelectedControl(b);
+        const sbg = hasStaticBg(b);
+        if (explicit) hasExplicit = true;
+        if (sbg) staticCount++;
+        bMeta.push({
+          btn: b,
+          explicit,
+          sbg,
+          prev: b.getAttribute('data-hk-modal-seg'),
+          isHovered: Boolean(b.matches && b.matches(':hover')),
+          alpha: 0,
+          rimmed: false,
+        });
+      }
+
+      let activeBtn = null;
+      if (hasExplicit) {
+        const hit = bMeta.find((m) => m.explicit);
+        if (hit) activeBtn = hit.btn;
+      } else if (staticCount === 1) {
+        const hit = bMeta.find((m) => m.sbg);
+        if (hit) activeBtn = hit.btn;
+      } else {
+        let bestScore = 0;
+        let bestBtn = null;
+        let filledN = 0;
+        for (let k = 0; k < bMeta.length; k++) {
+          const m = bMeta[k];
+          const st = getComputedStyle(m.btn);
+          const a = getBgAlpha(st.backgroundColor);
+          const rim = hasBoxRim(st);
+          m.alpha = a;
+          m.rimmed = rim;
+          const score = (rim ? 0.5 : 0) + a;
+          if (a >= 0.06 || rim) filledN++;
+          if (score > bestScore && (!m.isHovered || filledN <= 1)) {
+            bestScore = score;
+            bestBtn = m.btn;
+          }
+        }
+        if (lastClickedModalSegBtn && btns.includes(lastClickedModalSegBtn)) {
+          activeBtn = lastClickedModalSegBtn;
+        }
+        if (!activeBtn && bestBtn && bestScore >= 0.08) activeBtn = bestBtn;
+      }
+      if (!activeBtn) continue;
+
+      // Preserve already-vivid semantic colored segmented controls (e.g. bright blue active pills)
+      const activeIsSemantic = hasSemanticColorClass(activeBtn) || hasSemanticInlineColor(activeBtn);
+      plan.tracks.add(box);
+      for (let k = 0; k < btns.length; k++) {
+        const b = btns[k];
+        seenBtns.add(b);
+        if (b === activeBtn) {
+          plan.updates.push({ node: b, val: activeIsSemantic ? 'active-semantic' : 'active' });
+        } else {
+          plan.updates.push({ node: b, val: 'inactive' });
+        }
+      }
+    }
+
+    const liveSet = new Set(plan.tracks);
+    for (let i = 0; i < plan.updates.length; i++) liveSet.add(plan.updates[i].node);
+    const prevSegs = modalEl.querySelectorAll('[data-hk-modal-seg]');
+    for (let i = 0; i < prevSegs.length; i++) {
+      if (!liveSet.has(prevSegs[i])) plan.removals.push(prevSegs[i]);
+    }
+    return plan;
+  }
+
+  function syncModalSubsurfaces(modalEl, backdropEl, precomputed) {
+    if (!modalEl || modalEl.nodeType !== 1 || !modalEl.isConnected) return;
+
+    // ==================== PHASE 1: READ-ONLY PASS (ZERO DOM WRITES) ====================
+    const modalRect = (precomputed && precomputed.modalRect) || modalEl.getBoundingClientRect();
+    if (!modalRect || modalRect.width < 200 || modalRect.height < 200) return;
+    const modalSt = (precomputed && precomputed.modalSt) || getComputedStyle(modalEl);
+
+    // 1. Left navigation rail (reuse precomputed navEl when available)
+    const modalNav = (precomputed && precomputed.navEl !== undefined)
+      ? precomputed.navEl
+      : findModalNavEl(modalEl, modalRect);
+    const oldNavs = modalEl.querySelectorAll('[data-hk-surface="modal-nav"]');
+    const staleNavs = [];
+    for (let i = 0; i < oldNavs.length; i++) {
+      if (oldNavs[i] !== modalNav) staleNavs.push(oldNavs[i]);
+    }
+
+    // 2. Transparent input pill wrappers (e.g. "搜索设置" search bar)
+    const liveInputWraps = new Set();
+    const inputs = modalEl.querySelectorAll('input');
+    for (let i = 0; i < inputs.length; i++) {
+      const inp = inputs[i];
+      const tp = (inp.getAttribute('type') || 'text').toLowerCase();
+      if (tp === 'range' || tp === 'checkbox' || tp === 'radio' || tp === 'color' || tp === 'hidden' || tp === 'file') continue;
+      if (inp.closest && inp.closest('[data-hk-surface="popover"]')) continue;
+      const isTrans = inp.classList.contains('bg-transparent') || getBgAlpha(getComputedStyle(inp).backgroundColor) < 0.04;
+      if (!isTrans) continue;
+      let wrap = inp.parentElement;
+      for (let up = 0; up < 2 && wrap && wrap !== modalEl && wrap !== modalNav; up++, wrap = wrap.parentElement) {
+        if (wrap.tagName !== 'DIV' && wrap.tagName !== 'LABEL' && wrap.tagName !== 'FORM') continue;
+        const wr = wrap.getBoundingClientRect();
+        if (wr.width < 80 || wr.height < 22 || wr.height > 54) continue;
+        if (wrap.querySelectorAll('input, textarea, select').length > 1) continue;
+        const wPrev = wrap.getAttribute('data-hk-surface');
+        let looksLikePill = wPrev === 'modal-input-wrap';
+        if (!looksLikePill) {
+          const wst = getComputedStyle(wrap);
+          looksLikePill =
+            hasVisibleBorder(wst) ||
+            parseDarkOpaqueBg(wst.backgroundColor) ||
+            parseSubtleDarkBg(wst.backgroundColor) ||
+            (parseFloat(wst.borderRadius) || 0) >= 4;
+        }
+        if (looksLikePill) {
+          liveInputWraps.add(wrap);
+          break;
+        }
+      }
+    }
+    const prevWraps = modalEl.querySelectorAll('[data-hk-surface="modal-input-wrap"]');
+    const staleWraps = [];
+    for (let i = 0; i < prevWraps.length; i++) {
+      if (!liveInputWraps.has(prevWraps[i])) staleWraps.push(prevWraps[i]);
+    }
+
+    // 3. Nav items & segmented controls plan
+    const navPlan = modalNav ? planModalNavItems(modalNav, liveInputWraps) : { updates: [], removals: [] };
+    const segPlan = planModalSegmentedControls(modalEl, modalNav);
+
+    // 4. Section / layout cards (modal-card) & opaque dark wrappers (modal-inner)
+    const nodes = modalEl.querySelectorAll('div, section, aside, main, article, header, footer, form, button');
+    const chosenCards = new Set();
+    const chosenInners = new Set();
+    const clearSurfs = [];
+    const maxCardH = modalRect.height * 0.78;
+    const lim = Math.min(nodes.length, 480);
+
+    for (let i = 0; i < lim; i++) {
+      const el = nodes[i];
+      if (!el || el === modalEl || el === modalNav || liveInputWraps.has(el)) continue;
+      if (el.closest && el.closest('[data-hk-surface="popover"], [role="menu"], [role="listbox"], [role="tooltip"], [role="switch"], [role="slider"], [role="tablist"], [role="radiogroup"]')) {
+        continue;
+      }
+      if (el.matches && el.matches('input, textarea, select, [role="switch"], [role="combobox"], [role="listbox"], [role="menu"], [role="tablist"], [role="radiogroup"], [role="slider"]')) {
+        const ps = el.getAttribute('data-hk-surface');
+        if (ps === 'modal-card' || ps === 'modal-inner') clearSurfs.push(el);
+        continue;
+      }
+
+      const prev = el.getAttribute('data-hk-surface');
+      if (prev && prev !== 'modal-card' && prev !== 'modal-inner') continue;
+
+      const isBtn = el.tagName === 'BUTTON';
+      const inNav = Boolean(modalNav && modalNav.contains(el));
+      if (isBtn && inNav) {
+        if (prev === 'modal-card') clearSurfs.push(el);
+        continue;
+      }
+
+      const r = el.getBoundingClientRect();
+      if (!r || r.width < 20 || r.height < 16) continue;
+      if (isBtn && (r.width < 180 || r.height < 64 || r.height > maxCardH)) {
+        if (prev === 'modal-card') clearSurfs.push(el);
+        continue;
+      }
+
+      let nestedInCard = false;
+      for (const c of chosenCards) {
+        if (c.contains(el)) { nestedInCard = true; break; }
+      }
+      if (nestedInCard && !prev) continue;
+
+      const isSelectedOrSemantic =
+        isExplicitSelectedControl(el) ||
+        hasSemanticColorClass(el) ||
+        hasSemanticInlineColor(el);
+      if (isSelectedOrSemantic) {
+        if (prev === 'modal-card' || prev === 'modal-inner') clearSurfs.push(el);
+        continue;
+      }
+
+      // Skip small non-card/non-inner layout containers without calling getComputedStyle
+      if (!prev && r.width < 140) continue;
+      if (!prev && r.height < 36) continue;
+
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') continue;
+
+      const rad = parseFloat(st.borderRadius) || 0;
+      const cardGeomOk =
+        !inNav &&
+        !nestedInCard &&
+        r.width >= 180 &&
+        r.height >= 64 &&
+        r.height <= maxCardH &&
+        rad >= 6 &&
+        hasVisibleBorder(st) &&
+        !isScrollableY(st);
+
+      if (cardGeomOk) {
+        const keepCard = prev === 'modal-card';
+        const freshCard =
+          !keepCard &&
+          isNeutralDarkBg(st.backgroundColor) &&
+          isNeutralBorder(st) &&
+          (parseDarkOpaqueBg(st.backgroundColor) || parseSubtleDarkBg(st.backgroundColor) || getBgAlpha(st.backgroundColor) >= 0.04 || hasVisibleBorder(st));
+        if (keepCard || freshCard) {
+          chosenCards.add(el);
+          continue;
+        }
+      } else if (prev === 'modal-card') {
+        clearSurfs.push(el);
+      }
+
+      if (isBtn) continue;
+
+      if (nestedInCard) {
+        if (prev === 'modal-inner') clearSurfs.push(el);
+        continue;
+      }
+      if (r.height < 56 && el.querySelectorAll && el.querySelectorAll('button, [role="radio"], [role="tab"]').length >= 2) {
+        if (prev === 'modal-inner') clearSurfs.push(el);
+        continue;
+      }
+
+      // (b) modal-inner check: transparent pass-through for opaque dark scroll/flex wrappers & header/footer strips
+      const isRoundedCardShape = rad >= 6 && hasVisibleBorder(st) && r.width >= 180 && r.height >= 64 && r.height <= maxCardH && !isScrollableY(st);
+      const keepInner = prev === 'modal-inner' && !isRoundedCardShape;
+      const freshInner =
+        !keepInner &&
+        !isRoundedCardShape &&
+        r.width >= 140 &&
+        r.height >= 36 &&
+        parseDarkOpaqueBg(st.backgroundColor);
+
+      if (keepInner || freshInner) {
+        chosenInners.add(el);
+      } else if (prev === 'modal-inner') {
+        clearSurfs.push(el);
+      }
+    }
+
+    // ==================== PHASE 2: WRITE-ONLY PASS (ZERO LAYOUT READS) ====================
+    if (backdropEl && backdropEl !== modalEl && backdropEl.isConnected) {
+      setAttrIfChanged(backdropEl, 'data-hk-surface', 'modal-backdrop');
+    }
+    setAttrIfChanged(modalEl, 'data-hk-surface', 'modal');
+    ensurePositionedForBefore(modalEl, modalSt);
+
+    for (let i = 0; i < staleNavs.length; i++) {
+      removeAttrIfPresent(staleNavs[i], 'data-hk-surface');
+      const oldItems = staleNavs[i].querySelectorAll('[data-hk-modal-nav]');
+      for (let k = 0; k < oldItems.length; k++) removeAttrIfPresent(oldItems[k], 'data-hk-modal-nav');
+    }
+    if (modalNav) {
+      setAttrIfChanged(modalNav, 'data-hk-surface', 'modal-nav');
+    }
+
+    liveInputWraps.forEach((w) => setAttrIfChanged(w, 'data-hk-surface', 'modal-input-wrap'));
+    for (let i = 0; i < staleWraps.length; i++) {
+      removeAttrIfPresent(staleWraps[i], 'data-hk-surface');
+    }
+
+    for (let i = 0; i < navPlan.removals.length; i++) {
+      removeAttrIfPresent(navPlan.removals[i], 'data-hk-modal-nav');
+    }
+    for (let i = 0; i < navPlan.updates.length; i++) {
+      setAttrIfChanged(navPlan.updates[i].node, 'data-hk-modal-nav', navPlan.updates[i].val);
+    }
+
+    for (let i = 0; i < segPlan.removals.length; i++) {
+      removeAttrIfPresent(segPlan.removals[i], 'data-hk-modal-seg');
+    }
+    segPlan.tracks.forEach((tr) => setAttrIfChanged(tr, 'data-hk-modal-seg', 'track'));
+    for (let i = 0; i < segPlan.updates.length; i++) {
+      setAttrIfChanged(segPlan.updates[i].node, 'data-hk-modal-seg', segPlan.updates[i].val);
+    }
+
+    for (let i = 0; i < clearSurfs.length; i++) {
+      removeAttrIfPresent(clearSurfs[i], 'data-hk-surface');
+    }
+    chosenCards.forEach((c) => setAttrIfChanged(c, 'data-hk-surface', 'modal-card'));
+    chosenInners.forEach((n) => setAttrIfChanged(n, 'data-hk-surface', 'modal-inner'));
+  }
+
+  function stampSettingsModal(modalEl, backdropEl, precomputed) {
+    if (!modalEl || modalEl.nodeType !== 1 || !modalEl.isConnected) return;
+    syncModalSubsurfaces(modalEl, backdropEl, precomputed);
+  }
+
+  function clearStaleModalSurface(modalEl) {
+    if (!modalEl || modalEl.nodeType !== 1) return;
+    removeAttrIfPresent(modalEl, 'data-hk-surface');
+    removeAttrIfPresent(modalEl, 'data-hk-pos-rel');
+    removeAttrIfPresent(modalEl, 'data-hk-z0');
+    const subs = modalEl.querySelectorAll('[data-hk-surface="modal-nav"], [data-hk-surface="modal-inner"], [data-hk-surface="modal-card"], [data-hk-surface="modal-input-wrap"]');
+    for (let i = 0; i < subs.length; i++) removeAttrIfPresent(subs[i], 'data-hk-surface');
+    const navItems = modalEl.querySelectorAll('[data-hk-modal-nav]');
+    for (let i = 0; i < navItems.length; i++) removeAttrIfPresent(navItems[i], 'data-hk-modal-nav');
+    const segItems = modalEl.querySelectorAll('[data-hk-modal-seg]');
+    for (let i = 0; i < segItems.length; i++) removeAttrIfPresent(segItems[i], 'data-hk-modal-seg');
+  }
+
+  function detectAndTagSettingsModals(vw, vh) {
+    if (!document.body || !isThemeOn()) return;
+    const roots = [];
+    const seenRoots = new Set();
+    const addRoot = (el) => {
+      if (!el || el.nodeType !== 1 || seenRoots.has(el)) return;
+      if (HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || el.id === 'root' || el.id === 'app' || el.hasAttribute('data-hk-app-root')) return;
+      if (stageEl && (el === stageEl || stageEl.contains(el))) return;
+      seenRoots.add(el);
+      roots.push(el);
+    };
+
+    const bodyKids = document.body.children;
+    for (let i = 0; i < bodyKids.length; i++) addRoot(bodyKids[i]);
+    const dialogs = document.body.querySelectorAll('[role="dialog"], [aria-modal="true"]');
+    for (let i = 0; i < dialogs.length; i++) addRoot(dialogs[i]);
+
+    const liveModals = new Set();
+    const liveBackdrops = new Set();
+    for (let i = 0; i < roots.length; i++) {
+      if (liveModals.has(roots[i])) continue;
+      const match = findSettingsModalInSubtree(roots[i], vw, vh);
+      if (match && match.modalEl && !liveModals.has(match.modalEl)) {
+        liveModals.add(match.modalEl);
+        if (match.backdropEl) liveBackdrops.add(match.backdropEl);
+        stampSettingsModal(match.modalEl, match.backdropEl, match);
+      }
+    }
+
+    const prevModals = document.body.querySelectorAll('[data-hk-surface="modal"]');
+    for (let i = 0; i < prevModals.length; i++) {
+      if (!liveModals.has(prevModals[i])) clearStaleModalSurface(prevModals[i]);
+    }
+    const prevBackdrops = document.body.querySelectorAll('[data-hk-surface="modal-backdrop"]');
+    for (let i = 0; i < prevBackdrops.length; i++) {
+      if (!liveBackdrops.has(prevBackdrops[i])) removeAttrIfPresent(prevBackdrops[i], 'data-hk-surface');
+    }
+  }
+
   function classifyOverlaySubtree(rootNode, fromRaf) {
     if (!isThemeOn() || !rootNode || rootNode.nodeType !== 1 || !rootNode.isConnected) return;
     if (HK_OWN_IDS.has(rootNode.id) || rootNode.id === 'stability-result' || (stageEl && stageEl.contains(rootNode))) return;
 
     const vw = window.innerWidth || 1920;
     const vh = window.innerHeight || 1080;
-    if (isFullscreenModal(rootNode, vw, vh)) return;
+
+    // 0ms microtask path for Settings / large modals BEFORE isFullscreenModal bailout
+    const settingsMatch = findSettingsModalInSubtree(rootNode, vw, vh);
+    if (settingsMatch) {
+      stampSettingsModal(settingsMatch.modalEl, settingsMatch.backdropEl, settingsMatch);
+      return;
+    }
+    if (!fromRaf && isPotentialUnmeasuredModal(rootNode)) {
+      requestAnimationFrame(() => classifyOverlaySubtree(rootNode, true));
+      return;
+    }
+
+    const isPopupInsideModal = Boolean(
+      rootNode.closest &&
+      rootNode.closest('[data-hk-surface="modal"]') &&
+      (
+        (rootNode.matches && rootNode.matches(MODAL_NESTED_POPUP_SEL)) ||
+        (rootNode.querySelector && rootNode.querySelector(MODAL_NESTED_POPUP_SEL))
+      )
+    );
+    if (!isPopupInsideModal && isFullscreenModal(rootNode, vw, vh)) return;
 
     const list = [rootNode];
     if (rootNode.querySelectorAll) {
@@ -1690,8 +2952,13 @@
     for (let i = 0; i < list.length; i++) {
       const el = list[i];
       if (!el || HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || (stageEl && stageEl.contains(el))) continue;
+      if (el.getAttribute && el.getAttribute('contenteditable') === 'true') continue;
       if (isPortalWrapperOnly(el)) continue;
-      if (isFullscreenModal(el, vw, vh)) continue;
+      if (!isPopupInsideModal && isFullscreenModal(el, vw, vh)) continue;
+      if (isPopupInsideModal && !(
+        (el.matches && el.matches('[role="menu"], [role="listbox"], [role="tooltip"], [data-radix-menu-content]')) ||
+        (el.parentElement && isPortalWrapperOnly(el.parentElement))
+      )) continue;
 
       const curSurf = el.getAttribute('data-hk-surface');
       const st = getComputedStyle(el);
@@ -1717,7 +2984,8 @@
 
       const isTooltip = isTooltipSurface(el, rect);
       const isPortalChild = Boolean(el.parentElement && isPortalWrapperOnly(el.parentElement));
-      const isDark = curSurf === 'popover' || parseDarkOpaqueBg(st.backgroundColor) || (isPortalChild && parseSubtleDarkBg(st.backgroundColor));
+      const isDialogLike = Boolean(el.matches && el.matches('[role="dialog"], [aria-modal="true"]'));
+      const isDark = curSurf === 'popover' || parseDarkOpaqueBg(st.backgroundColor) || ((isPortalChild || isDialogLike) && parseSubtleDarkBg(st.backgroundColor));
 
       if (rect.width === 0 || rect.height === 0) {
         sawUnmeasured = true;
@@ -1832,7 +3100,7 @@
     if (HK_OWN_IDS.has(cur.id) || (stageEl && stageEl.contains(cur))) return true;
     if (cur.tagName === 'MAIN' || cur.hasAttribute('data-hk-app-root')) return true;
     const surf = cur.getAttribute('data-hk-surface');
-    if (surf === 'sidebar' || surf === 'pane' || surf === 'chrome' || surf === 'page-header' || surf === 'popover' || surf === 'code') {
+    if (MODAL_SURFACES.has(surf) || surf === 'sidebar' || surf === 'pane' || surf === 'chrome' || surf === 'page-header' || surf === 'popover' || surf === 'code') {
       return true;
     }
     if (isFullscreenModal(cur, vw, vh)) return true;
@@ -2130,6 +3398,7 @@
     if (cur.tagName === 'MAIN' || cur.hasAttribute('data-hk-app-root')) return true;
     const surf = cur.getAttribute('data-hk-surface');
     if (
+      MODAL_SURFACES.has(surf) ||
       surf === 'sidebar' || surf === 'pane' || surf === 'chrome' ||
       surf === 'page-header' || surf === 'popover' || surf === 'composer' || surf === 'prompt'
     ) {
@@ -2510,7 +3779,7 @@
   function isLayoutSizedTransitionTarget(el, vh) {
     if (!el || el.nodeType !== 1) return false;
     const r = el.getBoundingClientRect();
-    if (r.height >= vh * 0.30 || r.width >= 120) return true;
+    if (r.height >= vh * 0.30 && r.width >= 80) return true;
     return isPanelLikeElement(el) && (r.height >= vh * 0.18 || r.width >= 160);
   }
 
@@ -2547,11 +3816,13 @@
     if (el === mainChatColEl || (mainChatColEl && el.contains(mainChatColEl))) return false;
     const surf = el.getAttribute('data-hk-surface');
     if (
+      MODAL_SURFACES.has(surf) ||
       surf === 'stage' || surf === 'sidebar' || surf === 'sidebar-inner' ||
       surf === 'chrome' || surf === 'composer' || surf === 'prompt' ||
       surf === 'ai-prose' || surf === 'bubble' || surf === 'card' ||
       surf === 'page-header' || surf === 'popover'
     ) return false;
+    if (el.closest && el.closest('[data-hk-surface="modal"], [data-hk-surface="modal-backdrop"]')) return false;
     const st = getComputedStyle(el);
     if (st.pointerEvents === 'none') return false;
     const panelLike = isPanelLikeElement(el);
@@ -2687,12 +3958,12 @@
 
   // Bounded rAF settle loop for CSS width/flex/transform transitions. It stops
   // after ~500ms or several stable frames, then one final classification scan
-  // cleans up pane/pane-inner/chat tags revealed by the animation.
-  function startGeometryTrack(durationMs) {
+  // cleans up pane/pane-inner/chat tags revealed by the animation (only if geometry moved).
+  function startGeometryTrack(durationMs, initialMoved) {
     if (!isThemeOn() || !stageEl) return;
     if (typeof requestAnimationFrame !== 'function') {
-      syncDecorFrameGeometry();
-      scheduleScan();
+      const movedSync = Boolean(initialMoved) || syncDecorFrameGeometry();
+      if (movedSync) scheduleScan();
       return;
     }
     const token = ++geoTrackToken;
@@ -2701,9 +3972,10 @@
     const deadline = startedAt + duration;
     let stableFrames = 0;
     let lastKey = '';
+    let moved = Boolean(initialMoved);
     const step = () => {
       if (token !== geoTrackToken) return;
-      syncDecorFrameGeometry();
+      if (syncDecorFrameGeometry()) moved = true;
       const key = lastLayout.chatLeft + ':' + lastLayout.rightPaneLeft + ':' +
         lastLayout.chatWidth + ':' + (lastLayout.rightOpen ? 1 : 0);
       if (key === lastKey) stableFrames++;
@@ -2713,8 +3985,8 @@
       }
       const now = performance.now();
       if (now >= deadline || (stableFrames >= 8 && now - startedAt >= 220)) {
-        syncDecorFrameGeometry();
-        scheduleScan();
+        if (syncDecorFrameGeometry()) moved = true;
+        if (moved) scheduleScan();
         return;
       }
       requestAnimationFrame(step);
@@ -2778,7 +4050,7 @@
    *   (never the translucent fill), and clean stale stamps on the next scan.
    * -------------------------------------------------------------------------- */
   const CHAT_GLASS_TARGET_SELECTOR = '[data-hk-surface="composer"], [data-hk-surface="queue"], [data-hk-surface="ai-prose"]';
-  const CHAT_GLASS_EXCLUDE_SELECTOR = '[data-hk-surface="pane"], [data-hk-surface="popover"]';
+  const CHAT_GLASS_EXCLUDE_SELECTOR = '[data-hk-surface="pane"], [data-hk-surface="popover"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"]';
 
   function isChatGlassAncestor(node) {
     if (!node || node.nodeType !== 1) return false;
@@ -2849,7 +4121,7 @@
    *   already-tagged chat cards so AI token streaming stays O(1) zero-cost.
    * -------------------------------------------------------------------------- */
   const FAST_CHAT_GUARD_SEL =
-    '[data-hk-surface="sidebar"], [data-hk-surface="pane"]:not([data-hk-chat-pane="1"]), [data-hk-surface="popover"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="queue"], pre, code';
+    '[data-hk-surface="sidebar"], [data-hk-surface="pane"]:not([data-hk-chat-pane="1"]), [data-hk-surface="popover"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="queue"], pre, code';
   const FAST_CHAT_SKIP_LEAF_TAGS = new Set([
     'SVG', 'PATH', 'G', 'CIRCLE', 'RECT', 'LINE', 'POLYLINE', 'POLYGON',
     'IMG', 'BR', 'HR', 'STYLE', 'SCRIPT', 'LINK', 'META', 'SOURCE',
@@ -2869,7 +4141,7 @@
     if (FAST_CHAT_SKIP_LEAF_TAGS.has(tag)) return false;
     if (FAST_CHAT_INLINE_TAGS.has(tag) && !added.firstElementChild) return false;
     const curSurf = added.getAttribute('data-hk-surface');
-    if (curSurf === 'popover' || curSurf === 'sidebar' || curSurf === 'prompt' || curSurf === 'queue' || curSurf === 'code') return false;
+    if (MODAL_SURFACES.has(curSurf) || curSurf === 'popover' || curSurf === 'sidebar' || curSurf === 'prompt' || curSurf === 'queue' || curSurf === 'code') return false;
     if (added.closest && added.closest(FAST_CHAT_GUARD_SEL)) return false;
     if (isInsideOverlay(added) || isPortalWrapperOnly(added)) return false;
     if (added.querySelector && added.querySelector('[data-hk-surface="popover"]')) return false;
@@ -2921,7 +4193,10 @@
       for (let i = 0; i < inputs.length; i++) {
         const inp = inputs[i];
         if (HK_OWN_IDS.has(inp.id) || stageEl.contains(inp)) continue;
-        if (inp.closest && inp.closest('[data-hk-surface="prompt"], [data-hk-surface="sidebar"], [data-hk-surface="popover"]')) continue;
+        if (isFullscreenModal(inp, vw, vh)) continue;
+        // Note: NEVER use isInsideOverlay(inp) here — Antigravity's chat composer
+        // [contenteditable="true"] carries role="combobox" for @ / autocomplete!
+        if (inp.closest && inp.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="menubar"], [role="listbox"], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal], [data-hk-surface="prompt"], [data-hk-surface="sidebar"], [data-hk-surface="popover"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"]')) continue;
         const ir = inp.getBoundingClientRect();
         if (ir.width < 30 || ir.height < 16) continue;
         let cur = inp.parentElement;
@@ -2963,6 +4238,7 @@
 
         const curSurf = el.getAttribute('data-hk-surface');
         if (
+          MODAL_SURFACES.has(curSurf) ||
           curSurf === 'composer' || curSurf === 'queue' || curSurf === 'queue-inner' ||
           curSurf === 'prompt' || curSurf === 'chrome' || curSurf === 'sidebar' ||
           curSurf === 'pane' || curSurf === 'popover' || curSurf === 'popover-inner' ||
@@ -3113,6 +4389,7 @@
     const vw = window.innerWidth || 1920;
     const vh = window.innerHeight || 1080;
     markAppRoot(vw, vh);
+    detectAndTagSettingsModals(vw, vh);
 
     let sidebarRight = 0;
     let topChromeBottom = 34;
@@ -3132,7 +4409,10 @@
       const el = nodes[i];
       if (HK_OWN_IDS.has(el.id) || stageEl.contains(el)) continue;
       if (isFullscreenModal(el, vw, vh)) {
-        if (el.hasAttribute('data-hk-surface')) el.removeAttribute('data-hk-surface');
+        const keepSurf = el.getAttribute('data-hk-surface');
+        if (keepSurf && !MODAL_SURFACES.has(keepSurf) && keepSurf !== 'popover' && keepSurf !== 'popover-inner') {
+          el.removeAttribute('data-hk-surface');
+        }
         continue;
       }
       const rect = el.getBoundingClientRect();
@@ -3163,7 +4443,11 @@
             if (curSurf !== 'sidebar') el.setAttribute('data-hk-surface', 'sidebar');
             sidebarRight = Math.max(sidebarRight, Math.round(rect.right));
           } else if (sidebarEl.contains(el)) {
-            if (curSurf !== 'sidebar-inner') el.setAttribute('data-hk-surface', 'sidebar-inner');
+            if (st.position === 'sticky') {
+              if (curSurf === 'sidebar-inner') el.removeAttribute('data-hk-surface');
+            } else if (curSurf !== 'sidebar-inner') {
+              el.setAttribute('data-hk-surface', 'sidebar-inner');
+            }
           } else if (rect.height > sidebarHeight) {
             sidebarEl.setAttribute('data-hk-surface', 'sidebar-inner');
             sidebarEl = el;
@@ -3194,7 +4478,10 @@
       const inp = inputs[i];
       if (HK_OWN_IDS.has(inp.id) || stageEl.contains(inp)) continue;
       if (inp.classList && inp.classList.contains('xterm-helper-textarea')) continue;
-      if (inp.closest && inp.closest('[data-hk-surface="prompt"]')) continue;
+      if (isFullscreenModal(inp, vw, vh)) continue;
+      // Note: NEVER use isInsideOverlay(inp) here — Antigravity's chat composer
+      // [contenteditable="true"] carries role="combobox" for @ / autocomplete!
+      if (inp.closest && inp.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="menubar"], [role="listbox"], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal], [data-hk-surface="prompt"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"], [data-hk-surface="popover"]')) continue;
       const ir = inp.getBoundingClientRect();
       if (ir.width < 30 || ir.height < 16) continue;
       let cur = inp.parentElement;
@@ -3267,6 +4554,7 @@
 
       const curSurf = el.getAttribute('data-hk-surface');
       if (
+        MODAL_SURFACES.has(curSurf) ||
         curSurf === 'composer' || curSurf === 'chrome' || curSurf === 'sidebar' ||
         curSurf === 'stage' || curSurf === 'ai-prose' || curSurf === 'bubble' ||
         curSurf === 'card' || curSurf === 'prompt'
@@ -3557,7 +4845,7 @@
       if (isFullscreenModal(el, vw, vh)) continue;
 
       const curSurf = el.getAttribute('data-hk-surface');
-      if (curSurf === 'composer' || curSurf === 'queue' || curSurf === 'queue-inner' || curSurf === 'prompt' || curSurf === 'chrome' || curSurf === 'sidebar' || curSurf === 'pane') continue;
+      if (MODAL_SURFACES.has(curSurf) || curSurf === 'composer' || curSurf === 'queue' || curSurf === 'queue-inner' || curSurf === 'prompt' || curSurf === 'chrome' || curSurf === 'sidebar' || curSurf === 'pane') continue;
       // Inner opaque body of a frosted popover stays transparent; never reclassify it as stage/card.
       if (curSurf === 'popover-inner') continue;
 
@@ -3929,7 +5217,7 @@
       if (isInNonChatRightPane(leaf)) continue;
       if (isInsideOverlay(leaf)) continue;
       if (hasProtectedSurfaceAncestor(leaf, false, true)) continue;
-      if (leaf.closest('[data-hk-surface="bubble"], [data-hk-surface="card"], [data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="popover"], [data-hk-surface="chrome"], [data-hk-surface="page-header"], pre')) continue;
+      if (leaf.closest('[data-hk-surface="bubble"], [data-hk-surface="card"], [data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="popover"], [data-hk-surface="chrome"], [data-hk-surface="page-header"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"], pre')) continue;
 
       const existingProse = leaf.closest('[data-hk-surface="ai-prose"]');
       if (existingProse) {
@@ -4460,17 +5748,30 @@
     }, true);
 
     // Width / flex / transform transitions and keyframe-driven pane reveals.
+    const LAYOUT_TRANSITION_PROPS = new Set([
+      'width', 'min-width', 'max-width', 'flex-basis', 'flex-grow', 'flex',
+      'transform', 'left', 'right', 'margin-left', 'margin-right', 'grid-template-columns',
+    ]);
     const handleLayoutTransition = (ev) => {
       const target = ev.target;
       if (!target || target.nodeType !== 1 || isOwnNode(target)) return;
+      if (
+        (ev.type === 'transitionrun' || ev.type === 'transitionend') &&
+        ev.propertyName &&
+        !LAYOUT_TRANSITION_PROPS.has(ev.propertyName)
+      ) {
+        return;
+      }
+      const sbAnc = target.closest ? target.closest('[data-hk-surface="sidebar"]') : null;
+      if (sbAnc && target !== sbAnc && !isPanelLikeElement(target)) return;
       const now = performance.now();
       if (ev.type === 'transitionrun' && now - lastGeoEventTs < 40) return;
       lastGeoEventTs = now;
       const vh = window.innerHeight || 1080;
       if (!isLayoutSizedTransitionTarget(target, vh)) return;
       registerGeometryCandidate(target);
-      syncDecorFrameGeometry();
-      startGeometryTrack(450);
+      const movedNow = syncDecorFrameGeometry();
+      startGeometryTrack(450, movedNow);
     };
     document.addEventListener('transitionrun', handleLayoutTransition, true);
     document.addEventListener('transitionend', handleLayoutTransition, true);
@@ -4487,6 +5788,7 @@
       const dirtyPrompts = new Set();
       const dirtyQueues = new Set();
       const dirtySidebars = new Set();
+      const dirtyModals = new Set();
       const fastChatRoots = new Set();
       const vw = window.innerWidth || 1920;
       const vh = window.innerHeight || 1080;
@@ -4496,10 +5798,41 @@
         if (isOwnNode(rec.target)) continue;
         if (rec.type === 'childList') {
           let hasExternal = false;
+          const targetInSb = Boolean(rec.target && rec.target.nodeType === 1 && rec.target.closest && rec.target.closest('[data-hk-surface="sidebar"]'));
           for (let j = 0; j < rec.addedNodes.length; j++) {
             const added = rec.addedNodes[j];
             if (isOwnNode(added)) continue;
             hasExternal = true;
+            const addedParentModal =
+              added.nodeType === 1 && added.closest ? added.closest('[data-hk-surface="modal"]') : null;
+            if (addedParentModal) {
+              const isNestedPopup = Boolean(
+                (added.matches && added.matches(MODAL_NESTED_POPUP_SEL)) ||
+                (added.querySelector && added.querySelector(MODAL_NESTED_POPUP_SEL))
+              );
+              if (isNestedPopup) {
+                classifyOverlaySubtree(added, false);
+              } else {
+                dirtyModals.add(addedParentModal);
+              }
+              continue;
+            }
+            // Two-phase / Suspense modal mount: when content mounts inside an existing untagged
+            // [role="dialog"] / [aria-modal="true"], classify the ancestor dialog synchronously at 0ms.
+            const ancUntaggedDialog =
+              added.nodeType === 1 && added.closest
+                ? added.closest('[role="dialog"], [aria-modal="true"]')
+                : null;
+            if (
+              ancUntaggedDialog &&
+              ancUntaggedDialog !== added &&
+              !ancUntaggedDialog.getAttribute('data-hk-surface')
+            ) {
+              classifyOverlaySubtree(ancUntaggedDialog, false);
+              if (ancUntaggedDialog.getAttribute('data-hk-surface') === 'modal') {
+                continue;
+              }
+            }
             if (added.nodeType === 1 && isOverlayCandidateNode(added)) {
               classifyOverlaySubtree(added, false);
             } else if (added.nodeType === 1 && added.closest) {
@@ -4512,7 +5845,7 @@
               const parentSb = added.closest('[data-hk-surface="sidebar"]');
               if (parentSb) dirtySidebars.add(parentSb);
 
-              if (!parentPrompt && !parentQueue && !added.closest('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="code"], [data-hk-surface="sidebar"], pre, code')) {
+              if (!parentPrompt && !parentQueue && !added.closest('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="code"], [data-hk-surface="sidebar"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"], pre, code')) {
                 const txt = added.textContent || '';
                 if (txt.length <= 12000 && !(added.querySelector && added.querySelector('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], article'))) {
                   if (QUEUE_SEMANTIC_RE.test(txt) || (added.querySelector && added.querySelector('[data-testid="queued-decorators"], [aria-label*="queued" i], [aria-label*="排队"]'))) {
@@ -4529,7 +5862,7 @@
             if (themeOn && added.nodeType === 1 && shouldCollectFastChatRoot(added)) {
               fastChatRoots.add(added);
             }
-            if (added.nodeType === 1 && (isPanelLikeElement(added) || isRightPaneCandidate(added, vw, vh))) {
+            if (!targetInSb && added.nodeType === 1 && (isPanelLikeElement(added) || isRightPaneCandidate(added, vw, vh))) {
               layoutDirty = true;
             }
           }
@@ -4538,12 +5871,18 @@
               const removed = rec.removedNodes[j];
               if (isOwnNode(removed)) continue;
               hasExternal = true;
-              if (removed.nodeType === 1 && isPanelLikeElement(removed)) layoutDirty = true;
+              if (!targetInSb && removed.nodeType === 1 && isPanelLikeElement(removed)) layoutDirty = true;
             }
           }
           if (!hasExternal) continue;
           let sidebarOnlyRec = false;
+          let modalOnlyRec = false;
           if (rec.target && rec.target.nodeType === 1 && rec.target.closest) {
+            const parentModal = rec.target.closest('[data-hk-surface="modal"]');
+            if (parentModal) {
+              dirtyModals.add(parentModal);
+              if (!layoutDirty) modalOnlyRec = true;
+            }
             const parentPrompt = rec.target.closest('[data-hk-surface="prompt"]');
             if (parentPrompt) dirtyPrompts.add(parentPrompt);
             const parentQueue = rec.target.closest('[data-hk-surface="queue"]');
@@ -4556,27 +5895,49 @@
               }
             }
           }
-          if (!sidebarOnlyRec) needScan = true;
+          if (!sidebarOnlyRec && !modalOnlyRec) needScan = true;
         } else {
           const attr = rec.attributeName;
+          if (attr && attr.startsWith('data-hk-')) continue;
+          const attrParentModal =
+            rec.target && rec.target.nodeType === 1 && rec.target.closest
+              ? rec.target.closest('[data-hk-surface="modal"]')
+              : null;
+          if (attrParentModal) {
+            if (rec.target !== attrParentModal) {
+              dirtyModals.add(attrParentModal);
+            }
+            const mdState = rec.target.getAttribute('data-state');
+            if (
+              attr === 'data-state' &&
+              (mdState === 'open' || mdState === 'delayed-open' || mdState === 'instant-open') &&
+              ((rec.target.matches && rec.target.matches(MODAL_NESTED_POPUP_SEL)) || (rec.target.querySelector && rec.target.querySelector(MODAL_NESTED_POPUP_SEL)))
+            ) {
+              classifyOverlaySubtree(rec.target, false);
+            }
+            continue;
+          }
           const isChatAncestorMutation =
             (attr === 'style' || attr === 'class') && isChatGlassAncestor(rec.target);
           if (isChatAncestorMutation) needAncestorSanitize = true;
+          const attrParentSb =
+            rec.target && rec.target.nodeType === 1 && rec.target.closest
+              ? rec.target.closest('[data-hk-surface="sidebar"]')
+              : null;
           if (
             rec.target &&
             rec.target.nodeType === 1 &&
             rec.target.closest &&
-            (attr === 'aria-selected' || attr === 'aria-checked' || attr === 'aria-current' || attr === 'data-active' || attr === 'data-selected' || attr === 'data-current' || attr === 'data-state' || attr === 'data-highlighted')
+            (attr === 'aria-selected' || attr === 'aria-checked' || attr === 'aria-current' || attr === 'aria-pressed' || attr === 'data-active' || attr === 'data-selected' || attr === 'data-current' || attr === 'data-state' || attr === 'data-highlighted')
           ) {
             const parentPop = rec.target.closest('[data-hk-surface="popover"]');
             if (parentPop) tagPopoverItems(parentPop);
             const parentPrompt = rec.target.closest('[data-hk-surface="prompt"]');
             if (parentPrompt) dirtyPrompts.add(parentPrompt);
-            const parentSb = rec.target.closest('[data-hk-surface="sidebar"]');
-            if (parentSb) {
+            if (attrParentSb) {
               const inSbActions = Boolean(rec.target.closest('[data-hk-sb-actions="1"]'));
               if (!(inSbActions && (attr === 'data-state' || attr === 'aria-expanded'))) {
-                dirtySidebars.add(parentSb);
+                dirtySidebars.add(attrParentSb);
               }
             }
           } else if (
@@ -4589,8 +5950,9 @@
             if (parentPrompt && rec.target !== parentPrompt) dirtyPrompts.add(parentPrompt);
             const parentQueue = rec.target.closest('[data-hk-surface="queue"]');
             if (parentQueue && rec.target !== parentQueue) dirtyQueues.add(parentQueue);
-            const parentSb = rec.target.closest('[data-hk-surface="sidebar"]');
-            if (parentSb && rec.target !== parentSb) dirtySidebars.add(parentSb);
+            if (attrParentSb && rec.target !== attrParentSb && !rec.target.closest('[data-hk-sb-actions="1"]')) {
+              dirtySidebars.add(attrParentSb);
+            }
           } else if (
             rec.target &&
             rec.target.nodeType === 1 &&
@@ -4602,6 +5964,41 @@
             if (parentPrompt && rec.target !== parentPrompt) dirtyPrompts.add(parentPrompt);
             const parentQueue = rec.target.closest('[data-hk-surface="queue"]');
             if (parentQueue && rec.target !== parentQueue) dirtyQueues.add(parentQueue);
+          }
+          // Scroll-container / virtualizer style/class mutations strictly inside the sidebar
+          // must never escalate to a full-page scanAndLayout() or startGeometryTrack().
+          if (attrParentSb && rec.target !== attrParentSb && !isPanelLikeElement(rec.target) && (attr === 'style' || attr === 'class')) {
+            continue;
+          }
+          // Synchronous Frame-0 modal reveal fast-path (hidden / aria-hidden / display:none->flex /
+          // opacity-0->1 / role="dialog" / aria-modal="true" / data-state="open") BEFORE bailouts.
+          if (
+            themeOn &&
+            rec.target &&
+            rec.target.nodeType === 1 &&
+            !attrParentSb &&
+            !rec.target.hasAttribute('data-hk-app-root') &&
+            rec.target.id !== 'root' &&
+            rec.target.id !== 'app'
+          ) {
+            const isSelfDialog = Boolean(rec.target.matches && rec.target.matches('[role="dialog"], [aria-modal="true"]'));
+            if (attr === 'role' || attr === 'aria-modal') {
+              if (isSelfDialog) classifyOverlaySubtree(rec.target, false);
+            } else if (attr === 'hidden' || attr === 'aria-hidden') {
+              if (isSelfDialog || (rec.target.querySelector && rec.target.querySelector('[role="dialog"], [aria-modal="true"]'))) {
+                classifyOverlaySubtree(rec.target, false);
+              }
+            } else if (attr === 'style' || attr === 'class') {
+              if (isSelfDialog) {
+                classifyOverlaySubtree(rec.target, false);
+              } else if (
+                !rec.target.closest('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="pane"]') &&
+                isLargeLayoutMutationTarget(rec.target, vh) &&
+                isOverlayCandidateNode(rec.target)
+              ) {
+                classifyOverlaySubtree(rec.target, false);
+              }
+            }
           }
           if (layoutMutationAttrs.has(attr) && !isLargeLayoutMutationTarget(rec.target, vh)) {
             // Tiny hover/button/icon animations never force a full scan; chat-glass
@@ -4640,6 +6037,13 @@
           fastClassifyChatSubtree(fastChatRoots, vw, vh);
         }
       }
+      if (dirtyModals.size > 0) {
+        dirtyModals.forEach((m) => {
+          if (m && m.isConnected && m.getAttribute('data-hk-surface') === 'modal') {
+            syncModalSubsurfaces(m);
+          }
+        });
+      }
       if (dirtyPrompts.size > 0) {
         dirtyPrompts.forEach((p) => tagPromptRows(p));
       }
@@ -4659,10 +6063,53 @@
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['aria-selected', 'aria-checked', 'aria-current', 'aria-expanded', 'data-active', 'data-selected', 'data-current', 'data-state', 'data-highlighted', 'hidden', 'style', 'class'],
+      attributeFilter: ['aria-selected', 'aria-checked', 'aria-current', 'aria-pressed', 'aria-expanded', 'aria-hidden', 'aria-modal', 'role', 'data-active', 'data-selected', 'data-current', 'data-state', 'data-highlighted', 'hidden', 'style', 'class'],
     });
+    // Passive capture scroll tracker: stamps data-hk-sb-scrolling="1" during active
+    // sidebar scrolling, suppresses hover/MO storms, and runs one clean settle sync ~140ms later.
+    window.addEventListener('scroll', (ev) => {
+      if (!isThemeOn()) return;
+      const t = ev.target;
+      if (!t || !(t instanceof Element)) return;
+      const sb = t.closest('[data-hk-surface="sidebar"]');
+      if (!sb) return;
+      lastSidebarScrollTs = performance.now();
+      setAttrIfChanged(sb, 'data-hk-sb-scrolling', '1');
+      if (sbScrollSettleTimer) clearTimeout(sbScrollSettleTimer);
+      sbScrollSettleTimer = setTimeout(() => {
+        sbScrollSettleTimer = null;
+        lastSidebarScrollTs = 0;
+        const activeSbs = document.querySelectorAll('[data-hk-sb-scrolling="1"]');
+        for (let i = 0; i < activeSbs.length; i++) {
+          removeAttrIfPresent(activeSbs[i], 'data-hk-sb-scrolling');
+        }
+        if (isThemeOn() && sb.isConnected) {
+          scheduleSidebarResync(sb);
+        }
+      }, 140);
+    }, { passive: true, capture: true });
+    document.addEventListener('pointerdown', (ev) => {
+      if (!ev.target || isOwnNode(ev.target) || !ev.target.closest) return;
+      const navItem = ev.target.closest('[data-hk-surface="modal"] [data-hk-modal-nav]');
+      if (navItem) lastClickedModalNav = navItem;
+      const segBtn = ev.target.closest('[data-hk-surface="modal"] [data-hk-modal-seg="active"], [data-hk-surface="modal"] [data-hk-modal-seg="inactive"], [data-hk-surface="modal"] [data-hk-modal-seg="active-semantic"]');
+      if (segBtn) lastClickedModalSegBtn = segBtn;
+    }, { passive: true, capture: true });
     document.addEventListener('click', (ev) => {
       if (ev.target && isOwnNode(ev.target)) return;
+      const inModal = ev.target && ev.target.closest && ev.target.closest('[data-hk-surface="modal"]');
+      if (inModal) {
+        const navItem = ev.target.closest('[data-hk-modal-nav]');
+        if (navItem) lastClickedModalNav = navItem;
+        const segBtn = ev.target.closest('[data-hk-modal-seg="active"], [data-hk-modal-seg="inactive"], [data-hk-modal-seg="active-semantic"]');
+        if (segBtn) lastClickedModalSegBtn = segBtn;
+        Promise.resolve().then(() => {
+          if (inModal.isConnected && inModal.getAttribute('data-hk-surface') === 'modal') {
+            syncModalSubsurfaces(inModal);
+          }
+        });
+        return;
+      }
       const inTopBar = Boolean(
         ev.target &&
         ev.target.closest &&
@@ -4678,6 +6125,13 @@
       }
       const inSidebar = ev.target && ev.target.closest && ev.target.closest('[data-hk-surface="sidebar"]');
       if (inSidebar) {
+        const inSbNonSelect = Boolean(ev.target.closest('[data-hk-sb-actions="1"], [data-hk-surface="sidebar-sticky"]'));
+        if (!inSbNonSelect) {
+          lastSidebarClickedRow = ev.target;
+          lastSidebarClickTs = Date.now();
+        }
+        lastSidebarScrollTs = 0;
+        removeAttrIfPresent(inSidebar, 'data-hk-sb-scrolling');
         requestAnimationFrame(() => tagSidebarRows(inSidebar));
       }
       scheduleScan();
@@ -4690,8 +6144,8 @@
     let hoverSbRaf = 0;
     let pendingHoverSbTarget = null;
     document.addEventListener('mouseover', (ev) => {
-      if (!isThemeOn() || !ev.target || isOwnNode(ev.target) || !ev.target.closest) return;
-      if (ev.target.closest('[data-hk-sb-has-actions="1"]')) return;
+      if (!isThemeOn() || isSidebarScrolling() || !ev.target || isOwnNode(ev.target) || !ev.target.closest) return;
+      if (ev.target.closest('[data-hk-sb-has-actions="1"], [data-hk-surface="sidebar-sticky"]')) return;
       const sb = ev.target.closest('[data-hk-surface="sidebar"]');
       if (!sb) return;
       pendingHoverSbTarget = ev.target;
@@ -4700,25 +6154,31 @@
         hoverSbRaf = 0;
         const tgt = pendingHoverSbTarget;
         pendingHoverSbTarget = null;
-        if (!isThemeOn() || !tgt || !tgt.isConnected || !tgt.closest) return;
-        if (tgt.closest('[data-hk-sb-has-actions="1"]')) return;
+        if (!isThemeOn() || isSidebarScrolling() || !tgt || !tgt.isConnected || !tgt.closest) return;
+        if (tgt.closest('[data-hk-sb-has-actions="1"], [data-hk-surface="sidebar-sticky"]')) return;
         const curSb = tgt.closest('[data-hk-surface="sidebar"]');
         if (!curSb) return;
         let cur = tgt;
         let best = null;
+        let bestRect = null;
         for (let d = 0; d < 6 && cur && cur !== curSb; d++, cur = cur.parentElement) {
           if (cur.nodeType !== 1) continue;
+          if (!cur.matches('div, button, a, li, section, header')) continue;
+          const surf = cur.getAttribute('data-hk-surface');
+          if (surf === 'sidebar' || surf === 'sidebar-inner' || surf === 'sidebar-sticky') break;
+          if (cur.hasAttribute('aria-expanded')) continue;
           const r = cur.getBoundingClientRect();
           if (r && r.width >= 110 && r.height >= 18 && r.height <= 68) {
             if (cur.querySelectorAll('button, [role="button"], svg').length >= 2) {
               best = cur;
+              bestRect = r;
               break;
             }
           }
         }
         if (best) {
-          tagSidebarTimeLabels(best);
-          tagSidebarRowActions(best);
+          const timeMarked = tagSidebarTimeLabels(best, bestRect);
+          tagSidebarRowActions(best, bestRect, undefined, timeMarked);
         }
       });
     }, { passive: true, capture: true });
@@ -4936,7 +6396,7 @@
       if (ev.key === 'Escape' && menu.classList.contains('open')) closeMenu();
     }, true);
     window.addEventListener('blur', closeMenu);
-    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('scroll', closeMenu, { passive: true, capture: true });
   }
 
   if (document.body && document.head) mount();

@@ -59,6 +59,18 @@
     inset 0 -1px 0 rgba(186, 174, 248, 0.14),
     0 8px 24px -10px rgba(6, 5, 22, 0.36);
 
+  /* Settings & Large Dialog Modal 5-Layer Star-Indigo L3 Frosted Glass tokens (::before only) */
+  --hk-glass-fill-modal: rgb(18 16 44 / min(0.92, calc(0.80 * var(--hk-bg-clarity, 1))));
+  --hk-glass-sheen-modal: linear-gradient(180deg, rgba(232, 224, 255, 0.14), rgba(186, 174, 248, 0.04) 24%, rgba(160, 150, 230, 0.01) 60%, transparent);
+  --hk-glass-frost-modal: blur(calc(16px * var(--hk-glass-blur))) saturate(1.34) brightness(0.96) contrast(1.04);
+  --hk-glass-bevel-modal:
+    inset 0 1px 0 rgba(244, 238, 255, 0.34),
+    inset 0 -1px 0 rgba(186, 174, 248, 0.12),
+    inset 0 0 0 0.5px rgba(218, 208, 255, 0.24),
+    0 24px 64px -12px rgba(4, 3, 18, 0.72),
+    0 6px 20px rgba(18, 14, 52, 0.42);
+  --hk-glass-fallback-modal-bg: rgba(16, 14, 38, 0.96);
+
   --hk-glass-frost-l2: blur(calc(18px * var(--hk-glass-blur))) saturate(var(--hk-glass-sat)) brightness(var(--hk-glass-bright)) contrast(var(--hk-glass-contrast));
   --hk-glass-frost-menu: blur(calc(20px * var(--hk-glass-blur))) saturate(var(--hk-glass-sat)) brightness(var(--hk-glass-bright)) contrast(var(--hk-glass-contrast));
 
@@ -581,7 +593,8 @@ html.hakimi-theme-on [data-hk-app-root="1"] :is(
   [data-hk-surface="queue"] *,
   [data-hk-surface="code"] *,
   [data-hk-surface="chrome"] *,
-  [data-hk-surface="page-header"] *
+  [data-hk-surface="page-header"] *,
+  [data-hk-surface="modal"] *
 ) {
   background: transparent !important;
   background-color: transparent !important;
@@ -668,34 +681,52 @@ html.hakimi-theme-on [data-hk-surface="page-header"] input::placeholder {
 html.hakimi-theme-on [data-hk-surface="sidebar"] {
   background: linear-gradient(
     90deg,
-    rgb(14 14 34 / min(0.88, calc(0.66 * var(--hk-bg-clarity, 1)))) 0%,
-    rgb(14 14 34 / min(0.82, calc(0.56 * var(--hk-bg-clarity, 1)))) 76%,
-    rgb(14 14 34 / min(0.74, calc(0.44 * var(--hk-bg-clarity, 1)))) 100%
+    rgb(14 14 34 / min(0.88, calc(0.68 * var(--hk-bg-clarity, 1)))) 0%,
+    rgb(14 14 34 / min(0.82, calc(0.58 * var(--hk-bg-clarity, 1)))) 76%,
+    rgb(14 14 34 / min(0.74, calc(0.46 * var(--hk-bg-clarity, 1)))) 100%
   ) !important;
   background-color: transparent !important;
   border-right: 1px solid rgba(186, 174, 240, 0.18) !important;
   color: var(--hk-ink-1);
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  transition: background 0.2s ease;
+  transition: none !important;
 }
 html.hakimi-theme-on [data-hk-surface="sidebar"]:hover,
 html.hakimi-theme-on [data-hk-surface="sidebar"]:focus-within {
   background: linear-gradient(
     90deg,
-    rgb(14 14 34 / min(0.92, calc(0.76 * var(--hk-bg-clarity, 1)))) 0%,
-    rgb(14 14 34 / min(0.88, calc(0.68 * var(--hk-bg-clarity, 1)))) 78%,
-    rgb(14 14 34 / min(0.82, calc(0.56 * var(--hk-bg-clarity, 1)))) 100%
+    rgb(14 14 34 / min(0.90, calc(0.71 * var(--hk-bg-clarity, 1)))) 0%,
+    rgb(14 14 34 / min(0.84, calc(0.61 * var(--hk-bg-clarity, 1)))) 78%,
+    rgb(14 14 34 / min(0.76, calc(0.49 * var(--hk-bg-clarity, 1)))) 100%
   ) !important;
+}
+
+/* Sticky section headers inside Left Sidebar (e.g. "项目", "对话"):
+ * Near-opaque Star-Indigo backdrop matching the composited sidebar scrim so scrolled
+ * conversation rows never bleed through or strobe behind sticky headers (zero blur,
+ * zero border layout shift, non-!important z-index: 5 to preserve higher native z-*). */
+html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-surface="sidebar-sticky"] {
+  background-color: rgba(16, 15, 38, 0.96) !important;
+  background-image: linear-gradient(
+    90deg,
+    rgba(15, 14, 36, 0.97) 0%,
+    rgba(16, 15, 39, 0.96) 76%,
+    rgba(18, 16, 43, 0.94) 100%
+  ) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  z-index: 5;
+  transition: none !important;
 }
 
 html.hakimi-theme-on [data-hk-surface="sidebar-row"] {
   background: rgb(24 24 54 / min(0.72, calc(0.30 * var(--hk-bg-clarity, 1)))) !important;
   background-color: rgb(24 24 54 / min(0.72, calc(0.30 * var(--hk-bg-clarity, 1)))) !important;
   color: var(--hk-ink-1);
-  transition: background-color 0.16s ease, border-color 0.16s ease;
+  transition: none !important;
 }
-html.hakimi-theme-on [data-hk-surface="sidebar-row"]:hover {
+html.hakimi-theme-on [data-hk-surface="sidebar"]:not([data-hk-sb-scrolling="1"]) [data-hk-surface="sidebar-row"]:hover {
   background: rgba(114, 106, 218, 0.24) !important;
   background-color: rgba(114, 106, 218, 0.24) !important;
 }
@@ -703,9 +734,13 @@ html.hakimi-theme-on [data-hk-surface="sidebar-row"]:hover {
 html.hakimi-theme-on [data-hk-surface="sidebar-active"] {
   background: linear-gradient(90deg, rgba(100, 90, 210, 0.44), rgba(138, 108, 216, 0.26)) !important;
   background-color: rgba(98, 88, 206, 0.36) !important;
-  border: 1px solid rgba(236, 212, 162, 0.46) !important;
-  box-shadow: inset 3px 0 0 rgba(244, 220, 168, 0.88), 0 4px 14px rgba(10, 8, 30, 0.28) !important;
+  border-color: transparent !important;
+  box-shadow:
+    inset 3px 0 0 rgba(244, 220, 168, 0.88),
+    inset 0 0 0 1px rgba(236, 212, 162, 0.46),
+    0 4px 12px rgba(10, 8, 30, 0.24) !important;
   color: #ffffff !important;
+  transition: none !important;
 }
 html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-surface="sidebar-active"] :is(span, div, p, small, strong, a):not([data-hk-sb-actions="1"]):not([data-hk-sb-actions="1"] *):not([data-hk-sb-time="1"]):not([data-hk-sb-hide-on-hover="1"]):not([class*="text-muted"]):not([class*="text-zinc-"]):not([class*="text-gray-"]):not([class*="text-slate-"]):not([class*="text-neutral-"]):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-rose"]):not([class*="text-orange"]) {
   color: #ffffff !important;
@@ -725,7 +760,7 @@ html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-surface="sidebar-activ
   [class*="opacity-70"],
   [class*="opacity-75"],
   [class*="opacity-80"]
-):not([data-hk-sb-actions="1"]):not([data-hk-sb-actions="1"] *):not([data-hk-sb-hide-on-hover="1"]):not([data-hk-sb-time="1"]):not([class*="opacity-0"]) {
+):not([data-hk-sb-actions="1"]):not([data-hk-sb-actions="1"] *):not([data-hk-sb-hide-on-hover="1"]):not([data-hk-sb-time="1"]):not([class*="opacity-0"]):not([class*="disabled:opacity-"]):not([class*="hover:opacity-"]):not([class*="focus:opacity-"]):not([disabled]):not([aria-disabled="true"]) {
   opacity: 0.96 !important;
 }
 
@@ -746,7 +781,7 @@ html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-actions="1"] :is(bu
   background-color: rgba(244, 220, 168, 0.16) !important;
   color: #ffffff !important;
 }
-html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:hover [data-hk-sb-label="1"],
+html.hakimi-theme-on [data-hk-surface="sidebar"]:not([data-hk-sb-scrolling="1"]) [data-hk-sb-has-actions="1"]:hover [data-hk-sb-label="1"],
 html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:has([data-hk-sb-actions="1"]:focus-within) [data-hk-sb-label="1"],
 html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:has([data-hk-sb-actions="1"] [data-state="open"]) [data-hk-sb-label="1"],
 html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:has([data-hk-sb-actions="1"] [aria-expanded="true"]) [data-hk-sb-label="1"],
@@ -754,13 +789,14 @@ html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"][da
   -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 var(--hk-sb-fade-start, 68%), transparent var(--hk-sb-fade-end, 82%)) !important;
   mask-image: linear-gradient(90deg, #000 0%, #000 var(--hk-sb-fade-start, 68%), transparent var(--hk-sb-fade-end, 82%)) !important;
 }
-html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:hover :is([data-hk-sb-hide-on-hover="1"], [data-hk-sb-time="1"]),
+html.hakimi-theme-on [data-hk-surface="sidebar"]:not([data-hk-sb-scrolling="1"]) [data-hk-sb-has-actions="1"]:hover :is([data-hk-sb-hide-on-hover="1"], [data-hk-sb-time="1"]),
 html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:has([data-hk-sb-actions="1"]:focus-within) :is([data-hk-sb-hide-on-hover="1"], [data-hk-sb-time="1"]),
 html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:has([data-hk-sb-actions="1"] [data-state="open"]) :is([data-hk-sb-hide-on-hover="1"], [data-hk-sb-time="1"]),
 html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"]:has([data-hk-sb-actions="1"] [aria-expanded="true"]) :is([data-hk-sb-hide-on-hover="1"], [data-hk-sb-time="1"]),
 html.hakimi-theme-on [data-hk-surface="sidebar"] [data-hk-sb-has-actions="1"][data-hk-sb-act-static="1"] :is([data-hk-sb-hide-on-hover="1"], [data-hk-sb-time="1"]) {
   opacity: 0 !important;
   visibility: hidden !important;
+  transition: none !important;
 }
 
 /* Lift muted sidebar labels, timestamps, and icons above WCAG AA (>= 4.5:1) */
@@ -777,7 +813,10 @@ html.hakimi-theme-on [data-hk-surface="sidebar"] :is(
 ) {
   color: var(--hk-ink-2) !important;
 }
-html.hakimi-theme-on [data-hk-surface="sidebar"] :is([class*="opacity-50"], [class*="opacity-60"]) {
+html.hakimi-theme-on [data-hk-surface="sidebar"] :is(
+  [class*="opacity-50"],
+  [class*="opacity-60"]
+):not([class*="opacity-0"]):not([class*="disabled:opacity-"]):not([class*="hover:opacity-"]):not([class*="focus:opacity-"]):not([data-hk-sb-actions="1"]):not([data-hk-sb-actions="1"] *):not([data-hk-sb-hide-on-hover="1"]):not([data-hk-sb-time="1"]):not([disabled]):not([aria-disabled="true"]) {
   opacity: 0.86 !important;
 }
 html.hakimi-theme-on [data-hk-surface="sidebar"] svg {
@@ -1719,6 +1758,236 @@ html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="selected"
   color: #f6e0a8 !important;
 }
 
+/* ----------------------------------------------------------------------------
+ * 8B. Settings & Large Dialog Modal — 5-Layer Star-Indigo L3 Frosted Glass
+ *     - Frame-0 instant CSS fallback: untagged [role="dialog"] / [aria-modal="true"]
+ *       immediately wears Section 8B Star-Indigo tokens so Frame 0 NEVER flashes black
+ *     - Backdrop: tint ONLY (zero backdrop-filter, isolation: auto -> no Backdrop Root)
+ *     - Modal shell: SOLE frosted layer, STRICTLY ::before blur(16px), no isolation
+ *     - Subsurfaces (modal-nav, modal-inner, modal-card, modal-input-wrap): ZERO frost
+ *     - Native selection/semantic colors, switches, sliders & pills NEVER clobbered
+ * ---------------------------------------------------------------------------- */
+html.hakimi-theme-on :is([role="dialog"], [aria-modal="true"]):not([role="alertdialog"]):not([data-hk-surface]):not([data-hk-app-root]):not(:has([role="dialog"])) {
+  background-color: var(--hk-glass-fill-modal) !important;
+  background-image: var(--hk-glass-sheen-modal) !important;
+  border-color: rgba(216, 206, 255, 0.24) !important;
+  box-shadow: var(--hk-glass-bevel-modal) !important;
+  color: var(--hk-ink-1);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: none !important;
+}
+html.hakimi-theme-on :is([role="dialog"], [aria-modal="true"]):not([role="alertdialog"]):not([data-hk-surface]):not([data-hk-app-root]):not(:has([role="dialog"])) > :is(nav, aside) {
+  background: rgba(12, 11, 32, 0.34) !important;
+  background-color: rgba(12, 11, 32, 0.34) !important;
+  background-image: none !important;
+  border-right-color: rgba(206, 194, 255, 0.14) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html.hakimi-theme-on [data-hk-surface="modal-backdrop"] {
+  background: rgba(8, 7, 24, 0.42) !important;
+  background-color: rgba(8, 7, 24, 0.42) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  isolation: auto !important;
+}
+
+html.hakimi-theme-on [data-hk-surface="modal"] {
+  background-color: var(--hk-glass-fill-modal) !important;
+  background-image: var(--hk-glass-sheen-modal) !important;
+  border: 1px solid rgba(216, 206, 255, 0.24) !important;
+  box-shadow: var(--hk-glass-bevel-modal) !important;
+  color: var(--hk-ink-1);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"]::before {
+  content: '' !important;
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: -1 !important;
+  border-radius: inherit !important;
+  pointer-events: none !important;
+  -webkit-backdrop-filter: var(--hk-glass-frost-modal) !important;
+  backdrop-filter: var(--hk-glass-frost-modal) !important;
+}
+
+/* Left nav rail inside Settings modal (non-frosted subtle indigo depth veil) */
+html.hakimi-theme-on [data-hk-surface="modal-nav"] {
+  background: rgba(12, 11, 32, 0.34) !important;
+  background-color: rgba(12, 11, 32, 0.34) !important;
+  background-image: none !important;
+  border-right: 1px solid rgba(206, 194, 255, 0.14) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-modal-nav="item"] {
+  border-radius: 8px;
+  transition: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-modal-nav="item"]:hover {
+  background-color: rgba(132, 122, 240, 0.18) !important;
+  color: #ffffff !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-modal-nav="active"] {
+  background: linear-gradient(90deg, rgba(112, 100, 228, 0.40), rgba(140, 116, 232, 0.22)) !important;
+  background-color: rgba(108, 96, 224, 0.32) !important;
+  box-shadow:
+    inset 2.5px 0 0 rgba(244, 220, 168, 0.94),
+    inset 0 0 0 1px rgba(236, 212, 162, 0.34) !important;
+  border-radius: 8px;
+  color: #ffffff !important;
+  transition: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-modal-nav="active"] :is(span, div, p, strong):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-rose"]):not([class*="text-orange"]):not([class*="text-primary"]):not([class*="text-error"]):not([class*="text-destructive"]):not([class*="text-warning"]):not([class*="text-success"]) {
+  color: #ffffff !important;
+}
+
+/* Segmented controls inside Settings modal ([默认|详细], [排队等待|立即发送], [Enter|Ctrl+Enter], theme icons):
+ * high-contrast Star-Orbit violet-gold active pill over recessed deep indigo track so selected state pops at a glance. */
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-modal-seg="track"] {
+  background: rgba(10, 9, 28, 0.76) !important;
+  background-color: rgba(10, 9, 28, 0.76) !important;
+  border: 1px solid rgba(206, 194, 255, 0.16) !important;
+  box-shadow: inset 0 1px 3px rgba(4, 3, 16, 0.55) !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-modal-seg="active"] {
+  background: linear-gradient(135deg, rgba(114, 100, 238, 0.92), rgba(148, 120, 244, 0.78)) !important;
+  background-color: rgba(118, 104, 238, 0.88) !important;
+  border: 1px solid rgba(244, 220, 168, 0.62) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    0 2px 10px rgba(96, 82, 224, 0.46) !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  opacity: 1 !important;
+  transition: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-modal-seg="active"] :is(span, div, svg) {
+  color: #ffffff !important;
+  opacity: 1 !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-modal-seg="inactive"] {
+  color: rgba(196, 188, 234, 0.58) !important;
+  transition: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-modal-seg="inactive"] :is(span, div, svg) {
+  color: rgba(196, 188, 234, 0.62) !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-modal-seg="inactive"]:hover {
+  background-color: rgba(132, 122, 240, 0.16) !important;
+  color: #f4f1ff !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-modal-seg="inactive"]:hover :is(span, div, svg) {
+  color: #f4f1ff !important;
+}
+
+/* Transparent non-frosted inner content panes & wrappers inside modal */
+html.hakimi-theme-on [data-hk-surface="modal-inner"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Neutral section & unselected layout cards inside modal: double-gated against selection & semantic colors */
+html.hakimi-theme-on [data-hk-surface="modal-card"]:not([aria-selected="true"]):not([aria-pressed="true"]):not([aria-checked="true"]):not([data-state="active"]):not([data-state="checked"]):not([data-state="on"]):not([data-selected="true"]):not([data-active="true"]):not([class*="border-blue"]):not([class*="border-sky"]):not([class*="border-primary"]):not([class*="border-accent"]):not([class*="bg-blue"]):not([class*="bg-sky"]):not([class*="bg-primary"]):not([class*="ring-"]) {
+  background-color: rgba(26, 23, 62, 0.36) !important;
+  border-color: rgba(206, 194, 255, 0.16) !important;
+  box-shadow: inset 0 1px 0 rgba(244, 238, 255, 0.08) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Search pill wrapper & safe bare text inputs inside modal (never touches range/checkbox/radio/color/transparent inputs) */
+html.hakimi-theme-on [data-hk-surface="modal-input-wrap"] {
+  background-color: rgba(12, 11, 32, 0.62) !important;
+  border-color: rgba(206, 194, 255, 0.22) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal-input-wrap"]:focus-within {
+  background-color: rgba(16, 14, 40, 0.78) !important;
+  border-color: rgba(240, 216, 166, 0.56) !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(.bg-transparent):not(.text-transparent),
+html.hakimi-theme-on [data-hk-surface="modal"] textarea:not(.bg-transparent):not(.text-transparent) {
+  background-color: rgba(12, 11, 32, 0.62) !important;
+  border-color: rgba(206, 194, 255, 0.22) !important;
+  color: var(--hk-ink-1) !important;
+  text-shadow: none !important;
+  caret-color: #f4dca8;
+}
+html.hakimi-theme-on [data-hk-surface="modal-input-wrap"] input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(.text-transparent) {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--hk-ink-1) !important;
+  text-shadow: none !important;
+  caret-color: #f4dca8;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(.text-transparent)::placeholder,
+html.hakimi-theme-on [data-hk-surface="modal"] textarea:not(.text-transparent)::placeholder {
+  color: var(--hk-ink-muted) !important;
+  opacity: 0.84;
+}
+
+/* WCAG AA/AAA muted neutral text & low-opacity lift inside modal (strictly excluding semantic colors & .text-transparent) */
+html.hakimi-theme-on [data-hk-surface="modal"] :is(
+  [class*="text-muted"],
+  [class*="text-zinc-4"],
+  [class*="text-zinc-5"],
+  [class*="text-gray-4"],
+  [class*="text-gray-5"],
+  [class*="text-slate-4"],
+  [class*="text-slate-5"],
+  [class*="text-neutral-4"],
+  [class*="text-neutral-5"],
+  [class*="text-foreground/"],
+  [class*="text-white/"],
+  [class*="text-secondary"],
+  [class*="text-description"]
+):not(.text-transparent):not([data-hk-modal-seg="inactive"]):not([data-hk-modal-seg="inactive"] *):not([data-hk-modal-seg="active"]):not([data-hk-modal-seg="active"] *):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-rose"]):not([class*="text-orange"]):not([class*="text-primary"]):not([class*="text-error"]):not([class*="text-destructive"]):not([class*="text-warning"]):not([class*="text-success"]) {
+  color: var(--hk-ink-muted) !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] :is(
+  [class*="opacity-50"],
+  [class*="opacity-60"],
+  [class*="opacity-70"]
+):not([disabled]):not([aria-disabled="true"]):not([class*="opacity-0"]) {
+  opacity: 0.90 !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] kbd,
+html.hakimi-theme-on [data-hk-surface="modal"] code,
+html.hakimi-theme-on [data-hk-surface="modal"] pre {
+  text-shadow: none !important;
+}
+
+/* Strict Zero-Nested-Glass Guard inside [data-hk-surface="modal"] (including nested popovers) */
+html.hakimi-theme-on [data-hk-surface="modal"] *,
+html.hakimi-theme-on [data-hk-surface="modal"] *::before {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-surface="popover"] {
+  background-color: rgba(18, 16, 46, 0.92) !important;
+}
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-surface="popover"]::before,
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-surface="popover"][data-hk-tooltip="1"]::before,
+html.hakimi-theme-on [data-hk-surface="modal"] [role="tooltip"][data-hk-surface="popover"]::before,
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-surface="composer"]::before,
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-surface="queue"]::before,
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-surface="prompt"]::before,
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-surface="ai-prose"]::before,
+html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-surface="page-header"]::before {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
 /* Top-right toggle pill (::before mounted L2 frost) */
 #hakimi-theme-toggle {
   position: fixed;
@@ -1898,6 +2167,10 @@ html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="selected"
   html.hakimi-theme-on [data-hk-surface="pane"][data-hk-pane-max="1"]:focus-within {
     background-color: var(--hk-glass-fallback-pane-bg) !important;
   }
+  html.hakimi-theme-on [data-hk-surface="modal"],
+  html.hakimi-theme-on :is([role="dialog"], [aria-modal="true"]):not([role="alertdialog"]):not([data-hk-surface]):not([data-hk-app-root]):not(:has([role="dialog"])) {
+    background-color: var(--hk-glass-fallback-modal-bg) !important;
+  }
   html.hakimi-theme-on [data-hk-surface="ai-prose"][data-hk-frost="1"]::before,
   html.hakimi-theme-on [data-hk-surface="composer"]::before,
   html.hakimi-theme-on [data-hk-surface="queue"]::before,
@@ -1908,6 +2181,7 @@ html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="selected"
   html.hakimi-theme-on [data-hk-surface="page-header"]::before,
   html.hakimi-theme-on [data-hk-surface="pane"]::before,
   html.hakimi-theme-on [data-hk-surface="pane"][data-hk-pane-max="1"]::before,
+  html.hakimi-theme-on [data-hk-surface="modal"]::before,
   #hakimi-theme-toggle::before,
   #hakimi-file-ctxmenu::before {
     -webkit-backdrop-filter: none !important;
@@ -1973,6 +2247,12 @@ html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="pane"][data-hk-pane-
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="pane"][data-hk-pane-max="1"]:focus-within {
   background-color: var(--hk-glass-fallback-pane-bg) !important;
 }
+html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="modal"],
+html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="modal"],
+html.hakimi-theme-on[data-glass-fallback] :is([role="dialog"], [aria-modal="true"]):not([role="alertdialog"]):not([data-hk-surface]):not([data-hk-app-root]):not(:has([role="dialog"])),
+html.hakimi-theme-on [data-glass-fallback] :is([role="dialog"], [aria-modal="true"]):not([role="alertdialog"]):not([data-hk-surface]):not([data-hk-app-root]):not(:has([role="dialog"])) {
+  background-color: var(--hk-glass-fallback-modal-bg) !important;
+}
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="ai-prose"][data-hk-frost="1"]::before,
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="ai-prose"][data-hk-frost="1"]::before,
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="composer"]::before,
@@ -1993,6 +2273,8 @@ html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="pane"]::before,
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="pane"]::before,
 html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="pane"][data-hk-pane-max="1"]::before,
 html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="pane"][data-hk-pane-max="1"]::before,
+html.hakimi-theme-on[data-glass-fallback] [data-hk-surface="modal"]::before,
+html.hakimi-theme-on [data-glass-fallback] [data-hk-surface="modal"]::before,
 html[data-glass-fallback] #hakimi-theme-toggle::before,
 [data-glass-fallback] #hakimi-theme-toggle::before,
 html[data-glass-fallback] #hakimi-file-ctxmenu::before,
@@ -2021,12 +2303,21 @@ html.hakimi-theme-on[data-resizing] [data-hk-surface="pane"]::before,
 html.hakimi-theme-on [data-resizing] [data-hk-surface="pane"]::before,
 html.hakimi-theme-on[data-resizing] [data-hk-surface="pane"][data-hk-pane-max="1"]::before,
 html.hakimi-theme-on [data-resizing] [data-hk-surface="pane"][data-hk-pane-max="1"]::before,
+html.hakimi-theme-on[data-resizing] [data-hk-surface="modal"]::before,
+html.hakimi-theme-on [data-resizing] [data-hk-surface="modal"]::before,
 html[data-resizing] #hakimi-theme-toggle::before,
 [data-resizing] #hakimi-theme-toggle::before,
 html[data-resizing] #hakimi-file-ctxmenu::before,
 [data-resizing] #hakimi-file-ctxmenu::before {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+html.hakimi-theme-on[data-resizing] [data-hk-surface="modal"],
+html.hakimi-theme-on [data-resizing] [data-hk-surface="modal"],
+html.hakimi-theme-on[data-resizing] :is([role="dialog"], [aria-modal="true"]):not([role="alertdialog"]):not([data-hk-surface]):not([data-hk-app-root]):not(:has([role="dialog"])),
+html.hakimi-theme-on [data-resizing] :is([role="dialog"], [aria-modal="true"]):not([role="alertdialog"]):not([data-hk-surface]):not([data-hk-app-root]):not(:has([role="dialog"])) {
+  background-color: var(--hk-glass-fallback-modal-bg) !important;
+  box-shadow: var(--hk-glass-bevel-resizing) !important;
 }
 html.hakimi-theme-on[data-resizing] [data-hk-surface="popover"][data-hk-tooltip="1"],
 html.hakimi-theme-on [data-resizing] [data-hk-surface="popover"][data-hk-tooltip="1"],
@@ -2112,7 +2403,9 @@ html[data-resizing] #hakimi-file-ctxmenu,
   html.hakimi-theme-on [data-hk-surface="prompt"],
   html.hakimi-theme-on [data-hk-surface="sidebar"],
   html.hakimi-theme-on [data-hk-surface="sidebar-row"],
-  html.hakimi-theme-on [data-hk-surface="pane"] {
+  html.hakimi-theme-on [data-hk-surface="pane"],
+  html.hakimi-theme-on [data-hk-surface="modal"],
+  html.hakimi-theme-on [data-hk-surface="modal"] [data-hk-modal-nav="item"] {
     transition-property: none !important;
     transition-duration: 0s !important;
   }

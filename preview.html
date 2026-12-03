@@ -825,7 +825,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
 
         <div class="pv-composer-dock">
           <div id="mock-composer" class="pv-composer">
-            <textarea placeholder="底部浮动输入框：保留五层 L2 真毛玻璃（::before 挂载，宿主 backdrop-filter: none）..."></textarea>
+            <textarea role="combobox" placeholder="底部浮动输入框：保留五层 L2 真毛玻璃（::before 挂载，宿主 backdrop-filter: none）..."></textarea>
             <div class="pv-composer-bar">
               <span>Star-Indigo Crystal L2 Glass · ::before mounted · #1c1944 α=0.39 · blur(18px)</span>
               <span>Ctrl+Alt+Shift+H 诊断</span>
@@ -2705,17 +2705,32 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       wrap.id = 'mock-antigravity-sb-group';
       wrap.style.cssText = 'display:flex;flex-direction:column;gap:2px;margin-top:6px;';
       wrap.innerHTML =
-        '<div id="mock-sb-folder" aria-expanded="true" style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:#1a1b22;color:#e4e4e7;font-size:12.5px;">antigravity_workplace</div>' +
-        '<div id="mock-sb-conv-1" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>CLI 选项UI优化设计</span><span id="mock-sb-conv-1-time" class="text-muted">36m</span></div>' +
-        '<div id="mock-sb-conv-2" style="position:relative;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(34,38,58,0.72);border:1px solid rgba(255,255,255,0.16);color:#ffffff;font-size:12.5px;overflow:hidden;">' +
-        '  <span id="mock-sb-conv-2-title" style="white-space:nowrap;overflow:hidden;flex:1;min-width:0;">CLI 选项UI优化设计 超长标题验证</span>' +
-        '  <span id="mock-sb-conv-2-time" class="text-muted">19h</span>' +
-        '  <div id="mock-sb-conv-2-actions" style="position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;gap:2px;padding-left:22px;padding-right:4px;background-color:#1f1f24;background-image:linear-gradient(90deg,transparent,rgb(31,31,36) 28%,rgb(31,31,36));">' +
-        '    <button type="button" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M4 4h16v4H4z"/></svg></button>' +
-        '    <button id="mock-sb-conv-2-more" type="button" aria-expanded="false" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2v20"/></svg></button>' +
+        '<div id="mock-sb-scroll-box" style="max-height:180px;overflow-y:auto;position:relative;display:flex;flex-direction:column;gap:2px;">' +
+        '  <div id="mock-sb-sticky-hdr" class="sticky top-0" style="position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:4px 10px;height:28px;background:#14151a;color:#c6d2eb;font-size:12px;">' +
+        '    <span>项目 v</span>' +
+        '    <div style="display:flex;gap:4px;"><button type="button" style="background:transparent;border:0;color:inherit;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" style="background:transparent;border:0;color:inherit;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M4 6h16"/></svg></button></div>' +
         '  </div>' +
+        '  <div id="mock-sb-folder" aria-expanded="true" style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:#1a1b22;color:#e4e4e7;font-size:12.5px;">antigravity_workplace</div>' +
+        '  <div id="mock-sb-conv-1" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>CLI 选项UI优化设计</span><span id="mock-sb-conv-1-time" class="text-muted">36m</span></div>' +
+        '  <div id="mock-sb-conv-2" style="position:relative;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(34,38,58,0.72);border:1px solid rgba(255,255,255,0.16);color:#ffffff;font-size:12.5px;overflow:hidden;">' +
+        '    <span id="mock-sb-conv-2-title" style="white-space:nowrap;overflow:hidden;flex:1;min-width:0;">CLI 选项UI优化设计 超长标题验证</span>' +
+        '    <span id="mock-sb-conv-2-time" class="text-muted">19h</span>' +
+        '    <div id="mock-sb-conv-2-actions" style="position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;gap:2px;padding-left:22px;padding-right:4px;background-color:#1f1f24;background-image:linear-gradient(90deg,transparent,rgb(31,31,36) 28%,rgb(31,31,36));">' +
+        '      <button type="button" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M4 4h16v4H4z"/></svg></button>' +
+        '      <button id="mock-sb-conv-2-more" type="button" aria-expanded="false" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2v20"/></svg></button>' +
+        '    </div>' +
+        '  </div>' +
+        '  <div id="mock-sb-conv-3" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>界面应用毛玻璃材质</span><span id="mock-sb-conv-3-time" class="text-muted">1d</span></div>' +
+        '  <div id="mock-sb-disabled-op50-row" style="position:relative;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;overflow:hidden;">' +
+        '    <span style="white-space:nowrap;overflow:hidden;flex:1;min-width:0;">Disabled Opacity-50 Guard Row</span>' +
+        '    <span class="text-muted">2d</span>' +
+        '    <div id="mock-sb-disabled-op50-actions" class="opacity-0 group-hover:opacity-100" style="position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;gap:2px;padding-left:22px;padding-right:4px;opacity:0;background-color:#1f1f24;">' +
+        '      <button id="mock-sb-disabled-op50-btn" type="button" class="opacity-0 disabled:opacity-50 group-hover:opacity-100" style="opacity:0;background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M4 4h16v4H4z"/></svg></button>' +
+        '      <button type="button" class="opacity-0 group-hover:opacity-60" style="opacity:0;background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2v20"/></svg></button>' +
+        '    </div>' +
+        '  </div>' +
+        '  <div style="height:140px;flex:0 0 auto;"></div>' +
         '</div>' +
-        '<div id="mock-sb-conv-3" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>界面应用毛玻璃材质</span><span id="mock-sb-conv-3-time" class="text-muted">1d</span></div>' +
         '<div id="mock-sb-op0-group" style="display:flex;flex-direction:column;gap:2px;">' +
         '  <div id="mock-sb-conv-op0" aria-selected="true" style="position:relative;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(34,38,58,0.72);border:1px solid rgba(255,255,255,0.16);color:#ffffff;font-size:12.5px;overflow:hidden;">' +
         '    <span id="mock-sb-conv-op0-title" style="white-space:nowrap;overflow:hidden;flex:1;min-width:0;">Mod Localization And Changelog</span>' +
@@ -2827,6 +2842,117 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         sweepBTimeSt && sweepBTimeSt.opacity !== '0' && sweepBTimeSt.visibility !== 'hidden' && sweepBTimeSt.display !== 'none'
       );
 
+      // Case 4: Sticky section header (data-hk-surface="sidebar-sticky", opaque >= 0.90, z >= 5, no backdrop-filter)
+      const stickyHdr = document.getElementById('mock-sb-sticky-hdr');
+      const stickySurf = stickyHdr ? stickyHdr.getAttribute('data-hk-surface') : null;
+      const stickyHasActions = stickyHdr ? stickyHdr.hasAttribute('data-hk-sb-has-actions') : true;
+      const stickySt = stickyHdr ? getComputedStyle(stickyHdr) : null;
+      const parseAlpha = (col) => {
+        const m = (col || '').match(/rgba?\(\d+,\s*\d+,\s*\d+(?:,\s*([\d.]+))?\)/);
+        if (!m) return 0;
+        return m[1] === undefined ? 1 : parseFloat(m[1]);
+      };
+      const stickyAlpha = stickySt ? parseAlpha(stickySt.backgroundColor) : 0;
+      const stickyZ = stickySt ? (parseInt(stickySt.zIndex, 10) || 0) : 0;
+      const stickyBf = stickySt ? (stickySt.backdropFilter || 'none') : '';
+
+      // Case 5: opacity-0 disabled:opacity-50 group-hover:opacity-100 button stays opacity: 0 at rest
+      const disabledOp50Row = document.getElementById('mock-sb-disabled-op50-row');
+      const disabledOp50Btn = document.getElementById('mock-sb-disabled-op50-btn');
+      const disabledOp50BtnOp = disabledOp50Btn ? parseFloat(getComputedStyle(disabledOp50Btn).opacity) : -1;
+      const disabledOp50Static = disabledOp50Row ? disabledOp50Row.getAttribute('data-hk-sb-act-static') : null;
+
+      // Case 6: Simulated scroll + hover + color transitions -> zero stuck pills, zero active drops, zero scrolling leak
+      const scrollBox = document.getElementById('mock-sb-scroll-box');
+      let scrollFlagDuring = null;
+      let activeDuringScroll = null;
+      if (scrollBox) {
+        scrollBox.scrollTop = 48;
+        scrollBox.dispatchEvent(new Event('scroll', { bubbles: false }));
+        scrollFlagDuring = sb.getAttribute('data-hk-sb-scrolling');
+        if (sweepA) {
+          sweepA.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+          if (typeof TransitionEvent === 'function') {
+            sweepA.dispatchEvent(new TransitionEvent('transitionrun', { propertyName: 'background-color', bubbles: true }));
+            sweepA.dispatchEvent(new TransitionEvent('transitionend', { propertyName: 'background-color', bubbles: true }));
+          }
+        }
+        if (conv1El) conv1El.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        activeDuringScroll = conv2El ? conv2El.getAttribute('data-hk-surface') : null;
+        await new Promise((r) => setTimeout(r, 190));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }
+      const scrollFlagAfter = sb.getAttribute('data-hk-sb-scrolling');
+      const activeAfterScroll = conv2El ? conv2El.getAttribute('data-hk-surface') : null;
+      const stuckRowPillAfterScroll = Boolean(
+        (conv1El && conv1El.getAttribute('data-hk-surface') === 'sidebar-row') ||
+        (sweepA && sweepA.getAttribute('data-hk-surface') === 'sidebar-row') ||
+        (sweepB && sweepB.getAttribute('data-hk-surface') === 'sidebar-row')
+      );
+
+      // Case 7: Radix data-state="delayed-open" & hover class on active row / dark folder header must NEVER drop their surface tag
+      let activeAfterDelayedOpen = null;
+      let folderAfterDelayedOpen = null;
+      if (conv2El && folderEl) {
+        const origConv2Matches = Element.prototype.matches;
+        conv2El.matches = function (sel) { return sel === ':hover' ? true : origConv2Matches.call(this, sel); };
+        folderEl.matches = function (sel) { return sel === ':hover' ? true : origConv2Matches.call(this, sel); };
+        conv2El.setAttribute('data-state', 'delayed-open');
+        folderEl.setAttribute('data-state', 'delayed-open');
+        folderEl.classList.add('pv-hover-sim');
+        if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+        activeAfterDelayedOpen = conv2El.getAttribute('data-hk-surface');
+        folderAfterDelayedOpen = folderEl.getAttribute('data-hk-surface');
+        conv2El.removeAttribute('data-state');
+        folderEl.removeAttribute('data-state');
+        folderEl.classList.remove('pv-hover-sim');
+        delete conv2El.matches;
+        delete folderEl.matches;
+      }
+
+      // Case 8: Clicking inside [data-hk-sb-actions="1"] or clicking a non-active row with CSS :hover rim must NOT stick sidebar-active
+      let activeAfterActionClick = null;
+      let moreBtnAfterClick = null;
+      let conv1StuckAfterHoverClick = false;
+      let conv2AfterHoverClickLeave = null;
+      if (moreBtn && conv2El) {
+        moreBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        activeAfterActionClick = conv2El.getAttribute('data-hk-surface');
+        moreBtnAfterClick = moreBtn.getAttribute('data-hk-surface');
+      }
+      if (conv1El && conv2El) {
+        const origMatches = Element.prototype.matches;
+        let simHover = true;
+        const simStyle = document.createElement('style');
+        simStyle.textContent = '#mock-sb-conv-1[data-pv-sim-hover="1"] { background: rgba(255,255,255,0.06); box-shadow: 0 0 0 1px rgba(255,255,255,0.22); }';
+        document.head.appendChild(simStyle);
+        conv1El.matches = function (sel) { return sel === ':hover' ? simHover : origMatches.call(this, sel); };
+        conv1El.setAttribute('data-pv-sim-hover', '1');
+        conv1El.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        // Mouse leaves: transient pure-CSS :hover rim disappears with class/style/aria unchanged
+        simHover = false;
+        conv1El.removeAttribute('data-pv-sim-hover');
+        conv1El.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        delete conv1El.matches;
+        simStyle.remove();
+        conv1StuckAfterHoverClick = conv1El.getAttribute('data-hk-surface') === 'sidebar-active';
+        conv2AfterHoverClickLeave = conv2El.getAttribute('data-hk-surface');
+      }
+
+      // Case 9: Tall sticky header wrapper (84px, between 73..120px) still gets data-hk-surface="sidebar-sticky"
+      const tallStickyEl = document.createElement('div');
+      tallStickyEl.id = 'mock-sb-tall-sticky';
+      tallStickyEl.className = 'sticky top-0';
+      tallStickyEl.style.cssText = 'position:sticky;top:0;height:84px;flex:0 0 auto;background:#14151a;padding:8px;';
+      tallStickyEl.textContent = 'Tall Sticky Header';
+      if (scrollBox) scrollBox.prepend(tallStickyEl);
+      if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+      const tallStickySurf = tallStickyEl.getAttribute('data-hk-surface');
+      tallStickyEl.remove();
+
       // Switch selection to conv3 using ring-like box-shadow + 0.05 alpha bg (no borderTopWidth)
       if (conv2El && conv3El) {
         conv2El.style.background = '';
@@ -2840,6 +2966,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
 
       const switched2Surf = conv2El ? conv2El.getAttribute('data-hk-surface') : null;
       const switched3Surf = conv3El ? conv3El.getAttribute('data-hk-surface') : null;
+      const switched3BorderW = conv3El ? parseFloat(getComputedStyle(conv3El).borderTopWidth) : -1;
       const switchedTime3Disp = time3 ? getComputedStyle(time3).display : '';
 
       wrap.remove();
@@ -2872,8 +2999,28 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         sweepTimesVisible &&
         mutCount === 0 &&
         styleMutCount === 0 &&
+        stickySurf === 'sidebar-sticky' &&
+        !stickyHasActions &&
+        stickyAlpha >= 0.90 &&
+        stickyZ >= 5 &&
+        stickyBf === 'none' &&
+        disabledOp50BtnOp === 0 &&
+        disabledOp50Static !== '1' &&
+        scrollFlagDuring === '1' &&
+        scrollFlagAfter === null &&
+        activeDuringScroll === 'sidebar-active' &&
+        activeAfterScroll === 'sidebar-active' &&
+        !stuckRowPillAfterScroll &&
+        activeAfterDelayedOpen === 'sidebar-active' &&
+        folderAfterDelayedOpen === 'sidebar-row' &&
+        activeAfterActionClick === 'sidebar-active' &&
+        moreBtnAfterClick !== 'sidebar-active' &&
+        !conv1StuckAfterHoverClick &&
+        conv2AfterHoverClickLeave === 'sidebar-active' &&
+        tallStickySurf === 'sidebar-sticky' &&
         switched2Surf !== 'sidebar-active' &&
         switched3Surf === 'sidebar-active' &&
+        switched3BorderW === 0 &&
         switchedTime3Disp !== 'none';
 
       return {
@@ -2902,8 +3049,28 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         sweepTimesVisible,
         mutCount,
         styleMutCount,
+        stickySurf,
+        stickyHasActions,
+        stickyAlpha,
+        stickyZ,
+        stickyBf,
+        disabledOp50BtnOp,
+        disabledOp50Static,
+        scrollFlagDuring,
+        scrollFlagAfter,
+        activeDuringScroll,
+        activeAfterScroll,
+        stuckRowPillAfterScroll,
+        activeAfterDelayedOpen,
+        folderAfterDelayedOpen,
+        activeAfterActionClick,
+        moreBtnAfterClick,
+        conv1StuckAfterHoverClick,
+        conv2AfterHoverClickLeave,
+        tallStickySurf,
         switched2Surf,
         switched3Surf,
+        switched3BorderW,
         switchedTime3Disp,
       };
     }
@@ -3134,6 +3301,435 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       };
     }
 
+    function createMockSettingsModal() {
+      const backdrop = document.createElement('div');
+      backdrop.id = 'mock-settings-backdrop';
+      backdrop.style.cssText =
+        'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;' +
+        'background:rgba(0,0,0,0.56);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);';
+
+      backdrop.innerHTML =
+        '<div id="mock-settings-modal" role="dialog" aria-modal="true" style="width:900px;max-width:92vw;height:680px;max-height:86vh;display:flex;overflow:hidden;background:#0e0e12;border:1px solid #26262e;border-radius:16px;color:#f4f4f5;font-size:13px;">' +
+        '  <nav id="mock-settings-nav" style="width:224px;flex-shrink:0;display:flex;flex-direction:column;gap:6px;padding:14px 12px;background:#141418;border-right:1px solid #26262e;">' +
+        '    <div id="mock-settings-search-wrap" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;background:#1b1b22;border:1px solid #2d2d36;">' +
+        '      <span style="opacity:0.7;font-size:12px;">⌕</span>' +
+        '      <input id="mock-settings-search" type="search" class="bg-transparent" placeholder="搜索设置" value="" style="width:100%;height:100%;border:0;outline:0;background:transparent;color:#e4e4e7;font-size:12.5px;" />' +
+        '    </div>' +
+        '    <div id="mock-settings-nav-hdr" class="text-muted-foreground opacity-60" style="font-size:11px;padding:8px 8px 2px;">设置</div>' +
+        '    <button id="mock-settings-nav-general" type="button" aria-current="page" style="text-align:left;padding:7px 10px;border-radius:8px;border:0;background:#22232c;color:#ffffff;cursor:pointer;font-size:12.5px;"><span>通用</span></button>' +
+        '    <button id="mock-settings-nav-appearance" type="button" style="text-align:left;padding:7px 10px;border-radius:8px;border:0;background:transparent;color:#a1a1aa;cursor:pointer;font-size:12.5px;"><span>外观</span></button>' +
+        '    <button id="mock-settings-nav-model" type="button" style="text-align:left;padding:7px 10px;border-radius:8px;border:0;background:transparent;color:#a1a1aa;cursor:pointer;font-size:12.5px;"><span>模型</span></button>' +
+        '    <div style="margin-top:auto;padding:10px 8px 2px;border-top:1px solid #23242c;font-size:11.5px;">' +
+        '      <div style="font-weight:600;color:#f4f4f5;">baiyu</div>' +
+        '      <div class="text-zinc-400 opacity-60" style="font-size:11px;">Antigravity Pro</div>' +
+        '    </div>' +
+        '  </nav>' +
+        '  <div id="mock-settings-body" style="flex:1;overflow-y:auto;padding:22px 26px;background:#0a0a0c;display:flex;flex-direction:column;gap:16px;">' +
+        '    <div>' +
+        '      <h2 style="margin:0 0 4px;font-size:18px;font-weight:600;color:#f7f5ff;">通用</h2>' +
+        '      <p id="mock-settings-subtitle" class="text-zinc-400 opacity-60" style="margin:0;font-size:12.5px;">管理工作区布局、全局权限策略与交互输入偏好。</p>' +
+        '    </div>' +
+        '    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">' +
+        '      <div id="mock-settings-card-knowledge" role="button" aria-selected="false" style="padding:14px;min-height:92px;border-radius:12px;background:#141418;border:1px solid #282832;cursor:pointer;">' +
+        '        <div style="font-weight:600;margin-bottom:4px;">知识工作</div>' +
+        '        <p id="mock-settings-desc" class="text-muted-foreground opacity-60" style="margin:0;font-size:12px;">以对话和文档整理为核心的精简工作台。</p>' +
+        '      </div>' +
+        '      <div id="mock-settings-card-swe" role="button" aria-selected="true" class="border-blue-500 bg-blue-500/10" style="padding:14px;min-height:92px;border-radius:12px;background:rgba(59,130,246,0.14);border:1px solid rgb(59,130,246);cursor:pointer;">' +
+        '        <div style="font-weight:600;margin-bottom:4px;">软件工程</div>' +
+        '        <p class="text-muted-foreground opacity-60" style="margin:0;font-size:12px;">启用代码库工具、终端与多栏审查体验。</p>' +
+        '      </div>' +
+        '    </div>' +
+        '    <div style="display:flex;align-items:baseline;justify-content:space-between;">' +
+        '      <span style="font-weight:600;font-size:13.5px;">全局权限</span>' +
+        '      <a id="mock-settings-link" class="text-blue-400" href="javascript:void(0)" style="color:rgb(96,165,250);font-size:12px;text-decoration:none;">了解更多。</a>' +
+        '    </div>' +
+        '    <div id="mock-settings-card-perms" style="padding:14px;min-height:76px;border-radius:12px;background:#141418;border:1px solid #282832;display:flex;flex-direction:column;gap:10px;">' +
+        '      <div style="display:flex;align-items:center;justify-content:space-between;">' +
+        '        <div><div>命令审批模式</div><div class="text-zinc-400 opacity-60" style="font-size:11.5px;">控制代理执行终端命令时的确认频率</div></div>' +
+        '        <button id="mock-settings-combobox" type="button" role="combobox" aria-expanded="false" style="padding:5px 10px;border-radius:8px;background:#1e1f27;border:1px solid #323442;color:#f4f4f5;font-size:12px;cursor:pointer;">默认 ▾</button>' +
+        '      </div>' +
+        '      <div style="display:flex;align-items:center;justify-content:space-between;">' +
+        '        <div style="display:flex;align-items:center;gap:8px;"><span>已允许规则</span><span id="mock-settings-badge" style="padding:1px 7px;border-radius:999px;background:rgba(255,255,255,0.10);font-size:11px;">34</span></div>' +
+        '        <button id="mock-settings-open-btn" type="button" style="padding:5px 12px;border-radius:8px;background:#20212a;border:1px solid #343646;color:#f4f4f5;font-size:12px;cursor:pointer;">打开</button>' +
+        '      </div>' +
+        '    </div>' +
+        '    <div id="mock-settings-card-input" style="padding:14px;min-height:68px;border-radius:12px;background:#141418;border:1px solid #282832;display:flex;align-items:center;justify-content:space-between;">' +
+        '      <div><div style="font-weight:600;">输入框</div><div class="text-zinc-400 opacity-60" style="font-size:11.5px;">代理运行中提交新消息的行为</div></div>' +
+        '      <div role="radiogroup" style="display:inline-flex;gap:4px;padding:3px;border-radius:8px;background:#0e0e14;border:1px solid #282832;">' +
+        '        <button id="mock-settings-seg-active" type="button" role="radio" aria-checked="true" style="padding:4px 10px;border:0;border-radius:6px;background:rgb(59,130,246);color:#ffffff;font-size:12px;cursor:pointer;">排队等待</button>' +
+        '        <button id="mock-settings-seg-inactive" type="button" role="radio" aria-checked="false" style="padding:4px 10px;border:0;border-radius:6px;background:transparent;color:#a1a1aa;font-size:12px;cursor:pointer;">立即发送</button>' +
+        '      </div>' +
+        '    </div>' +
+        '    <div id="mock-settings-card-voice" style="padding:14px;min-height:132px;border-radius:12px;background:#141418;border:1px solid #282832;display:flex;flex-direction:column;gap:10px;">' +
+        '      <div style="display:flex;align-items:center;justify-content:space-between;">' +
+        '        <div><div style="font-weight:600;">语音模式</div><div class="text-zinc-400 opacity-60" style="font-size:11.5px;">启用低延迟语音输入与音量灵敏度</div></div>' +
+        '        <button id="mock-settings-switch" type="button" role="switch" aria-checked="true" style="width:38px;height:20px;border-radius:999px;border:0;background:rgb(59,130,246);cursor:pointer;"></button>' +
+        '      </div>' +
+        '      <div style="display:flex;align-items:center;gap:10px;">' +
+        '        <span class="text-zinc-400 opacity-60" style="font-size:12px;">灵敏度</span>' +
+        '        <input id="mock-settings-slider" type="range" min="0" max="100" value="65" style="flex:1;accent-color:rgb(59,130,246);background:rgb(59,130,246);" />' +
+        '      </div>' +
+        '      <div id="mock-settings-ta-wrap" style="border:1px solid #2b2d38;border-radius:12px;padding:8px;min-height:60px;background:#101016;">' +
+        '        <textarea id="mock-settings-textarea" style="width:100%;height:38px;border:1px solid #2b2d38;border-radius:8px;background:#141418;color:#f4f4f5;padding:4px 8px;resize:none;" placeholder="自定义语音提示词（绝不能被误标为 composer）..."></textarea>' +
+        '      </div>' +
+        '    </div>' +
+        '  </div>' +
+        '</div>';
+
+      return { backdrop };
+    }
+
+    async function runSettingsModalTest(keepMounted) {
+      const old = document.getElementById('mock-settings-backdrop');
+      if (old) old.remove();
+
+      const parseAlpha = (bg) => {
+        if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)') return 0;
+        const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        return m ? (m[4] === undefined ? 1 : parseFloat(m[4])) : 1;
+      };
+      const isStarIndigoBg = (bg) => {
+        if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)') return false;
+        const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        if (!m) return false;
+        const r = +m[1], g = +m[2], b = +m[3], a = m[4] === undefined ? 1 : parseFloat(m[4]);
+        // Star-Indigo glass fill rgb(18 16 44 / 0.80) or fallback rgba(16, 14, 38, 0.96)
+        return (b - r) >= 16 && b >= 34 && b <= 64 && a >= 0.65;
+      };
+      const isTransparent = (bg) => bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent';
+
+      const { backdrop } = createMockSettingsModal();
+      const t0 = performance.now();
+      let rafFiredBeforeTag = false;
+      requestAnimationFrame(() => { rafFiredBeforeTag = true; });
+      document.body.appendChild(backdrop);
+
+      // Assertion 0: Layer-2 Frame-0 CSS instant fallback (0ms BEFORE MO microtask even runs!)
+      const modal0ms = document.getElementById('mock-settings-modal');
+      const frame0CssBg = modal0ms ? getComputedStyle(modal0ms).backgroundColor : '';
+      const frame0CssOk = isStarIndigoBg(frame0CssBg);
+
+      // Assertion 1: 0ms microtask classification BEFORE Frame 1 / rAF (NO manual rescan!)
+      await Promise.resolve();
+      const dtMs = performance.now() - t0;
+      const taggedBeforeRaf = !rafFiredBeforeTag;
+
+      const modal = document.getElementById('mock-settings-modal');
+      const nav = document.getElementById('mock-settings-nav');
+      const body = document.getElementById('mock-settings-body');
+      const searchWrap = document.getElementById('mock-settings-search-wrap');
+      const searchInput = document.getElementById('mock-settings-search');
+      const navGeneral = document.getElementById('mock-settings-nav-general');
+      const subtitle = document.getElementById('mock-settings-subtitle');
+      const desc = document.getElementById('mock-settings-desc');
+      const cardKnowledge = document.getElementById('mock-settings-card-knowledge');
+      const cardSwe = document.getElementById('mock-settings-card-swe');
+      const cardPerms = document.getElementById('mock-settings-card-perms');
+      const link = document.getElementById('mock-settings-link');
+      const segActive = document.getElementById('mock-settings-seg-active');
+      const sw = document.getElementById('mock-settings-switch');
+      const slider = document.getElementById('mock-settings-slider');
+      const taWrap = document.getElementById('mock-settings-ta-wrap');
+      const textarea = document.getElementById('mock-settings-textarea');
+
+      const isFb =
+        document.documentElement.hasAttribute('data-glass-fallback') ||
+        document.documentElement.hasAttribute('data-resizing');
+
+      // Assertion 2: Backdrop tint only, zero Backdrop Root
+      const bdSurf = backdrop.getAttribute('data-hk-surface');
+      const bdBf = getComputedStyle(backdrop).backdropFilter;
+      const backdropOk = bdSurf === 'modal-backdrop' && bdBf === 'none';
+
+      // Assertion 3: Modal shell 5-layer L3 glass on ::before
+      const modalSurf = modal ? modal.getAttribute('data-hk-surface') : null;
+      const modalSt = modal ? getComputedStyle(modal) : null;
+      const modalHostBf = modalSt ? modalSt.backdropFilter : '';
+      const modalBeforeBf = modal ? getComputedStyle(modal, '::before').backdropFilter : '';
+      const modalAlpha = modalSt ? parseAlpha(modalSt.backgroundColor) : 0;
+      const modalHasSheen = Boolean(modalSt && modalSt.backgroundImage.includes('linear-gradient'));
+      const modalHasBevel = Boolean(modalSt && modalSt.boxShadow.includes('inset'));
+      const modalFrostOk = isFb
+        ? (modalBeforeBf === 'none' && modalAlpha >= 0.94)
+        : (modalBeforeBf.includes('blur(16px)') && modalAlpha >= 0.72 && modalAlpha <= 0.92);
+      const shellOk =
+        modalSurf === 'modal' &&
+        modalHostBf === 'none' &&
+        modalFrostOk &&
+        modalHasSheen &&
+        modalHasBevel;
+
+      // Assertion 4: Zero nested frost + modal-nav / modal-inner / modal-card + textarea composer guard
+      const navSurf = nav ? nav.getAttribute('data-hk-surface') : null;
+      const bodySurf = body ? body.getAttribute('data-hk-surface') : null;
+      const bodyBg = body ? getComputedStyle(body).backgroundColor : '';
+      const cardKnowSurf = cardKnowledge ? cardKnowledge.getAttribute('data-hk-surface') : null;
+      const cardKnowAlpha = cardKnowledge ? parseAlpha(getComputedStyle(cardKnowledge).backgroundColor) : 0;
+      const cardPermsSurf = cardPerms ? cardPerms.getAttribute('data-hk-surface') : null;
+      let nestedFrostCount = 0;
+      if (modal) {
+        const descAll = modal.querySelectorAll('*');
+        for (let i = 0; i < descAll.length; i++) {
+          const d = descAll[i];
+          if (getComputedStyle(d).backdropFilter !== 'none') nestedFrostCount++;
+          if (getComputedStyle(d, '::before').backdropFilter !== 'none') nestedFrostCount++;
+        }
+      }
+      const zeroNestedOk =
+        navSurf === 'modal-nav' &&
+        bodySurf === 'modal-inner' &&
+        isTransparent(bodyBg) &&
+        cardKnowSurf === 'modal-card' &&
+        cardKnowAlpha >= 0.25 && cardKnowAlpha <= 0.48 &&
+        cardPermsSurf === 'modal-card' &&
+        nestedFrostCount === 0;
+
+      // Assertion 5: Readability & transparent search input
+      const subSt = subtitle ? getComputedStyle(subtitle) : null;
+      const subColor = subSt ? subSt.color : '';
+      const subOp = subSt ? parseFloat(subSt.opacity) : 0;
+      const descSt = desc ? getComputedStyle(desc) : null;
+      const descColor = descSt ? descSt.color : '';
+      const descOp = descSt ? parseFloat(descSt.opacity) : 0;
+      const searchWrapSurf = searchWrap ? searchWrap.getAttribute('data-hk-surface') : null;
+      const searchSt = searchInput ? getComputedStyle(searchInput) : null;
+      const readabilityOk = Boolean(
+        subColor === 'rgb(200, 192, 235)' && subOp >= 0.88 &&
+        descColor === 'rgb(200, 192, 235)' && descOp >= 0.88 &&
+        searchWrapSurf === 'modal-input-wrap' &&
+        searchSt && isTransparent(searchSt.backgroundColor) && searchSt.color === 'rgb(247, 245, 255)'
+      );
+
+      // Assertion 6: Highlight preservation + live selection toggle
+      const navActAttr = navGeneral ? navGeneral.getAttribute('data-hk-modal-nav') : null;
+      const navActShadow = navGeneral ? getComputedStyle(navGeneral).boxShadow : '';
+      const sweSurfBefore = cardSwe ? cardSwe.getAttribute('data-hk-surface') : null;
+      const sweBorderBefore = cardSwe ? getComputedStyle(cardSwe).borderTopColor : '';
+      const sweBgBefore = cardSwe ? getComputedStyle(cardSwe).backgroundColor : '';
+      const linkColor = link ? getComputedStyle(link).color : '';
+      const segBg = segActive ? getComputedStyle(segActive).backgroundColor : '';
+      const swBg = sw ? getComputedStyle(sw).backgroundColor : '';
+      const sliderBg = slider ? getComputedStyle(slider).backgroundColor : '';
+      const sliderAccent = slider ? getComputedStyle(slider).accentColor : '';
+
+      // Toggle selection 软件工程 -> 知识工作
+      if (cardSwe && cardKnowledge) {
+        cardSwe.setAttribute('aria-selected', 'false');
+        cardSwe.className = '';
+        cardSwe.style.background = '#141418';
+        cardSwe.style.border = '1px solid #282832';
+        cardKnowledge.setAttribute('aria-selected', 'true');
+        cardKnowledge.className = 'border-blue-500 bg-blue-500/10';
+        cardKnowledge.style.background = 'rgba(59,130,246,0.14)';
+        cardKnowledge.style.border = '1px solid rgb(59,130,246)';
+      }
+      // 0ms CSS release check before MO microtask
+      const knowBorder0ms = cardKnowledge ? getComputedStyle(cardKnowledge).borderTopColor : '';
+      await Promise.resolve();
+      const knowSurfAfter = cardKnowledge ? cardKnowledge.getAttribute('data-hk-surface') : null;
+      const sweSurfAfter = cardSwe ? cardSwe.getAttribute('data-hk-surface') : null;
+
+      // Restore initial selection (软件工程 selected)
+      if (cardSwe && cardKnowledge) {
+        cardKnowledge.setAttribute('aria-selected', 'false');
+        cardKnowledge.className = '';
+        cardKnowledge.style.background = '#141418';
+        cardKnowledge.style.border = '1px solid #282832';
+        cardSwe.setAttribute('aria-selected', 'true');
+        cardSwe.className = 'border-blue-500 bg-blue-500/10';
+        cardSwe.style.background = 'rgba(59,130,246,0.14)';
+        cardSwe.style.border = '1px solid rgb(59,130,246)';
+        await Promise.resolve();
+      }
+
+      const highlightsOk = Boolean(
+        navActAttr === 'active' &&
+        navActShadow.includes('244, 220, 168') &&
+        sweSurfBefore !== 'modal-card' &&
+        sweBorderBefore === 'rgb(59, 130, 246)' &&
+        sweBgBefore.includes('59, 130, 246') &&
+        knowBorder0ms === 'rgb(59, 130, 246)' &&
+        knowSurfAfter !== 'modal-card' &&
+        sweSurfAfter === 'modal-card' &&
+        linkColor === 'rgb(96, 165, 250)' &&
+        segBg === 'rgb(59, 130, 246)' &&
+        swBg === 'rgb(59, 130, 246)' &&
+        sliderBg === 'rgb(59, 130, 246)' &&
+        sliderAccent === 'rgb(59, 130, 246)'
+      );
+
+      // Assertion 7: Secondary Radix [role="listbox"] portal over Settings (z-index: 70 > 60)
+      const lbPortal = document.createElement('div');
+      lbPortal.setAttribute('data-radix-popper-content-wrapper', '');
+      lbPortal.style.cssText = 'position:fixed;left:520px;top:360px;z-index:70;';
+      lbPortal.innerHTML =
+        '<div id="mock-settings-listbox" role="listbox" style="width:200px;background:#141418;border:1px solid #2b2d38;border-radius:10px;padding:4px;color:#f4f4f5;font-size:12.5px;">' +
+        '  <div role="option" aria-selected="true" style="padding:6px 10px;">默认</div>' +
+        '  <div role="option" aria-selected="false" style="padding:6px 10px;">严格审批</div>' +
+        '</div>';
+      const lbT0 = performance.now();
+      document.body.appendChild(lbPortal);
+      await Promise.resolve();
+      const lbDtMs = performance.now() - lbT0;
+      const lbEl = document.getElementById('mock-settings-listbox');
+      const lbSurf = lbEl ? lbEl.getAttribute('data-hk-surface') : null;
+      const lbBeforeBf = lbEl ? getComputedStyle(lbEl, '::before').backdropFilter : '';
+      const lbOk =
+        lbDtMs < 16 &&
+        lbSurf === 'popover' &&
+        (isFb ? lbBeforeBf === 'none' : lbBeforeBf.includes('blur(18px)'));
+      lbPortal.remove();
+
+      // Assertion 8: Fallback Leg 2 (data-glass-fallback) & Leg 3 (data-resizing)
+      const hadFb = document.documentElement.hasAttribute('data-glass-fallback');
+      const hadRes = document.documentElement.hasAttribute('data-resizing');
+      document.documentElement.removeAttribute('data-resizing');
+      document.documentElement.setAttribute('data-glass-fallback', '1');
+      const fbBeforeBf = modal ? getComputedStyle(modal, '::before').backdropFilter : '';
+      const fbAlpha = modal ? parseAlpha(getComputedStyle(modal).backgroundColor) : 0;
+      if (!hadFb) document.documentElement.removeAttribute('data-glass-fallback');
+      document.documentElement.setAttribute('data-resizing', '1');
+      const resBeforeBf = modal ? getComputedStyle(modal, '::before').backdropFilter : '';
+      const resAlpha = modal ? parseAlpha(getComputedStyle(modal).backgroundColor) : 0;
+      if (hadFb) document.documentElement.setAttribute('data-glass-fallback', '1');
+      else document.documentElement.removeAttribute('data-glass-fallback');
+      if (hadRes) document.documentElement.setAttribute('data-resizing', '1');
+      else document.documentElement.removeAttribute('data-resizing');
+      const fallbacksOk =
+        fbBeforeBf === 'none' &&
+        fbAlpha >= 0.94 &&
+        resBeforeBf === 'none' &&
+        resAlpha >= 0.94;
+
+      // Assertion 9: Zero mutation churn across 3 consecutive rescan() passes + composer guard after rescan
+      if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+      await Promise.resolve();
+      let mutCount = 0;
+      const mutWatch = new MutationObserver((recs) => { mutCount += recs.length; });
+      if (modal) {
+        mutWatch.observe(modal, { subtree: true, childList: true, attributes: true });
+      }
+      if (window.__hakimiTheme) {
+        window.__hakimiTheme.rescan();
+        window.__hakimiTheme.rescan();
+        window.__hakimiTheme.rescan();
+      }
+      await Promise.resolve();
+      mutWatch.disconnect();
+      const taWrapSurf = taWrap ? taWrap.getAttribute('data-hk-surface') : null;
+      const taInComposer = Boolean(textarea && textarea.closest('[data-hk-surface="composer"]'));
+      const composerGuardOk = taWrapSurf !== 'composer' && !taInComposer;
+
+      // Assertion 10: Frame-0 zero-FOUC on opacity:0 enter-animation mount & display:none->flex reveal
+      backdrop.remove();
+      // 10a. opacity:0 mount (Tailwind animate-in fade-in-0 / Framer Motion initial opacity:0)
+      const fadeMock = createMockSettingsModal();
+      fadeMock.backdrop.id = 'mock-settings-fade-backdrop';
+      fadeMock.backdrop.style.opacity = '0';
+      const fadeModalEl = fadeMock.backdrop.querySelector('#mock-settings-modal');
+      if (fadeModalEl) fadeModalEl.style.opacity = '0';
+      let fadeRafFired = false;
+      requestAnimationFrame(() => { fadeRafFired = true; });
+      document.body.appendChild(fadeMock.backdrop);
+      await Promise.resolve();
+      const fadeModalSurf = fadeModalEl ? fadeModalEl.getAttribute('data-hk-surface') : null;
+      const fadeNavSurf = fadeMock.backdrop.querySelector('#mock-settings-nav')?.getAttribute('data-hk-surface') || null;
+      const fadeCardSurf = fadeMock.backdrop.querySelector('#mock-settings-card-knowledge')?.getAttribute('data-hk-surface') || null;
+      const fadeBg = fadeModalEl ? getComputedStyle(fadeModalEl).backgroundColor : '';
+      const fadeFrame0Ok =
+        !fadeRafFired &&
+        fadeModalSurf === 'modal' &&
+        fadeNavSurf === 'modal-nav' &&
+        fadeCardSurf === 'modal-card' &&
+        isStarIndigoBg(fadeBg);
+      fadeMock.backdrop.remove();
+
+      // 10b. display:none -> flex reveal (kept-mounted modal revealed via style attribute)
+      const revMock = createMockSettingsModal();
+      revMock.backdrop.id = 'mock-settings-reveal-backdrop';
+      revMock.backdrop.style.display = 'none';
+      document.body.appendChild(revMock.backdrop);
+      await Promise.resolve();
+      const revModalEl = revMock.backdrop.querySelector('#mock-settings-modal');
+      let revRafFired = false;
+      requestAnimationFrame(() => { revRafFired = true; });
+      revMock.backdrop.style.display = 'flex';
+      await Promise.resolve();
+      const revModalSurf = revModalEl ? revModalEl.getAttribute('data-hk-surface') : null;
+      const revNavSurf = revMock.backdrop.querySelector('#mock-settings-nav')?.getAttribute('data-hk-surface') || null;
+      const revCardSurf = revMock.backdrop.querySelector('#mock-settings-card-knowledge')?.getAttribute('data-hk-surface') || null;
+      const revBg = revModalEl ? getComputedStyle(revModalEl).backgroundColor : '';
+      const revealFrame0Ok =
+        !revRafFired &&
+        revModalSurf === 'modal' &&
+        revNavSurf === 'modal-nav' &&
+        revCardSurf === 'modal-card' &&
+        isStarIndigoBg(revBg);
+      revMock.backdrop.remove();
+
+      if (keepMounted) {
+        document.body.appendChild(backdrop);
+        await Promise.resolve();
+      } else if (window.__hakimiTheme) {
+        window.__hakimiTheme.rescan();
+      }
+
+      const frame0ZeroFoucOk =
+        frame0CssOk &&
+        taggedBeforeRaf &&
+        isStarIndigoBg(modalSt ? modalSt.backgroundColor : '') &&
+        fadeFrame0Ok &&
+        revealFrame0Ok;
+
+      const ok =
+        dtMs < 16 &&
+        frame0ZeroFoucOk &&
+        backdropOk &&
+        shellOk &&
+        zeroNestedOk &&
+        composerGuardOk &&
+        readabilityOk &&
+        highlightsOk &&
+        lbOk &&
+        fallbacksOk &&
+        mutCount === 0;
+
+      return {
+        ok,
+        dtMs: Number(dtMs.toFixed(2)),
+        frame0CssOk,
+        frame0CssBg,
+        taggedBeforeRaf,
+        fadeFrame0Ok,
+        revealFrame0Ok,
+        bdSurf,
+        bdBf,
+        modalSurf,
+        modalAlpha: Number(modalAlpha.toFixed(3)),
+        modalHostBf,
+        modalBeforeBf,
+        navSurf,
+        bodySurf,
+        cardKnowSurf,
+        cardKnowAlpha: Number(cardKnowAlpha.toFixed(3)),
+        nestedFrostCount,
+        taWrapSurf,
+        subColor,
+        searchWrapSurf,
+        navActAttr,
+        sweSurfBefore,
+        knowBorder0ms,
+        knowSurfAfter,
+        sweSurfAfter,
+        lbDtMs: Number(lbDtMs.toFixed(2)),
+        lbSurf,
+        lbBeforeBf,
+        fbAlpha: Number(fbAlpha.toFixed(3)),
+        resAlpha: Number(resAlpha.toFixed(3)),
+        mutCount,
+      };
+    }
+
     async function runStabilitySelfTest() {
       const outEl = document.getElementById('stability-result');
       const noiseEl = document.getElementById('stability-noise');
@@ -3251,6 +3847,8 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const convSwitchRes = await runConversationSwitchZeroFlashTest();
       // Symmetrical floating Markdown table card (zero nested frost, zero DOM churn).
       const tableRes = await runTableCardTest();
+      // Settings modal 5-layer L3 frosted glass + zero nested frost + highlight preservation regression.
+      const settingsRes = await runSettingsModalTest(false);
 
       const panelOk = document.getElementById('mock-chat-panel')?.getAttribute('data-hk-surface') === 'stage';
       const utilAllOk = utilityStates.every(Boolean);
@@ -3262,7 +3860,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const frostedCount = document.querySelectorAll('[data-hk-surface="ai-prose"][data-hk-frost="1"]').length;
       const frostCapOk = frostedCount > 0 && frostedCount <= 6;
 
-      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && sidebarActiveRes.ok && queueRes.ok && convSwitchRes.ok && tableRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
+      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && sidebarActiveRes.ok && queueRes.ok && convSwitchRes.ok && tableRes.ok && settingsRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
         document.title = 'STABLE';
         if (outEl) {
           outEl.classList.add('show');
@@ -3275,6 +3873,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             '\nqueue_bar=PASS(surf=' + queueRes.qSurf + '@' + queueRes.dtMs + 'ms,alpha=' + queueRes.qAlpha + ',beforeBf=' + queueRes.qBeforeBf + ',inner=' + queueRes.innerSurf + '@' + queueRes.innerBg + ',hint=' + queueRes.hintColor + '@' + queueRes.hintOp + ')' +
             '\nconv_switch=PASS(dt=' + convSwitchRes.dtMs + 'ms,twFade=' + convSwitchRes.twFadeBgImg + ',inlineFade=' + convSwitchRes.inlineFadeSurf + '/' + convSwitchRes.inlineFadeBgImg + ',stage=' + convSwitchRes.stageSurf + ',bubble=' + convSwitchRes.bubbleSurf + ',comp=' + convSwitchRes.compSurf + ',compBf=' + convSwitchRes.compBeforeBf + ')' +
             '\ntable_card=PASS(surf=' + tableRes.surf + ',radius=' + tableRes.borderRadius + ',backdrop=' + tableRes.backdropFilter + ',overflowX=' + tableRes.overflowX + ',margin=' + tableRes.marginLeft + '/' + tableRes.marginRight + ',beforeBf=' + tableRes.beforeBackdropFilter + ',mut=' + tableRes.mutCount + '/style=' + tableRes.styleMutCount + ')' +
+            '\nsettings_modal=PASS(dt=' + settingsRes.dtMs + 'ms,bd=' + settingsRes.bdSurf + '/' + settingsRes.bdBf + ',modal=' + settingsRes.modalSurf + '@' + settingsRes.modalAlpha + ',beforeBf=' + settingsRes.modalBeforeBf + ',nested=' + settingsRes.nestedFrostCount + ',card=' + settingsRes.cardKnowSurf + '@' + settingsRes.cardKnowAlpha + ',lb=' + settingsRes.lbSurf + '@' + settingsRes.lbDtMs + 'ms,fb=' + settingsRes.fbAlpha + '/' + settingsRes.resAlpha + ',mut=' + settingsRes.mutCount + ')' +
             '\nright_sidebar=PASS(rightPaneLeft=' + diagOpen.rightPaneLeft + ',rightRectLeft=' + Math.round(rightRect.left) + ',decorRight=' + Math.round(decorRect.right) + ',heroRight=' + Math.round(heroRect.right) + ',clearance=' + (diagOpen.rightPaneLeft - Math.round(heroRect.right)) + 'px,closedOk=' + closedRightOk + ',posRel=' + panePosRel + ',z0=' + paneZ0 + ',fallback=' + isFallbackActive + ',paneBg=' + paneBg + ',hostBf=' + paneHostBf + ',beforeBf=' + paneBeforeBf + ')' +
             '\ncustom_header=PASS(surf=' + customRes.surf + ',subSurf=' + customRes.subSurf + ',topChrome=' + customRes.topChromeSurf + ',alpha=' + customRes.alpha + ',hostBf=' + customRes.hostBf + ',beforeBf=' + customRes.beforeBf + ',fallback=' + customRes.isFb + ',mutedColor=' + customRes.mutedZincColor + ',mutedOp=' + customRes.mutedZincOpacity + ',codeShadow=' + customRes.cardCodeShadow + ')' +
             '\nsubagent_split=PASS(mainChatRight=' + subRes.mainChatRight + ',decorRight=' + subRes.decorRight + ',heroRight=' + subRes.heroRight + ',subPane=' + subRes.subPaneSurf + ',subCompBeforeBf=' + subRes.subCompBeforeBf + ',hdrMatch=' + (subRes.leftHdrBg === subRes.rightHdrBg) + ',overview=' + subRes.ovSurf + '@' + subRes.ovDtMs + 'ms,ovRole=' + subRes.ovRole + ',ovAriaModal=' + subRes.ovAriaModal + ',ovInner=' + subRes.ovInnerSurf + '/' + subRes.ovInnerBg + ',ovSubs=' + subRes.ovCustomSurf + '+' + subRes.ovSwarmSurf + ',ovTip=' + subRes.ovTooltip + ')' +
@@ -3299,6 +3898,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           !queueRes.ok ? ('queue_bar=' + JSON.stringify(queueRes)) : '',
           !convSwitchRes.ok ? ('conv_switch=' + JSON.stringify(convSwitchRes)) : '',
           !tableRes.ok ? ('table_card=' + JSON.stringify(tableRes)) : '',
+          !settingsRes.ok ? ('settings_modal=' + JSON.stringify(settingsRes)) : '',
           !rightSidebarOk ? ('right_sidebar=' + JSON.stringify({ closedRightOk, rightPaneLeft: diagOpen.rightPaneLeft, rightLeft: rightRect && Math.round(rightRect.left), decorRight: decorRect && Math.round(decorRect.right), heroRight: heroRect && Math.round(heroRect.right), rightOpen: diagOpen.rightOpen, panePosRel, paneZ0, paneHostBf, paneBeforeBf, paneBg, isFallbackActive })) : '',
           !customRes.ok ? ('custom_header=' + JSON.stringify(customRes)) : '',
           !subRes.ok ? ('subagent_split=' + JSON.stringify(subRes)) : '',
@@ -3406,6 +4006,17 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           if (outEl) {
             outEl.classList.add('show');
             outEl.textContent = (r.ok ? 'MODEL_PASS ' : 'MODEL_FAIL ') + JSON.stringify(r);
+          }
+        });
+      } else if (location.search.includes('settings_view=1')) {
+        runSettingsModalTest(true);
+      } else if (location.search.includes('settings_test=1')) {
+        runSettingsModalTest(false).then((r) => {
+          const outEl = document.getElementById('stability-result');
+          document.title = r.ok ? 'SETTINGS_MODAL_PASS' : 'SETTINGS_MODAL_FAIL';
+          if (outEl) {
+            outEl.classList.add('show');
+            outEl.textContent = (r.ok ? 'SETTINGS_MODAL_PASS ' : 'SETTINGS_MODAL_FAIL ') + JSON.stringify(r);
           }
         });
       } else if (location.search.includes('popover_test=1')) {
