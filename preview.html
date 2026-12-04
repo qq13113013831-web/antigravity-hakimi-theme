@@ -728,13 +728,13 @@
                     <tr>
                       <td>主聊天</td>
                       <td><code>@pc</code></td>
-                      <td>L2 · <code>blur(18px)</code></td>
+                      <td>L2 · <code>blur(10px)</code></td>
                       <td>宽屏对照与长回复</td>
                     </tr>
                     <tr>
                       <td>侧边分栏</td>
                       <td><code>agy --pane</code></td>
-                      <td>pane · <code>blur(24px)</code></td>
+                      <td>pane · <code>blur(12px)</code></td>
                       <td>子智能体与终端</td>
                     </tr>
                     <tr>
@@ -788,11 +788,11 @@
 
           <div class="pv-msg-row ai">
             <div id="mock-long-ai-reply" class="prose pv-ai-reply" data-role="assistant">
-              <p>这是一段高度超过 <strong>0.6vh</strong> 的长 AI 回复（v6.5 星轨晶透 L2 五层真毛玻璃）。背后星轨、星环与主角光晕经 <code>::before</code> 的 <code>blur(18px) saturate(1.45) brightness(1.16)</code> 透出明亮柔和的乳霜光感。</p>
+              <p>这是一段高度超过 <strong>0.6vh</strong> 的长 AI 回复（v6.5 星轨晶透 L2 五层真毛玻璃）。背后星轨、星环与主角光晕经 <code>::before</code> 的 <code>blur(10px) saturate(1.26) brightness(1.04)</code> 透出明亮柔和的乳霜光感。</p>
               <ul>
-                <li>五层晶透配方：通透星轨底色 <code>rgba(28,25,68,0.39)</code>（悬停 <code>0.48</code>）+ 锐利薰衣草顶部高光 + <code>::before</code> 18px 亮霜 + 0.42 亮边内釉与深浮影。</li>
+                <li>五层晶透配方：通透星轨底色 <code>rgba(24,21,58,0.46)</code>（悬停 <code>0.56</code>）+ 锐利薰衣草顶部高光 + <code>::before</code> 10px 亮霜 + 0.42 亮边内釉与深浮影。</li>
                 <li>内嵌代码块（<code>&gt; 290px</code>）严格禁用 <code>backdrop-filter</code>（防嵌套洗白），维持 <code>rgba(14,12,34,0.84)</code> 清晰等宽阅读体验。</li>
-                <li>视口/最近 <code>&lt;= 6</code> 张 AI 卡动态上限 + 三条回退腿（<code>@supports</code> / <code>[data-glass-fallback]</code> / <code>[data-resizing]</code>）全覆盖。</li>
+                <li>视口 <code>&lt;= 4</code> 张 AI 卡动态上限 + 三条回退腿（<code>@supports</code> / <code>[data-glass-fallback]</code> / <code>[data-resizing]</code>）全覆盖。</li>
               </ul>
               <div class="pv-code-wrap">
                 <div class="pv-code-head">
@@ -827,7 +827,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           <div id="mock-composer" class="pv-composer">
             <textarea role="combobox" placeholder="底部浮动输入框：保留五层 L2 真毛玻璃（::before 挂载，宿主 backdrop-filter: none）..."></textarea>
             <div class="pv-composer-bar">
-              <span>Star-Indigo Crystal L2 Glass · ::before mounted · #1c1944 α=0.39 · blur(18px)</span>
+              <span>Star-Indigo Crystal L2 Glass · ::before mounted · #18153a α=0.46 · blur(14px)</span>
               <span>Ctrl+Alt+Shift+H 诊断</span>
             </div>
           </div>
@@ -949,9 +949,9 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       '</g></svg>';
     window.__HK_BOKEH_HTML_JSON__ =
       '<div class="hk-bokeh-layer">' +
-      '<div class="hk-bokeh" style="left:8cqw;top:38cqh;width:4.4cqh;height:4.4cqh;background:rgba(143,139,232,0.18);"></div>' +
-      '<div class="hk-bokeh" style="left:60cqw;top:12cqh;width:3.8cqh;height:3.8cqh;background:rgba(237,213,162,0.18);"></div>' +
-      '<div class="hk-bokeh" style="right:6cqw;top:52cqh;width:5.0cqh;height:5.0cqh;background:rgba(232,150,220,0.18);"></div>' +
+      '<div class="hk-bokeh" style="left:8cqw;top:38cqh;width:5.4cqh;height:5.4cqh;background:radial-gradient(circle, rgba(143,139,232,0.18) 0%, rgba(143,139,232,0.07) 38%, transparent 72%);"></div>' +
+      '<div class="hk-bokeh" style="left:60cqw;top:12cqh;width:4.8cqh;height:4.8cqh;background:radial-gradient(circle, rgba(237,213,162,0.18) 0%, rgba(237,213,162,0.07) 38%, transparent 72%);"></div>' +
+      '<div class="hk-bokeh" style="right:6cqw;top:52cqh;width:6.0cqh;height:6.0cqh;background:radial-gradient(circle, rgba(232,150,220,0.18) 0%, rgba(232,150,220,0.07) 38%, transparent 72%);"></div>' +
       '</div>';
     window.__HK_FRAME_SVG_JSON__ =
       '<svg class="hk-svg-frame" xmlns="http://www.w3.org/2000/svg">' +
@@ -1631,8 +1631,8 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             setSubagentOpen(false);
           }
 
-          const paneBfOk = isFb ? subPaneBeforeBf === 'none' : subPaneBeforeBf.includes('blur(24px)');
-          const ovBfOk = isFb ? ovBeforeBf === 'none' : ovBeforeBf.includes('blur(18px)');
+          const paneBfOk = isFb ? subPaneBeforeBf === 'none' : subPaneBeforeBf.includes('blur(12px)');
+          const ovBfOk = isFb ? ovBeforeBf === 'none' : ovBeforeBf.includes('blur(14px)');
           const heroLockedOk =
             Math.round(decorRect.right) <= Math.round(subSepRect.left) + 1 &&
             Math.round(heroRect.right) <= Math.round(subSepRect.left) - 14;
@@ -1895,7 +1895,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       if (!hadRes) document.documentElement.removeAttribute('data-resizing');
 
       const isFb = hadFb || hadRes;
-      const frostOk = isFb ? beforeBf === 'none' : (beforeBf.includes('blur(18px)') && beforeBf.includes('brightness(0.94)') && alpha >= 0.66);
+      const frostOk = isFb ? beforeBf === 'none' : (beforeBf.includes('blur(14px)') && beforeBf.includes('brightness(0.94)') && alpha >= 0.66);
       const ok =
         surf === 'prompt' &&
         posRel === '1' &&
@@ -2009,7 +2009,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
                 document.documentElement.hasAttribute('data-resizing');
               const ttBfOk = isFb
                 ? ttBeforeBf === 'none'
-                : (ttBeforeBf.includes('blur(26px)') && ttBeforeBf.includes('brightness(0.92)'));
+                : (ttBeforeBf.includes('blur(16px)') && ttBeforeBf.includes('brightness(0.92)'));
               ttWrap.remove();
 
               // Step 4: mount plain-DOM hover card (NO role="tooltip", NO data-radix-*, plain body > div) at 0ms
@@ -2030,7 +2030,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
                 const plainMutedOp = plainMutedEl ? parseFloat(getComputedStyle(plainMutedEl).opacity) : 0;
                 const plainBfOk = isFb
                   ? plainBeforeBf === 'none'
-                  : (plainBeforeBf.includes('blur(26px)') && plainBeforeBf.includes('brightness(0.92)'));
+                  : (plainBeforeBf.includes('blur(16px)') && plainBeforeBf.includes('brightness(0.92)'));
                 plainCard.remove();
 
                 resolve({
@@ -2158,7 +2158,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             document.documentElement.hasAttribute('data-resizing');
           const bfOk = isFb
             ? beforeBf === 'none'
-            : (beforeBf.includes('blur(18px)') && beforeBf.includes('brightness(0.94)'));
+            : (beforeBf.includes('blur(14px)') && beforeBf.includes('brightness(0.94)'));
 
           const unselRow = document.getElementById('mock-model-row-0');
           const selRow = document.getElementById('mock-model-row-3');
@@ -2306,13 +2306,31 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         theme.rescan();
         await paneAnimNextFrame();
         const shellClosedState = readPaneAnimState(shell);
-        const shellEnd = waitForAnimTransition(shell, 1800);
+        const closedWidthA = parseFloat(decorEl.style.getPropertyValue('--hk-chat-width')) || (window.innerWidth - shellClosedState.sidebarRight);
+        const closedHeroHA = heroEl.getBoundingClientRect().height;
+        const expectedFinalWidthA = closedWidthA - 360;
+        let activeA = true;
+        const midSamplesA = [];
+        const shellEnd = waitForAnimTransition(shell, 1800).then(() => { activeA = false; });
+        const trackA = () => {
+          const w = parseFloat(decorEl.style.getPropertyValue('--hk-chat-width'));
+          const p = parseFloat(decorEl.style.getPropertyValue('--hk-right-open-p') || '0');
+          const hh = heroEl.getBoundingClientRect().height;
+          if (Number.isFinite(w)) midSamplesA.push({ w, p, hh });
+          if (activeA) requestAnimationFrame(trackA);
+        };
         shell.classList.add('open');
+        requestAnimationFrame(trackA);
         await shellEnd;
         // Give the transitionend settle rAF + geometry sync two frames; no chat click.
         await paneAnimNextFrame();
         await new Promise((resolve) => setTimeout(resolve, 90));
         const a = readPaneAnimState(shell);
+        const midTrackA = {
+          samples: midSamplesA.length,
+          midWidth: midSamplesA.some((s) => s.w < closedWidthA - 15 && s.w > expectedFinalWidthA + 15),
+          midProg: midSamplesA.some((s) => s.p > 0.02 && s.p < 0.98 && s.hh < closedHeroHA - 2),
+        };
 
         shell.remove();
         shell = null;
@@ -2330,20 +2348,42 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         theme.rescan();
         await paneAnimNextFrame();
         const drawerClosedState = readPaneAnimState(drawer);
-        const drawerEnd = waitForAnimTransition(drawer, 1800);
+        const closedWidthB = parseFloat(decorEl.style.getPropertyValue('--hk-chat-width')) || (window.innerWidth - drawerClosedState.sidebarRight);
+        const closedHeroHB = heroEl.getBoundingClientRect().height;
+        const expectedFinalWidthB = closedWidthB - 360;
+        let activeB = true;
+        const midSamplesB = [];
+        const drawerEnd = waitForAnimTransition(drawer, 1800).then(() => { activeB = false; });
+        const trackB = () => {
+          const w = parseFloat(decorEl.style.getPropertyValue('--hk-chat-width'));
+          const p = parseFloat(decorEl.style.getPropertyValue('--hk-right-open-p') || '0');
+          const hh = heroEl.getBoundingClientRect().height;
+          if (Number.isFinite(w)) midSamplesB.push({ w, p, hh });
+          if (activeB) requestAnimationFrame(trackB);
+        };
         drawer.classList.add('open');
+        requestAnimationFrame(trackB);
         await drawerEnd;
         await paneAnimNextFrame();
         await new Promise((resolve) => setTimeout(resolve, 90));
         const b = readPaneAnimState(drawer);
+        const midTrackB = {
+          samples: midSamplesB.length,
+          midWidth: midSamplesB.some((s) => s.w < closedWidthB - 15 && s.w > expectedFinalWidthB + 15),
+          midProg: midSamplesB.some((s) => s.p > 0.02 && s.p < 0.98 && s.hh < closedHeroHB - 2),
+        };
 
         const ok =
           clicks === 0 &&
           shellClosedState.rightOpenAttr !== '1' &&
           drawerClosedState.rightOpenAttr !== '1' &&
+          midTrackA.midWidth &&
+          midTrackA.midProg &&
+          midTrackB.midWidth &&
+          midTrackB.midProg &&
           a.ok &&
           b.ok;
-        return { ok, clicks, a, b, shellClosedState, drawerClosedState };
+        return { ok, clicks, a, b, midTrackA, midTrackB, shellClosedState, drawerClosedState };
       } finally {
         if (shell) shell.remove();
         if (drawer) drawer.remove();
@@ -2518,7 +2558,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const fallbackActive = document.documentElement.hasAttribute('data-glass-fallback');
       const frostBlurOk = fallbackActive
         ? (resizeAiBf === 'none' && resizeComposerBf === 'none')
-        : (resizeAiBf.includes('blur(18px)') && resizeComposerBf.includes('blur(18px)'));
+        : (resizeAiBf.includes('blur(10px)') && resizeComposerBf.includes('blur(14px)'));
 
       // Cleanup: unwrap the chat panel, rescan to purge stamps.
       parent.insertBefore(panel, wrapper);
@@ -2695,7 +2735,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const isFb = hadFb || hadRes;
       const maxFrostOk = isFb
         ? (maxBeforeBf === 'none' && maxAlpha >= 0.90)
-        : (maxBeforeBf.includes('blur(28px)') && maxAlpha >= 0.85 && maxAlpha <= 0.92);
+        : (maxBeforeBf.includes('blur(12px)') && maxAlpha >= 0.85 && maxAlpha <= 0.92);
       const z20Ok =
         z20Surf === null &&
         z20MaxFlag === null &&
@@ -2716,7 +2756,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           restoreMaxFlag === null &&
           (isFb
             ? (restoreBeforeBf === 'none' && restoreAlpha >= 0.90)
-            : (restoreBeforeBf.includes('blur(24px)') && restoreAlpha >= 0.64 && restoreAlpha <= 0.72))
+            : (restoreBeforeBf.includes('blur(12px)') && restoreAlpha >= 0.64 && restoreAlpha <= 0.72))
         );
 
       return {
@@ -2752,6 +2792,223 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       };
     }
 
+    async function runInlineCommentPaneTest(keepMounted) {
+      const rightEl = document.getElementById('mock-native-right-sidebar');
+      const sidebarEl = document.querySelector('aside.pv-sidebar');
+      const mainCompEl = document.getElementById('mock-composer');
+      if (!rightEl || !sidebarEl || !mainCompEl || !window.__hakimiTheme) {
+        return { ok: false, reason: 'missing-inline-comment-deps' };
+      }
+
+      const prevMode = rightModeIdx;
+      const parseAlpha = (bg) => {
+        const m = String(bg || '').match(/rgba?\(\d+,\s*\d+,\s*\d+(?:,\s*([\d.]+))?\)/);
+        return m ? (m[1] === undefined ? 1 : parseFloat(m[1])) : 0;
+      };
+
+      const buildCommentCard = (id, leftPx, topPx) => {
+        const card = document.createElement('div');
+        card.id = id;
+        card.style.cssText =
+          'position:absolute;left:' + leftPx + 'px;top:' + topPx + 'px;z-index:40;' +
+          'width:min(360px, calc(100% - 16px));padding:12px;border-radius:12px;border:1px solid #2e2e36;' +
+          'background:#18181b;box-shadow:0 12px 32px rgba(0,0,0,0.55);';
+        card.innerHTML =
+          '<div class="mock-comment-body" style="background:#18181b;display:flex;flex-direction:column;gap:10px;">' +
+          '  <textarea placeholder="留下评论" style="width:100%;height:64px;padding:8px;border-radius:8px;border:1px solid #323442;background:#111116;color:#eef3ff;resize:none;"></textarea>' +
+          '  <div style="display:flex;justify-content:flex-end;gap:8px;">' +
+          '    <button type="button" style="padding:4px 10px;border-radius:6px;background:transparent;color:#c8c0eb;border:1px solid #323442;">取消</button>' +
+          '    <button type="button" class="bg-blue-600 text-white" style="padding:4px 12px;border-radius:6px;background:#2563eb;color:#ffffff;border:0;">添加注释</button>' +
+          '  </div>' +
+          '</div>';
+        return card;
+      };
+
+      applyRightSidebarMode(0);
+      window.__hakimiTheme.rescan();
+      const sbRight = Math.round(sidebarEl.getBoundingClientRect().right);
+
+      // (1) Image 1: Maximized right .md viewer pane with 预览 | 原始数据 + floating inline comment card
+      //     positioned further LEFT than the centered main chat composer!
+      const maxMdPane = document.createElement('div');
+      maxMdPane.id = 'mock-max-md-viewer';
+      maxMdPane.style.cssText =
+        'position:fixed;left:' + (sbRight + 1) + 'px;right:0;top:44px;bottom:0;z-index:15;' +
+        'display:flex;flex-direction:column;background:rgb(17, 17, 20);overflow:hidden;';
+      maxMdPane.innerHTML =
+        '<div style="height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:rgb(17, 17, 20);border-bottom:1px solid #262834;">' +
+        '  <span>51电子时钟新手上手指导书.md</span>' +
+        '  <div role="tablist" style="display:flex;gap:6px;">' +
+        '    <button type="button" role="tab" aria-selected="true">预览</button>' +
+        '    <button type="button" role="tab" aria-selected="false">原始数据</button>' +
+        '  </div>' +
+        '</div>' +
+        '<div id="mock-max-md-body" style="position:relative;flex:1;padding:24px 36px;background:rgb(13, 13, 17);overflow:auto;">' +
+        '  <div id="mock-max-md-prose" class="prose">' +
+        '    <h2>一、硬件准备与引脚说明</h2>' +
+        '    <p>本指导书面向零基础同学，按顺序完成焊接与固件烧录。</p>' +
+        '    <ul><li>STC89C52RC 单片机与 11.0592MHz 晶振</li><li>DS1302 实时时钟芯片与纽扣电池</li></ul>' +
+        '    <table><thead><tr><th>引脚</th><th>功能</th></tr></thead><tbody><tr><td>P0</td><td>数码管段选</td></tr></tbody></table>' +
+        '  </div>' +
+        '</div>';
+      rootAppEl.appendChild(maxMdPane);
+      // Exercise the real async MutationObserver microtask BEFORE rescan() so a freshly mounted
+      // maximized .md pane can never be hijacked into transparent `stage` by fastClassifyChatSubtree!
+      await Promise.resolve();
+      const maxPanePreScanSurf = maxMdPane.getAttribute('data-hk-surface');
+      window.__hakimiTheme.rescan();
+
+      const maxMdBody = document.getElementById('mock-max-md-body');
+      const maxMdProse = document.getElementById('mock-max-md-prose');
+      const tMaxComment = performance.now();
+      const maxComment = buildCommentCard('mock-max-inline-comment', 24, 180);
+      maxMdBody.appendChild(maxComment);
+      await Promise.resolve();
+      const maxCommentDtMs = Math.round(performance.now() - tMaxComment);
+      const maxCommentInstantSurf = maxComment.getAttribute('data-hk-surface');
+
+      window.__hakimiTheme.rescan();
+
+      const maxPaneSurf = maxMdPane.getAttribute('data-hk-surface');
+      const maxPaneFlag = maxMdPane.getAttribute('data-hk-pane-max');
+      const maxChatPane = maxMdPane.getAttribute('data-hk-chat-pane');
+      const maxPaneAlpha = Number(parseAlpha(getComputedStyle(maxMdPane).backgroundColor).toFixed(3));
+      const maxMdProseSurf = maxMdProse.getAttribute('data-hk-surface');
+      const maxCommentSurf = maxComment.getAttribute('data-hk-surface');
+      const maxCommentPosRel = maxComment.getAttribute('data-hk-pos-rel');
+      const maxCommentZ0 = maxComment.getAttribute('data-hk-z0');
+      const maxCommentInnerSurf = maxComment.querySelector('.mock-comment-body')?.getAttribute('data-hk-surface') || null;
+      const maxCommentAlpha = Number(parseAlpha(getComputedStyle(maxComment).backgroundColor).toFixed(3));
+      const maxCommentHostBf = getComputedStyle(maxComment).backdropFilter;
+      const maxCommentBeforeBf = getComputedStyle(maxComment, '::before').backdropFilter;
+      const mainCompSurfWhileMax = mainCompEl.getAttribute('data-hk-surface');
+
+      // Mechanism B guard: even if underlying main chat composer is temporarily hidden/unmounted,
+      // maximized .md pane with open inline comment card MUST keep pane + pane-max!
+      const prevMainDisp = mainCompEl.style.display;
+      mainCompEl.style.display = 'none';
+      window.__hakimiTheme.rescan();
+      const maxPaneSurfNoMain = maxMdPane.getAttribute('data-hk-surface');
+      const maxPaneFlagNoMain = maxMdPane.getAttribute('data-hk-pane-max');
+      const maxChatPaneNoMain = maxMdPane.getAttribute('data-hk-chat-pane');
+      const maxCommentSurfNoMain = maxComment.getAttribute('data-hk-surface');
+      mainCompEl.style.display = prevMainDisp;
+
+      if (!keepMounted) {
+        maxMdPane.remove();
+        window.__hakimiTheme.rescan();
+      }
+
+      // (2) Image 2: Non-maximized split right .md viewer pane + inline comment card + Monaco raw editor guard
+      const splitMdWrap = document.createElement('div');
+      splitMdWrap.id = 'mock-split-md-wrap';
+      splitMdWrap.style.cssText = 'position:relative;margin-top:8px;padding:10px;background:#12131a;border-radius:8px;';
+      splitMdWrap.innerHTML =
+        '<div role="tablist" style="display:flex;gap:6px;margin-bottom:8px;">' +
+        '  <button type="button" role="tab" aria-selected="true">预览</button>' +
+        '  <button type="button" role="tab" aria-selected="false">原始数据</button>' +
+        '</div>' +
+        '<div id="mock-split-md-prose" class="prose">' +
+        '  <h3>二、常见问题排查</h3>' +
+        '  <ul><li>检查晶振焊点是否虚焊</li><li>确认串口驱动 CH340 已安装</li></ul>' +
+        '</div>' +
+        '<div class="monaco-editor" style="margin-top:8px;height:60px;border:1px solid #2b2d38;border-radius:10px;background:#111116;">' +
+        '  <textarea id="mock-monaco-ta" style="width:100%;height:40px;background:transparent;border:0;color:#eef3ff;"></textarea>' +
+        '</div>';
+      const rightBody = document.getElementById('pv-native-right-body');
+      rightBody.appendChild(splitMdWrap);
+      const splitComment = buildCommentCard('mock-split-inline-comment', 8, 120);
+      splitMdWrap.appendChild(splitComment);
+      await Promise.resolve();
+      window.__hakimiTheme.rescan();
+
+      const splitPaneSurf = rightEl.getAttribute('data-hk-surface');
+      const splitPaneMax = rightEl.getAttribute('data-hk-pane-max');
+      const splitChatPane = rightEl.getAttribute('data-hk-chat-pane');
+      const splitMdProseEl = document.getElementById('mock-split-md-prose');
+      const splitMdProseSurf = splitMdProseEl ? splitMdProseEl.getAttribute('data-hk-surface') : null;
+      const splitCommentSurf = splitComment.getAttribute('data-hk-surface');
+      const splitCommentAlpha = Number(parseAlpha(getComputedStyle(splitComment).backgroundColor).toFixed(3));
+      const splitCommentHostBf = getComputedStyle(splitComment).backdropFilter;
+      const splitCommentBeforeBf = getComputedStyle(splitComment, '::before').backdropFilter;
+      const splitSubmitBtn = splitComment.querySelector('button.bg-blue-600');
+      const splitSubmitBg = splitSubmitBtn ? getComputedStyle(splitSubmitBtn).backgroundColor : '';
+      const monacoWrapSurf = document.getElementById('mock-monaco-ta')?.parentElement?.getAttribute('data-hk-surface') || null;
+      const mainCompSurfAfterSplit = mainCompEl.getAttribute('data-hk-surface');
+
+      if (!keepMounted) {
+        splitMdWrap.remove();
+        applyRightSidebarMode(prevMode);
+        window.__hakimiTheme.rescan();
+      }
+
+      const maxOk =
+        maxPanePreScanSurf !== 'stage' &&
+        maxCommentInstantSurf === 'comment' &&
+        maxPaneSurf === 'pane' &&
+        maxPaneFlag === '1' &&
+        maxChatPane === null &&
+        maxPaneAlpha >= 0.85 &&
+        maxMdProseSurf === null &&
+        maxCommentSurf === 'comment' &&
+        maxCommentPosRel === null &&
+        maxCommentZ0 === null &&
+        maxCommentInnerSurf === 'comment-inner' &&
+        maxCommentAlpha >= 0.92 &&
+        maxCommentHostBf === 'none' &&
+        maxCommentBeforeBf === 'none' &&
+        mainCompSurfWhileMax === 'composer' &&
+        maxPaneSurfNoMain === 'pane' &&
+        maxPaneFlagNoMain === '1' &&
+        maxChatPaneNoMain === null &&
+        maxCommentSurfNoMain === 'comment';
+
+      const splitOk =
+        splitPaneSurf === 'pane' &&
+        splitPaneMax === null &&
+        splitChatPane === null &&
+        splitMdProseSurf === null &&
+        splitCommentSurf === 'comment' &&
+        splitCommentAlpha >= 0.92 &&
+        splitCommentHostBf === 'none' &&
+        splitCommentBeforeBf === 'none' &&
+        splitSubmitBg === 'rgb(37, 99, 235)' &&
+        (monacoWrapSurf === 'code' || monacoWrapSurf === null) &&
+        mainCompSurfAfterSplit === 'composer';
+
+      return {
+        ok: maxOk && splitOk,
+        maxPanePreScanSurf,
+        maxCommentDtMs,
+        maxCommentInstantSurf,
+        maxPaneSurf,
+        maxPaneFlag,
+        maxChatPane,
+        maxPaneAlpha,
+        maxMdProseSurf,
+        maxCommentSurf,
+        maxCommentPosRel,
+        maxCommentZ0,
+        maxCommentInnerSurf,
+        maxCommentAlpha,
+        maxCommentHostBf,
+        maxCommentBeforeBf,
+        maxPaneSurfNoMain,
+        maxPaneFlagNoMain,
+        splitPaneSurf,
+        splitChatPane,
+        splitMdProseSurf,
+        splitCommentSurf,
+        splitCommentAlpha,
+        splitCommentHostBf,
+        splitCommentBeforeBf,
+        splitSubmitBg,
+        monacoWrapSurf,
+        mainCompSurfWhileMax,
+        mainCompSurfAfterSplit,
+      };
+    }
+
     async function runSidebarActiveTest() {
       const sb = document.querySelector('aside.pv-sidebar');
       if (!sb) return { ok: false, reason: 'no-sidebar' };
@@ -2761,13 +3018,13 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       wrap.style.cssText = 'display:flex;flex-direction:column;gap:2px;margin-top:6px;';
       wrap.innerHTML =
         '<div id="mock-sb-scroll-box" style="max-height:180px;overflow-y:auto;position:relative;display:flex;flex-direction:column;gap:2px;">' +
-        '  <div id="mock-sb-sticky-hdr" class="sticky top-0" style="position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:4px 10px;height:28px;background:#14151a;color:#c6d2eb;font-size:12px;">' +
+        '  <div id="mock-sb-sticky-hdr" class="sticky top-0" style="flex-shrink:0;position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:4px 10px;height:28px;background:#14151a;color:#c6d2eb;font-size:12px;">' +
         '    <span>项目 v</span>' +
         '    <div style="display:flex;gap:4px;"><button type="button" style="background:transparent;border:0;color:inherit;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" style="background:transparent;border:0;color:inherit;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M4 6h16"/></svg></button></div>' +
         '  </div>' +
-        '  <div id="mock-sb-folder" aria-expanded="true" style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:#1a1b22;color:#e4e4e7;font-size:12.5px;">antigravity_workplace</div>' +
-        '  <div id="mock-sb-conv-1" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>CLI 选项UI优化设计</span><span id="mock-sb-conv-1-time" class="text-muted">36m</span></div>' +
-        '  <div id="mock-sb-conv-2" style="position:relative;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(34,38,58,0.72);border:1px solid rgba(255,255,255,0.16);color:#ffffff;font-size:12.5px;overflow:hidden;">' +
+        '  <div id="mock-sb-folder" aria-expanded="true" style="flex-shrink:0;display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:#1a1b22;color:#e4e4e7;font-size:12.5px;">antigravity_workplace</div>' +
+        '  <div id="mock-sb-conv-1" style="flex-shrink:0;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>CLI 选项UI优化设计</span><span id="mock-sb-conv-1-time" class="text-muted">36m</span></div>' +
+        '  <div id="mock-sb-conv-2" style="flex-shrink:0;position:relative;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(34,38,58,0.72);border:1px solid rgba(255,255,255,0.16);color:#ffffff;font-size:12.5px;overflow:hidden;">' +
         '    <span id="mock-sb-conv-2-title" style="white-space:nowrap;overflow:hidden;flex:1;min-width:0;">CLI 选项UI优化设计 超长标题验证</span>' +
         '    <span id="mock-sb-conv-2-time" class="text-muted">19h</span>' +
         '    <div id="mock-sb-conv-2-actions" style="position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;gap:2px;padding-left:22px;padding-right:4px;background-color:#1f1f24;background-image:linear-gradient(90deg,transparent,rgb(31,31,36) 28%,rgb(31,31,36));">' +
@@ -2775,8 +3032,8 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         '      <button id="mock-sb-conv-2-more" type="button" aria-expanded="false" style="background:#202026;border:0;color:#fff;padding:2px;"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2v20"/></svg></button>' +
         '    </div>' +
         '  </div>' +
-        '  <div id="mock-sb-conv-3" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>界面应用毛玻璃材质</span><span id="mock-sb-conv-3-time" class="text-muted">1d</span></div>' +
-        '  <div id="mock-sb-disabled-op50-row" style="position:relative;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;overflow:hidden;">' +
+        '  <div id="mock-sb-conv-3" style="flex-shrink:0;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;"><span>界面应用毛玻璃材质</span><span id="mock-sb-conv-3-time" class="text-muted">1d</span></div>' +
+        '  <div id="mock-sb-disabled-op50-row" style="flex-shrink:0;position:relative;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;color:#a1a1aa;font-size:12.5px;overflow:hidden;">' +
         '    <span style="white-space:nowrap;overflow:hidden;flex:1;min-width:0;">Disabled Opacity-50 Guard Row</span>' +
         '    <span class="text-muted">2d</span>' +
         '    <div id="mock-sb-disabled-op50-actions" class="opacity-0 group-hover:opacity-100" style="position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;gap:2px;padding-left:22px;padding-right:4px;opacity:0;background-color:#1f1f24;">' +
@@ -3175,7 +3432,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             document.documentElement.hasAttribute('data-resizing');
           const frostOk = isFb
             ? qBeforeBf === 'none'
-            : (qBeforeBf.includes('blur(18px)') && Math.abs(qAlpha - 0.46) < 0.04);
+            : (qBeforeBf.includes('blur(14px)') && Math.abs(qAlpha - 0.46) < 0.04);
 
           const ok =
             dtMs < 16 &&
@@ -3266,7 +3523,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             document.documentElement.hasAttribute('data-resizing');
           const compFrostOk = isFb
             ? compBeforeBf === 'none'
-            : compBeforeBf.includes('blur(18px)');
+            : compBeforeBf.includes('blur(14px)');
 
           const ok =
             dtMs < 16 &&
@@ -3298,6 +3555,154 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             bubbleSurf,
             compSurf,
             compBeforeBf,
+          });
+        });
+      });
+    }
+
+    // Regression: sidebar scroll + conversation switch click -> full-width center chat panel
+    // (right sidebar closed, carrying data-panel) mounting utility-class (non-.prose) AI reply
+    // blocks (<p>, <ul>, <h3>) + programmatic chat auto-scroll MUST tag ai-prose + frost at 0ms
+    // (before rAF) with zero bare-text flash, zero scroll-deferral, and zero false pane-anim.
+    function runConversationSwitchFlashTest() {
+      return new Promise((resolve) => {
+        const host = document.querySelector('.pv-center-host');
+        const origPanel = document.getElementById('mock-chat-panel');
+        const sidebar = document.querySelector('aside.pv-sidebar');
+        const convBtn = sidebar ? sidebar.querySelector('.pv-side-item:nth-of-type(2)') : null;
+        if (!host || !origPanel || !sidebar || !convBtn || !window.__hakimiTheme) {
+          return resolve({ ok: false, reason: 'missing-conv-switch-flash-deps' });
+        }
+
+        const prevMode = rightModeIdx;
+        const origDisplay = origPanel.style.display;
+        applyRightSidebarMode(1); // closed right sidebar so center panel spans right >= vw - 24
+        window.__hakimiTheme.rescan();
+
+        // 1. Simulate active sidebar scroll immediately prior to clicking a conversation
+        sidebar.dispatchEvent(new Event('scroll', { bubbles: false }));
+        const scrollAttrBeforeClick = document.documentElement.getAttribute('data-hk-scrolling');
+
+        // 2. Click conversation row in sidebar -> must clear stale data-hk-scrolling synchronously
+        convBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        const scrollAttrAfterClick = document.documentElement.getAttribute('data-hk-scrolling');
+
+        origPanel.style.display = 'none';
+
+        // 3. Mount a full-width 50-turn center chat panel (with data-panel + color transition + <header><h3>)
+        //    containing utility-class (non-.prose) AI replies (<p>, <ul>, <h3>) + fire programmatic auto-scroll
+        let historyHtml = '';
+        for (let k = 1; k <= 49; k++) {
+          historyHtml +=
+            '<div style="display:flex;flex-direction:column;gap:8px;">' +
+            '  <div style="display:flex;justify-content:flex-end;">' +
+            '    <div data-role="user" style="background:#1f2028;border-radius:16px;padding:8px 12px;max-width:420px;color:#f4f4f5;font-size:12.5px;"><p style="margin:0;">历史用户消息 #' + k + '</p></div>' +
+            '  </div>' +
+            '  <div style="display:flex;justify-content:flex-start;width:100%;">' +
+            '    <div class="flex flex-col gap-1" style="max-width:680px;width:100%;color:#f4f4f5;font-size:13px;"><p style="margin:0;">历史 utility AI 回复 #' + k + '（用于验证 >320 节点长会话底端成框与不误伤用户气泡）。</p></div>' +
+            '  </div>' +
+            '</div>';
+        }
+        const switched = document.createElement('section');
+        switched.id = 'mock-swf-chat-panel';
+        switched.className = 'chat-panel';
+        switched.setAttribute('data-panel', 'chat-center');
+        switched.style.cssText =
+          'position:relative;width:100%;height:100%;min-height:65vh;' +
+          'display:flex;flex-direction:column;overflow:hidden;' +
+          'background:#0b0b0e;border-radius:12px;border:1px solid #222222;transition:background-color 200ms ease;';
+        switched.innerHTML =
+          '<header id="mock-swf-header" style="height:40px;padding:0 18px;display:flex;align-items:center;border-bottom:1px solid #222222;">' +
+          '  <h3 id="mock-swf-title" style="margin:0;font-size:14px;font-weight:600;color:#eef3ff;">会话标题（绝不能被误标 ai-prose）</h3>' +
+          '</header>' +
+          '<div id="mock-swf-scroll" style="flex:1;overflow-y:auto;padding:18px 22px;display:flex;flex-direction:column;gap:14px;">' +
+          historyHtml +
+          '  <div style="display:flex;justify-content:flex-end;">' +
+          '    <div id="mock-swf-user" data-role="user" style="background:#1f2028;border-radius:16px;padding:10px 14px;max-width:480px;color:#f4f4f5;font-size:13px;"><p style="margin:0;">切换会话测试 #50：右侧栏关闭 + 纯 utility AI 回复 0ms 成框</p></div>' +
+          '  </div>' +
+          '  <div style="display:flex;justify-content:flex-start;width:100%;">' +
+          '    <div id="mock-swf-util-ai" class="flex flex-col gap-2" style="max-width:720px;width:100%;color:#f4f4f5;font-size:13.5px;line-height:1.65;">' +
+          '      <h3 style="margin:0;font-size:15px;font-weight:600;">切换会话 0ms 零卡顿毛玻璃框验证</h3>' +
+          '      <p style="margin:0;">这是不带 prose 或 markdown 类名的纯 utility 结构 AI 回复正文，切换会话并触发程序自动滚底后，必须在第 0ms 微任务（rAF 前）就完成 ai-prose 标记与毛玻璃成框。</p>' +
+          '      <ul style="margin:0;padding-left:18px;">' +
+          '        <li>bounded Pass 4b 同步覆盖纯 utility 正文块</li>' +
+          '        <li>侧栏点击立即清除残留滚动态，程序滚底不阻塞 syncProseFrostCap</li>' +
+          '      </ul>' +
+          '    </div>' +
+          '  </div>' +
+          '</div>' +
+          '<div style="padding:12px 22px 16px;">' +
+          '  <div id="mock-swf-composer" style="background:#16171d;border:1px solid #2a2a32;border-radius:14px;padding:10px 12px;min-height:68px;max-width:760px;margin:0 auto;">' +
+          '    <textarea style="width:100%;height:32px;background:transparent;border:0;color:#f4f4f5;resize:none;" placeholder="切换会话后的底部输入框..."></textarea>' +
+          '  </div>' +
+          '</div>';
+        const t0 = performance.now();
+        host.appendChild(switched);
+
+        const swScroll = document.getElementById('mock-swf-scroll');
+        if (swScroll) {
+          swScroll.scrollTop = swScroll.scrollHeight;
+          swScroll.dispatchEvent(new Event('scroll', { bubbles: false }));
+        }
+
+        // 4. Assert at 0ms microtask (BEFORE rAF, NO manual rescan()!)
+        Promise.resolve().then(() => {
+          const dtMs = performance.now() - t0;
+          const utilAi = document.getElementById('mock-swf-util-ai');
+          const user50 = document.getElementById('mock-swf-user');
+          const hdrEl = document.getElementById('mock-swf-header');
+          const titleH3 = document.getElementById('mock-swf-title');
+          const proseCard = utilAi ? (utilAi.getAttribute('data-hk-surface') === 'ai-prose' ? utilAi : utilAi.closest('[data-hk-surface="ai-prose"]')) : null;
+          const aiSurf = proseCard ? proseCard.getAttribute('data-hk-surface') : (utilAi ? utilAi.getAttribute('data-hk-surface') : null);
+          const aiFrost = proseCard ? proseCard.getAttribute('data-hk-frost') : null;
+          const aiBeforeBf = proseCard ? getComputedStyle(proseCard, '::before').backdropFilter : '';
+          const user50Surf = user50 ? user50.getAttribute('data-hk-surface') : null;
+          const user50InProse = Boolean(user50 && user50.closest('[data-hk-surface="ai-prose"]'));
+          const hdrInProse = Boolean((hdrEl && hdrEl.getAttribute('data-hk-surface') === 'ai-prose') || (titleH3 && titleH3.closest('[data-hk-surface="ai-prose"]')));
+          const stageSurf = switched.getAttribute('data-hk-surface');
+          const scrollAttrAfterAutoScroll = document.documentElement.getAttribute('data-hk-scrolling');
+          const paneAnimAttr = document.documentElement.getAttribute('data-hk-pane-anim');
+
+          const isFb =
+            document.documentElement.hasAttribute('data-glass-fallback') ||
+            document.documentElement.hasAttribute('data-resizing');
+          const frostBfOk = isFb
+            ? aiBeforeBf === 'none'
+            : aiBeforeBf.includes('blur(');
+
+          const ok =
+            dtMs < 50 &&
+            scrollAttrBeforeClick === '1' &&
+            scrollAttrAfterClick === null &&
+            scrollAttrAfterAutoScroll === null &&
+            paneAnimAttr === null &&
+            stageSurf === 'stage' &&
+            user50Surf === 'bubble' &&
+            !user50InProse &&
+            !hdrInProse &&
+            aiSurf === 'ai-prose' &&
+            aiFrost === '1' &&
+            frostBfOk;
+
+          switched.remove();
+          origPanel.style.display = origDisplay;
+          applyRightSidebarMode(prevMode);
+          if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+
+          resolve({
+            ok,
+            dtMs: Number(dtMs.toFixed(2)),
+            scrollAttrBeforeClick,
+            scrollAttrAfterClick,
+            scrollAttrAfterAutoScroll,
+            paneAnimAttr,
+            stageSurf,
+            user50Surf,
+            user50InProse,
+            hdrInProse,
+            aiSurf,
+            aiFrost,
+            aiBeforeBf,
           });
         });
       });
@@ -3499,6 +3904,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       // Assertion 3: Modal shell 5-layer L3 glass on ::before
       const modalSurf = modal ? modal.getAttribute('data-hk-surface') : null;
       const modalSt = modal ? getComputedStyle(modal) : null;
+      const modalBg = modalSt ? modalSt.backgroundColor : '';
       const modalHostBf = modalSt ? modalSt.backdropFilter : '';
       const modalBeforeBf = modal ? getComputedStyle(modal, '::before').backdropFilter : '';
       const modalAlpha = modalSt ? parseAlpha(modalSt.backgroundColor) : 0;
@@ -3506,7 +3912,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const modalHasBevel = Boolean(modalSt && modalSt.boxShadow.includes('inset'));
       const modalFrostOk = isFb
         ? (modalBeforeBf === 'none' && modalAlpha >= 0.94)
-        : (modalBeforeBf.includes('blur(16px)') && modalAlpha >= 0.72 && modalAlpha <= 0.92);
+        : (modalBeforeBf.includes('blur(12px)') && modalAlpha >= 0.72 && modalAlpha <= 0.92);
       const shellOk =
         modalSurf === 'modal' &&
         modalHostBf === 'none' &&
@@ -3632,7 +4038,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const lbOk =
         lbDtMs < 16 &&
         lbSurf === 'popover' &&
-        (isFb ? lbBeforeBf === 'none' : lbBeforeBf.includes('blur(18px)'));
+        (isFb ? lbBeforeBf === 'none' : lbBeforeBf.includes('blur(14px)'));
       lbPortal.remove();
 
       // Assertion 8: Fallback Leg 2 (data-glass-fallback) & Leg 3 (data-resizing)
@@ -3732,7 +4138,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const frame0ZeroFoucOk =
         frame0CssOk &&
         taggedBeforeRaf &&
-        isStarIndigoBg(modalSt ? modalSt.backgroundColor : '') &&
+        isStarIndigoBg(modalBg) &&
         fadeFrame0Ok &&
         revealFrame0Ok;
 
@@ -3785,6 +4191,173 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       };
     }
 
+    // Regression: newly mounted or 0->420px animated right sidebar must receive
+    // `data-hk-surface="pane"` + `pane-inner` synchronously at 0ms (Frame 0, zero native black flash),
+    // engage `[data-hk-pane-anim="1"]` during slide, and clear it cleanly on settle.
+    async function runRightPaneFrame0PerfTest() {
+      const root = document.getElementById('root');
+      const theme = window.__hakimiTheme;
+      const decorEl = document.querySelector('#hakimi-theme-stage .hk-chat-decor-frame');
+      if (!root || !theme || !decorEl) return { ok: false, reason: 'missing-runtime' };
+      const wasClosed = root.classList.contains('right-closed');
+      const wasSub = root.classList.contains('subagent-open');
+      let freshPane = null;
+      let slideShell = null;
+      try {
+        root.classList.remove('subagent-open');
+        root.classList.add('right-closed');
+        theme.rescan();
+        await paneAnimNextFrame();
+        await new Promise((r) => setTimeout(r, 80));
+
+        // (1) Fresh DOM mount (no click, no manual rescan) -> 0ms microtask Frame-0 check
+        freshPane = document.createElement('div');
+        freshPane.id = 'pv-frame0-fresh-pane';
+        freshPane.style.cssText =
+          'position:fixed;top:44px;right:0;bottom:0;width:420px;z-index:26;background:#101116;border-left:1px solid #26262e;display:flex;flex-direction:column;';
+        freshPane.innerHTML =
+          '<div id="pv-frame0-fresh-inner" style="flex:1;background:#101116;padding:12px;">' +
+          '<input type="text" placeholder="搜索或输入 URL" /><div>审查 · 打开文件 · 终端 · 浏览器 · 后台任务</div></div>';
+        root.appendChild(freshPane);
+        await Promise.resolve();
+        await Promise.resolve();
+        const freshInner = document.getElementById('pv-frame0-fresh-inner');
+        const freshSurf0 = freshPane.getAttribute('data-hk-surface');
+        const freshInnerSurf0 = freshInner ? freshInner.getAttribute('data-hk-surface') : null;
+        const freshBg0 = getComputedStyle(freshPane).backgroundColor;
+        const freshInnerBg0 = freshInner ? getComputedStyle(freshInner).backgroundColor : '';
+        const freshOk =
+          freshSurf0 === 'pane' &&
+          freshInnerSurf0 === 'pane-inner' &&
+          freshBg0 !== 'rgb(16, 17, 22)' &&
+          freshInnerBg0 === 'rgba(0, 0, 0, 0)';
+        freshPane.remove();
+        freshPane = null;
+        theme.rescan();
+        await paneAnimNextFrame();
+        await new Promise((r) => setTimeout(r, 60));
+
+        // (2) Animated width 0 -> 420px slide -> 0ms pane tag, pane-anim engages, and clears after settle
+        slideShell = document.createElement('div');
+        slideShell.id = 'pv-frame0-slide-shell';
+        slideShell.style.cssText =
+          'position:fixed;top:44px;right:0;bottom:0;width:0px;overflow:hidden;z-index:26;background:#101116;transition:width 220ms ease;';
+        slideShell.innerHTML =
+          '<div id="pv-frame0-slide-inner" style="width:420px;height:100%;background:#101116;padding:12px;">' +
+          '<input type="text" placeholder="搜索或输入 URL" /><div>审查 · 打开文件 · 终端</div></div>';
+        root.appendChild(slideShell);
+        slideShell.getBoundingClientRect();
+        await paneAnimNextFrame();
+        await new Promise((r) => setTimeout(r, 60));
+
+        const endP = waitForAnimTransition(slideShell, 1500);
+        slideShell.style.width = '420px';
+        await Promise.resolve();
+        await Promise.resolve();
+        const slideInner = document.getElementById('pv-frame0-slide-inner');
+        const slideSurf0 = slideShell.getAttribute('data-hk-surface');
+        const slideInnerSurf0 = slideInner ? slideInner.getAttribute('data-hk-surface') : null;
+        const slideBg0 = getComputedStyle(slideShell).backgroundColor;
+        await paneAnimNextFrame();
+        const midAnimAttr = document.documentElement.getAttribute('data-hk-pane-anim');
+        await endP;
+        await paneAnimNextFrame();
+        await new Promise((r) => setTimeout(r, 120));
+        const settledAnimAttr = document.documentElement.getAttribute('data-hk-pane-anim');
+        const settledState = readPaneAnimState(slideShell);
+        const slideOk =
+          slideSurf0 === 'pane' &&
+          slideInnerSurf0 === 'pane-inner' &&
+          slideBg0 !== 'rgb(16, 17, 22)' &&
+          midAnimAttr === '1' &&
+          settledAnimAttr === null &&
+          settledState.ok;
+
+        return {
+          ok: freshOk && slideOk,
+          freshSurf0,
+          freshInnerSurf0,
+          freshBg0,
+          freshInnerBg0,
+          slideSurf0,
+          slideInnerSurf0,
+          slideBg0,
+          midAnimAttr,
+          settledAnimAttr,
+          settledDecorRight: settledState.decorRight,
+          settledPaneLeft: settledState.paneLeft,
+        };
+      } finally {
+        if (freshPane) freshPane.remove();
+        if (slideShell) slideShell.remove();
+        root.classList.toggle('subagent-open', wasSub);
+        root.classList.toggle('right-closed', wasClosed);
+        theme.rescan();
+        await paneAnimNextFrame();
+        await new Promise((r) => setTimeout(r, 60));
+      }
+    }
+
+    async function runPerfOptimizationTest() {
+      const chatScrollEl = document.querySelector('.pv-chat-scroll');
+      const stage = document.getElementById('hakimi-theme-stage');
+      const heroUnit = stage ? stage.querySelector('.hk-hero-unit') : null;
+      const bokehEl = stage ? stage.querySelector('.hk-bokeh') : null;
+      const heroCanvas = stage ? stage.querySelector('.hk-hero') : null;
+      const aiCard = document.querySelector('[data-hk-surface="ai-prose"][data-hk-frost="1"]');
+      const comp = document.getElementById('mock-composer');
+      if (!window.__hakimiTheme || !chatScrollEl || !stage || !heroUnit || !aiCard || !comp) {
+        return { ok: false, reason: 'missing-perf-targets' };
+      }
+
+      const t0 = performance.now();
+      window.__hakimiTheme.rescan();
+      const rescanMs = Number((performance.now() - t0).toFixed(2));
+
+      chatScrollEl.dispatchEvent(new Event('scroll', { bubbles: false }));
+      const scrollAttr = document.documentElement.getAttribute('data-hk-scrolling');
+      const pausedDuringScroll = getComputedStyle(heroUnit).animationPlayState;
+      await new Promise((r) => setTimeout(r, 220));
+      const settledAttr = document.documentElement.getAttribute('data-hk-scrolling');
+
+      const animateMotionCount = stage.querySelectorAll('animateMotion').length;
+      const bokehFilter = bokehEl ? getComputedStyle(bokehEl).filter : 'none';
+      const heroFilter = heroCanvas ? getComputedStyle(heroCanvas).filter : 'none';
+
+      const prevMode = window.__hakimiTheme.getState().perfMode || 'balanced';
+      window.__hakimiTheme.setPerfMode('lite');
+      const liteAiBf = getComputedStyle(aiCard, '::before').backdropFilter;
+      const liteCompBf = getComputedStyle(comp, '::before').backdropFilter;
+      window.__hakimiTheme.setPerfMode(prevMode);
+
+      const isFb =
+        document.documentElement.hasAttribute('data-glass-fallback') ||
+        document.documentElement.hasAttribute('data-resizing');
+      const ok =
+        rescanMs < 50 &&
+        scrollAttr === '1' &&
+        pausedDuringScroll === 'paused' &&
+        settledAttr === null &&
+        animateMotionCount === 0 &&
+        bokehFilter === 'none' &&
+        heroFilter === 'none' &&
+        liteAiBf === 'none' &&
+        (isFb ? liteCompBf === 'none' : liteCompBf.includes('blur(14px)'));
+
+      return {
+        ok,
+        rescanMs,
+        scrollAttr,
+        pausedDuringScroll,
+        settledAttr,
+        animateMotionCount,
+        bokehFilter,
+        heroFilter,
+        liteAiBf,
+        liteCompBf,
+      };
+    }
+
     async function runStabilitySelfTest() {
       const outEl = document.getElementById('stability-result');
       const noiseEl = document.getElementById('stability-noise');
@@ -3833,7 +4406,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         document.documentElement.hasAttribute('data-resizing');
       const paneBeforeOk = isFallbackActive
         ? paneBeforeBf === 'none'
-        : paneBeforeBf.includes('blur(24px)');
+        : paneBeforeBf.includes('blur(12px)');
 
       const rightSidebarOk = Boolean(
         closedRightOk &&
@@ -3894,16 +4467,25 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const modelRes = await runModelSelectorReadabilityTest(false);
       // Maximized right pane + z-20 pointer-events-none sibling overlay regression.
       const maxPaneRes = runMaximizedRightPaneTest(false);
+      // Inline Markdown/diff comment card inside maximized + split right panes regression.
+      const inlineCommentRes = await runInlineCommentPaneTest(false);
       // Left sidebar real-Antigravity active conversation highlight + switch cleanup regression.
       const sidebarActiveRes = await runSidebarActiveTest();
       // Queued messages bar (docked above composer) L2 frosted glass regression.
       const queueRes = await runQueuedMessagesTest();
       // Conversation-switch zero-flash regression (Layer 1 CSS + Layer 2 0ms MO fast-path).
       const convSwitchRes = await runConversationSwitchZeroFlashTest();
+      // Conversation-switch utility-class AI prose + programmatic auto-scroll 0ms frost regression.
+      const convSwitchFlashRes = await runConversationSwitchFlashTest();
       // Symmetrical floating Markdown table card (zero nested frost, zero DOM churn).
       const tableRes = await runTableCardTest();
       // Settings modal 5-layer L3 frosted glass + zero nested frost + highlight preservation regression.
       const settingsRes = await runSettingsModalTest(false);
+      // Right-pane Frame-0 zero-black-flash + pane-anim lifecycle regression.
+      const rightPaneFrame0Res = await runRightPaneFrame0PerfTest();
+
+      // Performance optimization regression: scroll pause, rescan speed, zero non-composited stage filters, Lite mode
+      const perfRes = await runPerfOptimizationTest();
 
       const panelOk = document.getElementById('mock-chat-panel')?.getAttribute('data-hk-surface') === 'stage';
       const utilAllOk = utilityStates.every(Boolean);
@@ -3913,28 +4495,32 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         longAiEl?.getAttribute('data-hk-frost') === '1' &&
         !longAiEl.hasAttribute('data-hk-latest');
       const frostedCount = document.querySelectorAll('[data-hk-surface="ai-prose"][data-hk-frost="1"]').length;
-      const frostCapOk = frostedCount > 0 && frostedCount <= 6;
+      const frostCapOk = frostedCount > 0 && frostedCount <= 4;
 
-      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && sidebarActiveRes.ok && queueRes.ok && convSwitchRes.ok && tableRes.ok && settingsRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
+      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && inlineCommentRes.ok && sidebarActiveRes.ok && queueRes.ok && convSwitchRes.ok && convSwitchFlashRes.ok && tableRes.ok && settingsRes.ok && rightPaneFrame0Res.ok && perfRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
         document.title = 'STABLE';
         if (outEl) {
           outEl.classList.add('show');
           outEl.textContent =
             'STABLE\nscans=10 diffs=0 panel=stage utility_ai_prose=10/10 long_ai_no_latest=true frosted_ai_cards=' +
-            frostedCount + '/6 popover_instant=PASS(menu=' + popRes.dtMs + 'ms,sub=' + popRes.subDtMs + 'ms,tt=' + popRes.ttDtMs + 'ms,plainTt=' + popRes.plainDtMs + 'ms,plainPos=' + popRes.plainPos + ',plainPosRel=' + popRes.plainPosRel + ',plainBeforeBf=' + popRes.plainBeforeBf + ',plainMuted=' + popRes.plainMutedColor + '@' + popRes.plainMutedOp + ',subSurf=' + popRes.subSurf + ',innerRow=' + popRes.innerRowSurf + ')' +
+            frostedCount + '/4 popover_instant=PASS(menu=' + popRes.dtMs + 'ms,sub=' + popRes.subDtMs + 'ms,tt=' + popRes.ttDtMs + 'ms,plainTt=' + popRes.plainDtMs + 'ms,plainPos=' + popRes.plainPos + ',plainPosRel=' + popRes.plainPosRel + ',plainBeforeBf=' + popRes.plainBeforeBf + ',plainMuted=' + popRes.plainMutedColor + '@' + popRes.plainMutedOp + ',subSurf=' + popRes.subSurf + ',innerRow=' + popRes.innerRowSurf + ')' +
+            '\nperf_opt=PASS(rescan=' + perfRes.rescanMs + 'ms,scrollAttr=' + perfRes.scrollAttr + ',paused=' + perfRes.pausedDuringScroll + ',settled=' + perfRes.settledAttr + ',animMotion=' + perfRes.animateMotionCount + ',bokehFilter=' + perfRes.bokehFilter + ',heroFilter=' + perfRes.heroFilter + ',liteAiBf=' + perfRes.liteAiBf + ',liteCompBf=' + perfRes.liteCompBf + ')' +
             '\nmodel_selector=PASS(bgAlpha=' + modelRes.bgAlpha + ',unsel=' + modelRes.unselColor + ',sel=' + modelRes.selColor + ',selBgAlpha=' + modelRes.selBgAlpha + ',check=' + modelRes.checkColor + ',beforeBf=' + modelRes.beforeBf + ')' +
             '\nmax_pane=PASS(surf=' + maxPaneRes.maxSurf + ',flag=' + maxPaneRes.maxFlag + ',alpha=' + maxPaneRes.maxAlpha + ',beforeBf=' + maxPaneRes.maxBeforeBf + ',z20Surf=' + maxPaneRes.z20Surf + ',z20Bg=' + maxPaneRes.z20Bg + ',fresh=' + maxPaneRes.freshSurf + '/' + maxPaneRes.freshMaxFlag + ',restoreAlpha=' + maxPaneRes.restoreAlpha + ')' +
+            '\ninline_comment=PASS(dt=' + inlineCommentRes.maxCommentDtMs + 'ms,maxPane=' + inlineCommentRes.maxPaneSurf + '/' + inlineCommentRes.maxPaneFlag + '@' + inlineCommentRes.maxPaneAlpha + ',maxChat=' + inlineCommentRes.maxChatPane + ',maxComment=' + inlineCommentRes.maxCommentSurf + '@' + inlineCommentRes.maxCommentAlpha + ',splitPane=' + inlineCommentRes.splitPaneSurf + ',splitChat=' + inlineCommentRes.splitChatPane + ',splitProse=' + inlineCommentRes.splitMdProseSurf + ',splitComment=' + inlineCommentRes.splitCommentSurf + '@' + inlineCommentRes.splitCommentAlpha + ',monaco=' + inlineCommentRes.monacoWrapSurf + ')' +
             '\nsidebar_active=PASS(folder=' + sidebarActiveRes.folderSurf + ',conv2=' + sidebarActiveRes.conv2Surf + ',title=' + sidebarActiveRes.title2Color + ',time=' + sidebarActiveRes.time2Color + ',switched=' + sidebarActiveRes.switched2Surf + '->' + sidebarActiveRes.switched3Surf + ')' +
             '\nqueue_bar=PASS(surf=' + queueRes.qSurf + '@' + queueRes.dtMs + 'ms,alpha=' + queueRes.qAlpha + ',beforeBf=' + queueRes.qBeforeBf + ',inner=' + queueRes.innerSurf + '@' + queueRes.innerBg + ',hint=' + queueRes.hintColor + '@' + queueRes.hintOp + ')' +
             '\nconv_switch=PASS(dt=' + convSwitchRes.dtMs + 'ms,twFade=' + convSwitchRes.twFadeBgImg + ',inlineFade=' + convSwitchRes.inlineFadeSurf + '/' + convSwitchRes.inlineFadeBgImg + ',stage=' + convSwitchRes.stageSurf + ',bubble=' + convSwitchRes.bubbleSurf + ',comp=' + convSwitchRes.compSurf + ',compBf=' + convSwitchRes.compBeforeBf + ')' +
+            '\nconv_switch_flash=PASS(dt=' + convSwitchFlashRes.dtMs + 'ms,stage=' + convSwitchFlashRes.stageSurf + ',ai=' + convSwitchFlashRes.aiSurf + ',frost=' + convSwitchFlashRes.aiFrost + ',bf=' + convSwitchFlashRes.aiBeforeBf + ',scroll=' + convSwitchFlashRes.scrollAttrBeforeClick + '->' + convSwitchFlashRes.scrollAttrAfterClick + '->' + convSwitchFlashRes.scrollAttrAfterAutoScroll + ',paneAnim=' + convSwitchFlashRes.paneAnimAttr + ')' +
             '\ntable_card=PASS(surf=' + tableRes.surf + ',radius=' + tableRes.borderRadius + ',backdrop=' + tableRes.backdropFilter + ',overflowX=' + tableRes.overflowX + ',margin=' + tableRes.marginLeft + '/' + tableRes.marginRight + ',beforeBf=' + tableRes.beforeBackdropFilter + ',mut=' + tableRes.mutCount + '/style=' + tableRes.styleMutCount + ')' +
             '\nsettings_modal=PASS(dt=' + settingsRes.dtMs + 'ms,bd=' + settingsRes.bdSurf + '/' + settingsRes.bdBf + ',modal=' + settingsRes.modalSurf + '@' + settingsRes.modalAlpha + ',beforeBf=' + settingsRes.modalBeforeBf + ',nested=' + settingsRes.nestedFrostCount + ',card=' + settingsRes.cardKnowSurf + '@' + settingsRes.cardKnowAlpha + ',lb=' + settingsRes.lbSurf + '@' + settingsRes.lbDtMs + 'ms,fb=' + settingsRes.fbAlpha + '/' + settingsRes.resAlpha + ',mut=' + settingsRes.mutCount + ')' +
+            '\nright_pane_frame0=PASS(fresh=' + rightPaneFrame0Res.freshSurf0 + '/' + rightPaneFrame0Res.freshInnerSurf0 + '@' + rightPaneFrame0Res.freshBg0 + ',slide=' + rightPaneFrame0Res.slideSurf0 + '/' + rightPaneFrame0Res.slideInnerSurf0 + ',midAnim=' + rightPaneFrame0Res.midAnimAttr + ',settledAnim=' + rightPaneFrame0Res.settledAnimAttr + ',decor=' + rightPaneFrame0Res.settledDecorRight + '<=' + (rightPaneFrame0Res.settledPaneLeft + 1) + ')' +
             '\nright_sidebar=PASS(rightPaneLeft=' + diagOpen.rightPaneLeft + ',rightRectLeft=' + Math.round(rightRect.left) + ',decorRight=' + Math.round(decorRect.right) + ',heroRight=' + Math.round(heroRect.right) + ',clearance=' + (diagOpen.rightPaneLeft - Math.round(heroRect.right)) + 'px,closedOk=' + closedRightOk + ',posRel=' + panePosRel + ',z0=' + paneZ0 + ',fallback=' + isFallbackActive + ',paneBg=' + paneBg + ',hostBf=' + paneHostBf + ',beforeBf=' + paneBeforeBf + ')' +
             '\ncustom_header=PASS(surf=' + customRes.surf + ',subSurf=' + customRes.subSurf + ',topChrome=' + customRes.topChromeSurf + ',alpha=' + customRes.alpha + ',hostBf=' + customRes.hostBf + ',beforeBf=' + customRes.beforeBf + ',fallback=' + customRes.isFb + ',mutedColor=' + customRes.mutedZincColor + ',mutedOp=' + customRes.mutedZincOpacity + ',codeShadow=' + customRes.cardCodeShadow + ')' +
             '\nsubagent_split=PASS(mainChatRight=' + subRes.mainChatRight + ',decorRight=' + subRes.decorRight + ',heroRight=' + subRes.heroRight + ',subPane=' + subRes.subPaneSurf + ',subCompBeforeBf=' + subRes.subCompBeforeBf + ',hdrMatch=' + (subRes.leftHdrBg === subRes.rightHdrBg) + ',overview=' + subRes.ovSurf + '@' + subRes.ovDtMs + 'ms,ovRole=' + subRes.ovRole + ',ovAriaModal=' + subRes.ovAriaModal + ',ovInner=' + subRes.ovInnerSurf + '/' + subRes.ovInnerBg + ',ovSubs=' + subRes.ovCustomSurf + '+' + subRes.ovSwarmSurf + ',ovTip=' + subRes.ovTooltip + ')' +
             '\nprompt_card=PASS(surf=' + promptRes.surf + ',alpha=' + promptRes.alpha + ',beforeBf=' + promptRes.beforeBf + ',cmd=' + promptRes.cmdSurf + ',taWrap=' + promptRes.taWrapSurf + ',opt4=' + promptRes.opt4Color + '@' + promptRes.opt4Op + ',subBeforeBf=' + promptRes.subBeforeBf + ',fbAlpha=' + promptRes.fbAlpha + ',resBeforeBf=' + promptRes.resBeforeBf + ')' +
             '\nheader_overlap=PASS(hdr=' + headerOverlapRes.headerSurf + ',inner=' + headerOverlapRes.innerSurf + '@' + headerOverlapRes.innerBg + ',sibling=' + headerOverlapRes.siblingSurf + '@' + headerOverlapRes.siblingBg + ')' +
-            '\npane_anim=PASS(overflowShell=' + paneAnimRes.a.decorRight + '<=' + (paneAnimRes.a.paneLeft + 1) + '&hero' + paneAnimRes.a.heroRight + '<=' + (paneAnimRes.a.paneLeft - 14) + '&w' + paneAnimRes.a.cssWidth + '/' + paneAnimRes.a.expectedWidth + ',transformDrawer=' + paneAnimRes.b.decorRight + '<=' + (paneAnimRes.b.paneLeft + 1) + '&hero' + paneAnimRes.b.heroRight + '<=' + (paneAnimRes.b.paneLeft - 14) + '&w' + paneAnimRes.b.cssWidth + '/' + paneAnimRes.b.expectedWidth + ',clicks=' + paneAnimRes.clicks + ')' +
+            '\npane_anim=PASS(overflowShell=' + paneAnimRes.a.decorRight + '<=' + (paneAnimRes.a.paneLeft + 1) + '&hero' + paneAnimRes.a.heroRight + '<=' + (paneAnimRes.a.paneLeft - 14) + '&w' + paneAnimRes.a.cssWidth + '/' + paneAnimRes.a.expectedWidth + '&midTrackA=' + paneAnimRes.midTrackA.midWidth + '/' + paneAnimRes.midTrackA.midProg + '@' + paneAnimRes.midTrackA.samples + ',transformDrawer=' + paneAnimRes.b.decorRight + '<=' + (paneAnimRes.b.paneLeft + 1) + '&hero' + paneAnimRes.b.heroRight + '<=' + (paneAnimRes.b.paneLeft - 14) + '&w' + paneAnimRes.b.cssWidth + '/' + paneAnimRes.b.expectedWidth + '&midTrackB=' + paneAnimRes.midTrackB.midWidth + '/' + paneAnimRes.midTrackB.midProg + '@' + paneAnimRes.midTrackB.samples + ',clicks=' + paneAnimRes.clicks + ')' +
             '\nchat_glass=PASS(clear=' + chatGlassRes.clearAttr + ',opacityFix=' + chatGlassRes.opacityFixAttr + ',opacity=' + chatGlassRes.wrapperOpacity + ',mask=' + chatGlassRes.wrapperMask + ',hostBf=' + chatGlassRes.aiHostBf + '/' + chatGlassRes.composerHostBf + ',resizeAiBf=' + chatGlassRes.resizeAiBf + ',resizeComposerBf=' + chatGlassRes.resizeComposerBf + ',resizePromptBf=' + chatGlassRes.resizePromptBf + ',fallback=' + chatGlassRes.fallbackActive + ')' +
             '\nwide_sidebar=PASS(sidebar=' + wideSidebarRes.sidebarSurf + ',panel=' + wideSidebarRes.panelSurf + ',decorLeft=' + wideSidebarRes.decorLeft + ',decorRight=' + wideSidebarRes.decorRight + '/vw' + wideSidebarRes.vw + ',heroLeft=' + wideSidebarRes.heroLeft + ',probe=' + wideSidebarRes.probeLeft + '@' + wideSidebarRes.probeWidth + ',probeSim=' + wideSidebarRes.probeSimulated + ')' +
             '\nsnapshot=' + snapshots[0];
@@ -3949,11 +4535,15 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           !popRes.ok ? ('popover_instant=' + JSON.stringify(popRes)) : '',
           !modelRes.ok ? ('model_selector=' + JSON.stringify(modelRes)) : '',
           !maxPaneRes.ok ? ('max_pane=' + JSON.stringify(maxPaneRes)) : '',
+          !inlineCommentRes.ok ? ('inline_comment=' + JSON.stringify(inlineCommentRes)) : '',
           !sidebarActiveRes.ok ? ('sidebar_active=' + JSON.stringify(sidebarActiveRes)) : '',
           !queueRes.ok ? ('queue_bar=' + JSON.stringify(queueRes)) : '',
           !convSwitchRes.ok ? ('conv_switch=' + JSON.stringify(convSwitchRes)) : '',
+          !convSwitchFlashRes.ok ? ('conv_switch_flash=' + JSON.stringify(convSwitchFlashRes)) : '',
           !tableRes.ok ? ('table_card=' + JSON.stringify(tableRes)) : '',
           !settingsRes.ok ? ('settings_modal=' + JSON.stringify(settingsRes)) : '',
+          !rightPaneFrame0Res.ok ? ('right_pane_frame0=' + JSON.stringify(rightPaneFrame0Res)) : '',
+          !perfRes.ok ? ('perf_opt=' + JSON.stringify(perfRes)) : '',
           !rightSidebarOk ? ('right_sidebar=' + JSON.stringify({ closedRightOk, rightPaneLeft: diagOpen.rightPaneLeft, rightLeft: rightRect && Math.round(rightRect.left), decorRight: decorRect && Math.round(decorRect.right), heroRight: heroRect && Math.round(heroRect.right), rightOpen: diagOpen.rightOpen, panePosRel, paneZ0, paneHostBf, paneBeforeBf, paneBg, isFallbackActive })) : '',
           !customRes.ok ? ('custom_header=' + JSON.stringify(customRes)) : '',
           !subRes.ok ? ('subagent_split=' + JSON.stringify(subRes)) : '',
@@ -4023,6 +4613,15 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             outEl.textContent = (r.ok ? 'PANE_ANIM_PASS ' : 'PANE_ANIM_FAIL ') + JSON.stringify(r);
           }
         });
+      } else if (location.search.includes('right_pane_frame0_test=1')) {
+        runRightPaneFrame0PerfTest().then((r) => {
+          const outEl = document.getElementById('stability-result');
+          document.title = r.ok ? 'RIGHT_PANE_FRAME0_PASS' : 'RIGHT_PANE_FRAME0_FAIL';
+          if (outEl) {
+            outEl.classList.add('show');
+            outEl.textContent = (r.ok ? 'RIGHT_PANE_FRAME0_PASS ' : 'RIGHT_PANE_FRAME0_FAIL ') + JSON.stringify(r);
+          }
+        });
       } else if (location.search.includes('wide_sidebar_test=1')) {
         runWideLeftSidebarTest().then((r) => {
           const outEl = document.getElementById('stability-result');
@@ -4030,6 +4629,15 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           if (outEl) {
             outEl.classList.add('show');
             outEl.textContent = (r.ok ? 'WIDE_SIDEBAR_PASS ' : 'WIDE_SIDEBAR_FAIL ') + JSON.stringify(r);
+          }
+        });
+      } else if (location.search.includes('conv_switch_flash_test=1')) {
+        runConversationSwitchFlashTest().then((r) => {
+          const outEl = document.getElementById('stability-result');
+          document.title = r.ok ? 'CONV_SWITCH_FLASH_PASS' : 'CONV_SWITCH_FLASH_FAIL';
+          if (outEl) {
+            outEl.classList.add('show');
+            outEl.textContent = (r.ok ? 'CONV_SWITCH_FLASH_PASS ' : 'CONV_SWITCH_FLASH_FAIL ') + JSON.stringify(r);
           }
         });
       } else if (location.search.includes('stability=1')) {
@@ -4052,6 +4660,17 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           outEl.classList.add('show');
           outEl.textContent = (r.ok ? 'MAX_PANE_PASS ' : 'MAX_PANE_FAIL ') + JSON.stringify(r);
         }
+      } else if (location.search.includes('inline_comment_view=1')) {
+        runInlineCommentPaneTest(true);
+      } else if (location.search.includes('inline_comment_test=1')) {
+        runInlineCommentPaneTest(false).then((r) => {
+          const outEl = document.getElementById('stability-result');
+          document.title = r.ok ? 'INLINE_COMMENT_PASS' : 'INLINE_COMMENT_FAIL';
+          if (outEl) {
+            outEl.classList.add('show');
+            outEl.textContent = (r.ok ? 'INLINE_COMMENT_PASS ' : 'INLINE_COMMENT_FAIL ') + JSON.stringify(r);
+          }
+        });
       } else if (location.search.includes('model_view=1')) {
         runModelSelectorReadabilityTest(true);
       } else if (location.search.includes('model_test=1')) {

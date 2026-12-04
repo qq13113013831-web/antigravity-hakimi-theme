@@ -118,7 +118,7 @@ def build_celestial_chart_svg() -> str:
         a = k * math.pi / 2.0
         sx, sy = (r + 22.0) * math.cos(a), (r + 22.0) * math.sin(a)
         outer_parts.append(
-            f'<polygon class="hk-twinkle" style="--dur:{4.5 + k*0.7:.1f}s;--delay:{k*0.6:.1f}s" '
+            f'<polygon '
             f'points="{_star_points(sx, sy, 4, 7.2, 2.0)}" fill="#edd5a2" fill-opacity="0.82"/>'
         )
 
@@ -155,24 +155,23 @@ def build_celestial_chart_svg() -> str:
             )
 
     inner_dash = (
-        f'<g class="hk-spin-ccw-slow">'
+        f'<g>'
         f'<circle cx="0" cy="0" r="{r4:.1f}" fill="none" stroke="#8f8be8" stroke-opacity="0.44" '
         f'stroke-width="0.95" stroke-dasharray="3.2 6.8"/>'
         f'</g>'
     )
 
     orbits_parts = []
-    for idx, (rx, ry, rot, dur, col) in enumerate([
-        (r * 0.95, r * 0.36, -18, 44, "#edd5a2"),
-        (r * 0.80, r * 0.30, 24, 62, "#e896dc"),
+    for idx, (rx, ry, rot, col) in enumerate([
+        (r * 0.95, r * 0.36, -18, "#edd5a2"),
+        (r * 0.80, r * 0.30, 24, "#e896dc"),
     ]):
         path_d = f"M {-rx:.1f},0 A {rx:.1f},{ry:.1f} 0 1,0 {rx:.1f},0 A {rx:.1f},{ry:.1f} 0 1,0 {-rx:.1f},0"
+        px = -rx if idx == 0 else rx
         orbits_parts.append(
             f'<g transform="rotate({rot})">'
             f'<path d="{path_d}" fill="none" stroke="#8f8be8" stroke-opacity="0.34" stroke-width="0.9" stroke-dasharray="4.5 4.5"/>'
-            f'<circle r="4.0" fill="{col}" fill-opacity="0.78">'
-            f'  <animateMotion dur="{dur}s" begin="{-idx*17}s" repeatCount="indefinite" path="{path_d}"/>'
-            f'</circle>'
+            f'<circle cx="{px:.1f}" cy="0" r="4.0" fill="{col}" fill-opacity="0.78"/>'
             f'</g>'
         )
 
@@ -206,7 +205,7 @@ def build_celestial_chart_svg() -> str:
 
     return (
         f'<g transform="translate({cx:.0f}, {cy:.0f})">'
-        f'<g class="hk-spin-cw-ultra">{"".join(outer_parts)}{"".join(zodiac_parts)}</g>'
+        f'<g>{"".join(outer_parts)}{"".join(zodiac_parts)}</g>'
         f'{inner_dash}'
         f'{"".join(orbits_parts)}'
         f'{"".join(moon_phases)}'
@@ -264,7 +263,7 @@ def build_inject_js(assets: dict) -> bytes:
     astrolabe_svg = build_astrolabe_svg_inner()
 
     twinkle_stars = "".join([
-        f'<polygon class="hk-twinkle" style="--dur:{dur}s;--delay:{dl}s" points="{_star_points(x, y, 4, r, r*0.28)}" fill="{col}"/>'
+        f'<polygon points="{_star_points(x, y, 4, r, r*0.28)}" fill="{col}"/>'
         for x, y, r, dur, dl, col in [
             (250, 118, 7.2, 4.2, 0.2, "#edd5a2"),
             (1065, 195, 7.6, 4.8, 1.4, "#f3e6c8"),
@@ -316,10 +315,8 @@ def build_inject_js(assets: dict) -> bytes:
         f'<g transform="translate(380, 285) scale(1.04)"><g class="hk-spin-ccw">{astrolabe_svg}</g></g>'
         '<g transform="translate(392, 470) rotate(-21)" class="hk-orbit-sway">'
         '  <path d="M -360 0 A 360 111 0 0 1 360 0" fill="none" stroke="url(#hk-prism-orbit)" stroke-opacity="0.68" stroke-width="3.2"/>'
-        '  <path class="hk-orbit-dash" d="M -402 0 A 402 130 0 0 1 402 0" fill="none" stroke="url(#hk-prism-orbit)" stroke-opacity="0.52" stroke-width="1.9" stroke-dasharray="10 8"/>'
-        '  <circle r="4.8" fill="#98e0f5" fill-opacity="0.92">'
-        '    <animateMotion dur="14s" repeatCount="indefinite" path="M -360 0 A 360 111 0 0 1 360 0"/>'
-        "  </circle>"
+        '  <path d="M -402 0 A 402 130 0 0 1 402 0" fill="none" stroke="url(#hk-prism-orbit)" stroke-opacity="0.52" stroke-width="1.9" stroke-dasharray="10 8"/>'
+        '  <circle cx="-240" cy="-83" r="4.8" fill="#98e0f5" fill-opacity="0.92"/>'
         "</g>"
         "</svg>"
     )
@@ -336,24 +333,20 @@ def build_inject_js(assets: dict) -> bytes:
         "</defs>"
         '<g transform="translate(392, 470) rotate(-21)" class="hk-orbit-sway">'
         '  <path d="M 360 0 A 360 111 0 0 1 -360 0" fill="none" stroke="url(#hk-prism-front)" stroke-opacity="0.95" stroke-width="3.4"/>'
-        '  <path class="hk-orbit-dash" d="M 402 0 A 402 130 0 0 1 -402 0" fill="none" stroke="url(#hk-prism-front)" stroke-opacity="0.72" stroke-width="2.0" stroke-dasharray="10 8"/>'
-        f'  <g><polygon points="{_star_points(0, 0, 4, 11.5, 3.0)}" fill="#fffaf0" fill-opacity="0.98"/>'
-        '    <animateMotion dur="14s" repeatCount="indefinite" path="M 360 0 A 360 111 0 0 1 -360 0"/>'
-        "  </g>"
-        f'  <g><polygon points="{_star_points(0, 0, 4, 8.8, 2.3)}" fill="#f4dca8" fill-opacity="0.94"/>'
-        '    <animateMotion dur="19s" begin="-6s" repeatCount="indefinite" path="M 402 0 A 402 130 0 0 1 -402 0"/>'
-        "  </g>"
+        '  <path d="M 402 0 A 402 130 0 0 1 -402 0" fill="none" stroke="url(#hk-prism-front)" stroke-opacity="0.72" stroke-width="2.0" stroke-dasharray="10 8"/>'
+        f'  <g transform="translate(210, 90)"><polygon points="{_star_points(0, 0, 4, 11.5, 3.0)}" fill="#fffaf0" fill-opacity="0.98"/></g>'
+        f'  <g transform="translate(-185, 115)"><polygon points="{_star_points(0, 0, 4, 8.8, 2.3)}" fill="#f4dca8" fill-opacity="0.94"/></g>'
         "</g>"
         "</svg>"
     )
 
     bokeh_html = (
         '<div class="hk-bokeh-layer">'
-        '  <div class="hk-bokeh" style="left:4.5cqw;top:40cqh;width:3.8cqh;height:3.8cqh;background:rgba(143,139,232,0.10);--dur:13s;--delay:0s"></div>'
-        '  <div class="hk-bokeh" style="left:62cqw;top:6cqh;width:3.4cqh;height:3.4cqh;background:rgba(143,139,232,0.09);--dur:15s;--delay:2.2s"></div>'
-        '  <div class="hk-bokeh" style="left:35cqw;top:92cqh;width:3.0cqh;height:3.0cqh;background:rgba(237,213,162,0.09);--dur:11s;--delay:1.1s"></div>'
-        '  <div class="hk-bokeh" style="right:2.5cqw;top:49cqh;width:4.4cqh;height:4.4cqh;background:rgba(232,150,220,0.10);--dur:14s;--delay:3.4s"></div>'
-        '  <div class="hk-bokeh" style="right:8cqw;bottom:6cqh;width:4.0cqh;height:4.0cqh;background:rgba(237,213,162,0.09);--dur:12.5s;--delay:0.7s"></div>'
+        '  <div class="hk-bokeh" style="left:4.5cqw;top:40cqh;width:5.2cqh;height:5.2cqh;background:radial-gradient(circle, rgba(143,139,232,0.14) 0%, rgba(143,139,232,0.06) 38%, transparent 72%);--dur:13s;--delay:0s"></div>'
+        '  <div class="hk-bokeh" style="left:62cqw;top:6cqh;width:4.8cqh;height:4.8cqh;background:radial-gradient(circle, rgba(143,139,232,0.13) 0%, rgba(143,139,232,0.05) 38%, transparent 72%);--dur:15s;--delay:2.2s"></div>'
+        '  <div class="hk-bokeh" style="left:35cqw;top:92cqh;width:4.2cqh;height:4.2cqh;background:radial-gradient(circle, rgba(237,213,162,0.13) 0%, rgba(237,213,162,0.05) 38%, transparent 72%);--dur:11s;--delay:1.1s"></div>'
+        '  <div class="hk-bokeh" style="right:2.5cqw;top:49cqh;width:5.8cqh;height:5.8cqh;background:radial-gradient(circle, rgba(232,150,220,0.14) 0%, rgba(232,150,220,0.06) 38%, transparent 72%);--dur:14s;--delay:3.4s"></div>'
+        '  <div class="hk-bokeh" style="right:8cqw;bottom:6cqh;width:5.4cqh;height:5.4cqh;background:radial-gradient(circle, rgba(237,213,162,0.13) 0%, rgba(237,213,162,0.05) 38%, transparent 72%);--dur:12.5s;--delay:0.7s"></div>'
         "</div>"
     )
 
