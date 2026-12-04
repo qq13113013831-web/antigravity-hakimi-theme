@@ -552,6 +552,25 @@ html.hakimi-theme-on [data-hk-surface="stage"] {
   isolation: auto !important;
   box-shadow: none !important;
 }
+html.hakimi-theme-on [data-hk-composer-wrap="1"],
+html.hakimi-theme-on [data-hk-composer-wrap="1"]::before,
+html.hakimi-theme-on [data-hk-composer-wrap="1"]::after,
+html.hakimi-theme-on [data-hk-surface="composer"]::after {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  clip-path: none !important;
+  filter: none !important;
+  isolation: auto !important;
+  mix-blend-mode: normal !important;
+}
 
 /* Chat Ancestor Backdrop-Root Sanitizer (stamped idempotently by
  * sanitizeChatGlassAncestors() in hakimi_skin.js).
@@ -1340,17 +1359,29 @@ html.hakimi-theme-on [data-hk-z0="1"] {
   z-index: 0 !important;
 }
 
-/* Floating Composer Box: Full 5-Layer Star-Indigo L2 Frosted Glass (#161434, α=0.56) */
-html.hakimi-theme-on [data-hk-surface="composer"] {
-  background-color: var(--hk-glass-fill-l2) !important;
+/* Floating Composer Box: Permanently locked to Luminous 5-Layer Star-Indigo L2 Frosted Glass */
+html.hakimi-theme-on [data-hk-surface="composer"],
+html.hakimi-theme-on [data-hk-surface="composer"]:hover,
+html.hakimi-theme-on [data-hk-surface="composer"]:focus-within {
+  background-color: var(--hk-glass-fill-l2-hover) !important;
   background-image: var(--hk-glass-sheen-l2) !important;
-  border: 1px solid rgba(240, 216, 166, 0.42) !important;
+  border: 1px solid rgba(244, 220, 168, 0.82) !important;
   outline: none !important;
-  box-shadow: var(--hk-glass-bevel-composer) !important;
+  opacity: 1 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(252, 246, 255, 0.50),
+    inset 0 -1px 0 rgba(202, 190, 255, 0.16),
+    inset 0 0 0 0.5px rgba(244, 220, 168, 0.52),
+    0 0 24px rgba(164, 152, 238, 0.28),
+    0 20px 48px -12px rgba(4, 3, 18, 0.68) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  /* NEVER transition box-shadow: RenderPass invalidation against z-index:-1 frost. */
-  transition: border-color 0.22s ease;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  filter: none !important;
+  isolation: auto !important;
+  /* Zero transition: prevents RenderPass invalidation against z-index:-1 frost & blur/focus dim. */
+  transition: none !important;
 }
 html.hakimi-theme-on [data-hk-surface="composer"]::before {
   content: '' !important;
@@ -1367,18 +1398,14 @@ html.hakimi-theme-on [data-hk-surface="composer"]::before {
   -webkit-backdrop-filter: var(--hk-glass-frost-l2) !important;
   backdrop-filter: var(--hk-glass-frost-l2) !important;
 }
-html.hakimi-theme-on [data-hk-surface="composer"]:focus-within {
-  background-color: var(--hk-glass-fill-l2-hover) !important;
-  border-color: rgba(244, 220, 168, 0.82) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(252, 246, 255, 0.50),
-    inset 0 -1px 0 rgba(202, 190, 255, 0.16),
-    inset 0 0 0 0.5px rgba(244, 220, 168, 0.52),
-    0 0 24px rgba(164, 152, 238, 0.28),
-    0 20px 48px -12px rgba(4, 3, 18, 0.68) !important;
-}
 html.hakimi-theme-on [data-hk-surface="composer"] > div {
   border-color: rgba(186, 174, 240, 0.18) !important;
+}
+html.hakimi-theme-on [data-hk-surface="composer"] :is(form, textarea, [contenteditable="true"], [role="textbox"], [role="combobox"]),
+html.hakimi-theme-on [data-hk-surface="composer"] > div:not([role="button"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
 }
 
 /* Queued Messages Bar (docked above Composer): 5-Layer Star-Indigo L2 Frosted Glass */

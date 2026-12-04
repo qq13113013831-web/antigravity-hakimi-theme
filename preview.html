@@ -2468,6 +2468,35 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const aiHostBf = aiCard ? getComputedStyle(aiCard).backdropFilter : '';
       const composerHostBf = getComputedStyle(composer).backdropFilter;
 
+      // Verify composer is permanently locked to its bright luminous look even when unfocused.
+      const compTa = composer.querySelector('textarea');
+      if (compTa && document.activeElement === compTa) compTa.blur();
+      const restCs = getComputedStyle(composer);
+      const restBg = restCs.backgroundColor;
+      const restBorder = restCs.borderTopColor;
+      const restShadow = restCs.boxShadow;
+      const restOpacity = restCs.opacity;
+      const restTrans = restCs.transitionProperty;
+      const taBg = compTa ? getComputedStyle(compTa).backgroundColor : 'rgba(0, 0, 0, 0)';
+      let focusBg = restBg;
+      let focusBorder = restBorder;
+      let focusShadow = restShadow;
+      if (compTa) {
+        compTa.focus();
+        const focusCs = getComputedStyle(composer);
+        focusBg = focusCs.backgroundColor;
+        focusBorder = focusCs.borderTopColor;
+        focusShadow = focusCs.boxShadow;
+        compTa.blur();
+      }
+      const composerLockedBrightOk =
+        restOpacity === '1' &&
+        restTrans === 'none' &&
+        restBg === focusBg &&
+        restBorder === focusBorder &&
+        restShadow === focusShadow &&
+        (taBg === 'rgba(0, 0, 0, 0)' || taBg === 'transparent');
+
       const hadResizing = document.documentElement.hasAttribute('data-resizing');
       document.documentElement.setAttribute('data-resizing', '1');
       const resizeAiBf = aiCard ? getComputedStyle(aiCard, '::before').backdropFilter : '';
@@ -2496,6 +2525,30 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       wrapper.remove();
       window.__hakimiTheme.rescan();
 
+      // Verify tight outer dark wrapper (<120px) + empty backdrop sibling behind composer are neutralized.
+      const compParent = composer.parentElement;
+      const tightWrap = document.createElement('div');
+      tightWrap.id = 'mock-tight-composer-wrap';
+      tightWrap.style.cssText = 'position:relative;padding:3px;border-radius:24px;background:#0b0c10;border:2px solid #0b0c10;';
+      const backPlate = document.createElement('div');
+      backPlate.id = 'mock-composer-backplate';
+      backPlate.style.cssText = 'position:absolute;inset:-2px;border-radius:24px;background:#09090d;z-index:-1;pointer-events:none;';
+      compParent.insertBefore(tightWrap, composer);
+      tightWrap.appendChild(backPlate);
+      tightWrap.appendChild(composer);
+      window.__hakimiTheme.rescan();
+      const twCs = getComputedStyle(tightWrap);
+      const bpCs = getComputedStyle(backPlate);
+      const tightWrapOk =
+        tightWrap.getAttribute('data-hk-composer-wrap') === '1' &&
+        backPlate.getAttribute('data-hk-composer-wrap') === '1' &&
+        (twCs.backgroundColor === 'rgba(0, 0, 0, 0)' || twCs.backgroundColor === 'transparent') &&
+        (twCs.borderTopColor === 'rgba(0, 0, 0, 0)' || twCs.borderTopColor === 'transparent') &&
+        (bpCs.backgroundColor === 'rgba(0, 0, 0, 0)' || bpCs.backgroundColor === 'transparent');
+      compParent.insertBefore(composer, tightWrap);
+      tightWrap.remove();
+      window.__hakimiTheme.rescan();
+
       const ok =
         clearAttr === '1' &&
         opacityFixAttr === '1' &&
@@ -2504,6 +2557,8 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         Boolean(aiCard) &&
         aiHostBf === 'none' &&
         composerHostBf === 'none' &&
+        composerLockedBrightOk &&
+        tightWrapOk &&
         promptSurf === 'prompt' &&
         frostBlurOk &&
         resizePromptBf === 'none' &&

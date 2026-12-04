@@ -4113,6 +4113,87 @@
     }
   }
 
+  function sanitizeComposerSurroundingLayers(compEl, vh, liveWraps) {
+    if (!isThemeOn() || !compEl || !compEl.isConnected) return;
+    if (compEl.closest && compEl.closest(CHAT_GLASS_EXCLUDE_SELECTOR)) return;
+    const compRect = compEl.getBoundingClientRect();
+    if (!compRect || compRect.width < 120 || compRect.height < 32) return;
+
+    const markWrap = (el) => {
+      if (!el || el.nodeType !== 1) return;
+      if (HK_OWN_IDS.has(el.id) || (stageEl && stageEl.contains(el))) return;
+      setAttrIfChanged(el, 'data-hk-composer-wrap', '1');
+      if (liveWraps) liveWraps.add(el);
+    };
+
+    const isBackdropOverlayLike = (node, nr) => {
+      if (!node || node.nodeType !== 1) return false;
+      if (HK_OWN_IDS.has(node.id) || (stageEl && stageEl.contains(node))) return false;
+      const surf = node.getAttribute('data-hk-surface');
+      if (surf && surf !== 'stage') return false;
+      if ((node.textContent || '').trim().length > 0) return false;
+      if (node.matches('button, a, input, textarea, [contenteditable], [role="button"], [role="textbox"], [role="combobox"], svg')) return false;
+      if (node.querySelector('button, a, input, textarea, [contenteditable], [role="button"], [role="textbox"], [role="combobox"]')) return false;
+      if (!nr || nr.width < compRect.width * 0.65 || nr.height < compRect.height * 0.65) return false;
+      return Math.abs(nr.left - compRect.left) <= 32 && Math.abs(nr.top - compRect.top) <= 32;
+    };
+
+    // 1. Tight composer dock/glow wrappers (1..5 levels up, even when height < 120px) + sibling backdrop plates
+    let anc = compEl.parentElement;
+    for (let depth = 0; depth < 5 && anc && anc !== document.body; depth++, anc = anc.parentElement) {
+      if (anc.nodeType !== 1 || HK_OWN_IDS.has(anc.id) || (stageEl && stageEl.contains(anc))) break;
+      if (anc.tagName === 'MAIN' || anc.tagName === 'ASIDE' || anc.hasAttribute('data-hk-app-root')) break;
+      if (anc.hasAttribute('data-panel') || anc.hasAttribute('data-panel-id')) break;
+      const ancSurf = anc.getAttribute('data-hk-surface');
+      if (
+        MODAL_SURFACES.has(ancSurf) ||
+        ancSurf === 'pane' || ancSurf === 'popover' || ancSurf === 'prompt' ||
+        ancSurf === 'sidebar' || ancSurf === 'queue'
+      ) break;
+      const ar = anc.getBoundingClientRect();
+      if (
+        ar.width > Math.min(1100, compRect.width + 80) ||
+        ar.height > Math.min(440, compRect.height + 80)
+      ) break;
+      if (ar.width >= 200 && ar.height >= 48) {
+        if (!ancSurf) setAttrIfChanged(anc, 'data-hk-surface', 'stage');
+        markWrap(anc);
+      }
+      const kids = anc.children;
+      for (let k = 0; k < kids.length && k < 16; k++) {
+        const sib = kids[k];
+        if (sib === compEl || sib.contains(compEl) || compEl.contains(sib)) continue;
+        const sr = sib.getBoundingClientRect();
+        if (isBackdropOverlayLike(sib, sr)) markWrap(sib);
+      }
+    }
+
+    // 2. Decorative / negative-z / absolute backdrop plates mounted inside composer itself (1..2 levels deep)
+    const directKids = compEl.children;
+    for (let i = 0; i < directKids.length && i < 16; i++) {
+      const ch = directKids[i];
+      const cr = ch.getBoundingClientRect();
+      const cst = getComputedStyle(ch);
+      const zNum = parseInt(cst.zIndex, 10);
+      const isBackLayer = cst.position === 'absolute' || cst.position === 'fixed' || (Number.isFinite(zNum) && zNum < 0);
+      if (isBackLayer && isBackdropOverlayLike(ch, cr)) {
+        markWrap(ch);
+      }
+      if (ch.children && ch.children.length > 0 && ch.children.length <= 8) {
+        for (let j = 0; j < ch.children.length; j++) {
+          const gch = ch.children[j];
+          const gr = gch.getBoundingClientRect();
+          const gst = getComputedStyle(gch);
+          const gz = parseInt(gst.zIndex, 10);
+          const gBack = gst.position === 'absolute' || gst.position === 'fixed' || (Number.isFinite(gz) && gz < 0);
+          if (gBack && isBackdropOverlayLike(gch, gr)) {
+            markWrap(gch);
+          }
+        }
+      }
+    }
+  }
+
   /* --------------------------------------------------------------------------
    * Layer 2 Synchronous Microtask Chat Fast-Path (0ms before Frame 1 paint)
    *   Eliminates the 150ms+1rAF flash of raw dark bottom gradient fades, stage
@@ -4196,7 +4277,7 @@
         if (isFullscreenModal(inp, vw, vh)) continue;
         // Note: NEVER use isInsideOverlay(inp) here — Antigravity's chat composer
         // [contenteditable="true"] carries role="combobox" for @ / autocomplete!
-        if (inp.closest && inp.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="menubar"], [role="listbox"], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal], [data-hk-surface="prompt"], [data-hk-surface="sidebar"], [data-hk-surface="popover"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"]')) continue;
+        if (inp.closest && inp.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="menubar"], [role="listbox"], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal], [data-hk-surface="prompt"], [data-hk-surface="sidebar"], [data-hk-surface="popover"], [data-hk-surface="page-header"], [data-testid="builtin-browser-pane"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"]')) continue;
         const ir = inp.getBoundingClientRect();
         if (ir.width < 30 || ir.height < 16) continue;
         let cur = inp.parentElement;
@@ -4210,13 +4291,14 @@
             cr.height <= 380 &&
             cr.width >= 200 &&
             cr.width <= 1040 &&
-            cr.bottom > vh * 0.50
+            cr.bottom > vh * 0.35
           ) {
             if (cur.getAttribute('data-hk-surface') !== 'composer') {
               cur.setAttribute('data-hk-surface', 'composer');
               stampedGlass = true;
             }
             ensurePositionedForBefore(cur, cst);
+            sanitizeComposerSurroundingLayers(cur, vh);
             break;
           }
         }
@@ -4286,9 +4368,10 @@
           rect.width >= Math.max(260, chatWidth * 0.6);
         const isFeedOrComposerWrapper =
           !isExplicitUser &&
-          (containsComposer || multiMsg) &&
-          rect.width >= 240 &&
-          rect.height >= 120;
+          (
+            (containsComposer && rect.width >= 200 && rect.height >= 48) ||
+            (multiMsg && rect.width >= 240 && rect.height >= 120)
+          );
         const isDarkGradientDock =
           !isExplicitUser &&
           hasDarkFadeBg &&
@@ -4473,6 +4556,7 @@
     //          containing xterm/terminal <textarea> are NEVER disqualified, AND
     //          right-side subagent/side-chat composers are also styled cleanly!
     const detectedComposers = [];
+    const liveComposerWraps = new Set();
     const inputs = document.body ? document.body.querySelectorAll('textarea, [contenteditable="true"]') : [];
     for (let i = 0; i < inputs.length; i++) {
       const inp = inputs[i];
@@ -4481,7 +4565,7 @@
       if (isFullscreenModal(inp, vw, vh)) continue;
       // Note: NEVER use isInsideOverlay(inp) here — Antigravity's chat composer
       // [contenteditable="true"] carries role="combobox" for @ / autocomplete!
-      if (inp.closest && inp.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="menubar"], [role="listbox"], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal], [data-hk-surface="prompt"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"], [data-hk-surface="popover"]')) continue;
+      if (inp.closest && inp.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="menubar"], [role="listbox"], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal], [data-hk-surface="prompt"], [data-hk-surface="page-header"], [data-testid="builtin-browser-pane"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"], [data-hk-surface="popover"]')) continue;
       const ir = inp.getBoundingClientRect();
       if (ir.width < 30 || ir.height < 16) continue;
       let cur = inp.parentElement;
@@ -4495,13 +4579,20 @@
           cr.height <= 380 &&
           cr.width >= 200 &&
           cr.width <= 1040 &&
-          cr.bottom > vh * 0.50
+          cr.bottom > vh * 0.35
         ) {
           if (cur.getAttribute('data-hk-surface') !== 'composer') cur.setAttribute('data-hk-surface', 'composer');
           ensurePositionedForBefore(cur, cst);
+          sanitizeComposerSurroundingLayers(cur, vh, liveComposerWraps);
           detectedComposers.push({ el: cur, rect: cr });
           break;
         }
+      }
+    }
+    if (document.body) {
+      const oldWraps = document.body.querySelectorAll('[data-hk-composer-wrap]');
+      for (let i = 0; i < oldWraps.length; i++) {
+        if (!liveComposerWraps.has(oldWraps[i])) removeAttrIfPresent(oldWraps[i], 'data-hk-composer-wrap');
       }
     }
     // Primary (leftmost) composer identifies the MAIN chat column so subagent/side-chat
@@ -5061,9 +5152,10 @@
       const isFeedOrComposerWrapper =
         !isCodeBlockLike(el) &&
         !isExplicitUser &&
-        (containsComposer || multiMsg) &&
-        rect.width >= 240 &&
-        rect.height >= 120;
+        (
+          (containsComposer && rect.width >= 200 && rect.height >= 48) ||
+          (multiMsg && rect.width >= 240 && rect.height >= 120)
+        );
 
       if (isLargeChatContainer || isFeedOrComposerWrapper) {
         setAttrIfChanged(el, 'data-hk-surface', 'stage');
@@ -5920,6 +6012,20 @@
           const isChatAncestorMutation =
             (attr === 'style' || attr === 'class') && isChatGlassAncestor(rec.target);
           if (isChatAncestorMutation) needAncestorSanitize = true;
+          if (
+            themeOn &&
+            (attr === 'style' || attr === 'class') &&
+            rec.target &&
+            rec.target.nodeType === 1
+          ) {
+            if (rec.target.getAttribute('data-hk-surface') === 'composer') {
+              ensurePositionedForBefore(rec.target, getComputedStyle(rec.target));
+              sanitizeComposerSurroundingLayers(rec.target, vh);
+            } else if (rec.target.querySelector && !rec.target.closest('[data-hk-surface="sidebar"]')) {
+              const innerComp = rec.target.querySelector('[data-hk-surface="composer"]');
+              if (innerComp) sanitizeComposerSurroundingLayers(innerComp, vh);
+            }
+          }
           const attrParentSb =
             rec.target && rec.target.nodeType === 1 && rec.target.closest
               ? rec.target.closest('[data-hk-surface="sidebar"]')
