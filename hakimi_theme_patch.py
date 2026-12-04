@@ -463,9 +463,9 @@ html.hakimi-theme-on #hakimi-theme-stage {
 /* Unified Hero Unit (L4): Hero + Back Astrolabe Halo + 3D Prism Satellite Rings share EXACT 714x828 viewBox */
 #hakimi-theme-stage .hk-hero-unit {
   position: absolute;
-  right: -0.6cqw;
+  right: calc(-0.6cqw + 1.2cqw * var(--hk-right-open-p, 0));
   bottom: 0;
-  height: min(66cqh, 44cqw);
+  height: min(calc(66cqh - 8cqh * var(--hk-right-open-p, 0)), calc(44cqw - 6cqw * var(--hk-right-open-p, 0)));
   aspect-ratio: 714 / 828;
   z-index: 3;
   overflow: visible;
@@ -1193,7 +1193,7 @@ def build_inject_js(assets: dict) -> bytes:
   let stageEl = null;
   let starsCanvasEl = null;
   let lastStarKey = '';
-  const lastStageLayout = {{ left: -1, top: -1, width: -1, height: -1 }};
+  const lastStageLayout = {{ left: -1, top: -1, width: -1, height: -1, rightOpenP: -1 }};
   const layoutAnchors = {{
     sidebarEl: null,
     topChromeEl: null,
@@ -1422,8 +1422,21 @@ def build_inject_js(assets: dict) -> bytes:
         cur.hasAttribute('data-floating-ui-portal')
       )) return true;
       if (cur.parentElement === document.body && !HK_OWN_IDS.has(cur.id)) {{
+        if (cur.getAttribute('data-hk-surface') === 'pane' || isPanelLikeElement(cur)) {{
+          cur = cur.parentElement;
+          continue;
+        }}
         const pos = getComputedStyle(cur).position;
-        if (pos === 'fixed') return true;
+        if (pos === 'fixed') {{
+          const r = cur.getBoundingClientRect();
+          const vw = window.innerWidth || 1920;
+          const vh = window.innerHeight || 1080;
+          if (r.height >= vh * 0.40 && r.left >= vw - 2) {{
+            cur = cur.parentElement;
+            continue;
+          }}
+          return true;
+        }}
       }}
       cur = cur.parentElement;
     }}
@@ -1582,10 +1595,60 @@ def build_inject_js(assets: dict) -> bytes:
     return best;
   }}
 
+  const LAYOUT_TRANSITION_PROPS = new Set([
+    'all', 'width', 'min-width', 'max-width', 'flex-basis', 'flex-grow', 'flex',
+    'transform', 'left', 'right', 'margin-left', 'margin-right', 'grid-template-columns',
+  ]);
+
+  function hasLayoutTransition(st) {{
+    if (!st) return false;
+    const durRaw = st.transitionDuration || '';
+    if (!durRaw || durRaw === '0s') return false;
+    const durs = durRaw.split(',');
+    const props = (st.transitionProperty || 'all').split(',');
+    for (let i = 0; i < props.length; i++) {{
+      const prop = (props[i] || '').trim().toLowerCase();
+      if (!LAYOUT_TRANSITION_PROPS.has(prop)) continue;
+      const rawDur = (durs[i % durs.length] || '').trim().toLowerCase();
+      const num = parseFloat(rawDur);
+      if (!Number.isFinite(num)) continue;
+      const sec = rawDur.endsWith('ms') ? num / 1000 : num;
+      if (sec > 0.02) return true;
+    }}
+    return false;
+  }}
+
+  function hasLayoutAnimation(st) {{
+    if (!st) return false;
+    const nameRaw = st.animationName || '';
+    if (!nameRaw || nameRaw === 'none') return false;
+    const durRaw = st.animationDuration || '';
+    if (!durRaw || durRaw === '0s') return false;
+    const durs = durRaw.split(',');
+    for (let i = 0; i < durs.length; i++) {{
+      const v = parseFloat(durs[i]);
+      if (Number.isFinite(v) && v > 0.02) return true;
+    }}
+    return false;
+  }}
+
+  function hasLayoutMotion(st) {{
+    return hasLayoutTransition(st) || hasLayoutAnimation(st);
+  }}
+
+  function computeRightOpenProgress(vw, rightPaneLeft) {{
+    if (rightPaneLeft >= vw - 1) return 0;
+    const openW = Math.max(0, vw - rightPaneLeft);
+    const refW = Math.min(460, Math.max(260, vw * 0.22));
+    return Math.round(Math.min(1, openW / refW) * 1000) / 1000;
+  }}
+
   function isLargeLayoutMutationTarget(el, vh) {{
     if (!el || el.nodeType !== 1) return false;
     const r = el.getBoundingClientRect();
     if (r.height >= vh * 0.35 && r.width >= 80) return true;
+    const vw = window.innerWidth || 1920;
+    if (r.height >= vh * 0.35 && r.right >= vw - 40 && r.left >= vw * 0.25) return true;
     if (isPanelLikeElement(el) && r.height >= vh * 0.18) return true;
     if (r.height >= vh * 0.30 && r.width >= 40) {{
       let p = el.parentElement;
@@ -1600,6 +1663,8 @@ def build_inject_js(assets: dict) -> bytes:
     if (!el || el.nodeType !== 1) return false;
     const r = el.getBoundingClientRect();
     if (r.height >= vh * 0.30 || r.width >= 120) return true;
+    const vw = window.innerWidth || 1920;
+    if (r.height >= vh * 0.35 && r.right >= vw - 40 && r.left >= vw * 0.25) return true;
     return isPanelLikeElement(el) && (r.height >= vh * 0.18 || r.width >= 160);
   }}
 
@@ -1619,7 +1684,7 @@ def build_inject_js(assets: dict) -> bytes:
     const minRightLeft = Math.max(vw * 0.28, sbRight + 220);
     if (r.left < minRightLeft) return false;
     if (r.width < 80) {{
-      return panelLike && r.right >= vw - 40;
+      return r.right >= vw - 40 && (panelLike || hasLayoutMotion(getComputedStyle(el)) || (el.parentElement && hasLayoutMotion(getComputedStyle(el.parentElement))));
     }}
     return panelLike || surf === 'pane' || Boolean(el.querySelector && el.querySelector('iframe, webview')) || (r.right >= vw - 24 && r.width <= vw * 0.62);
   }}
@@ -1639,6 +1704,46 @@ def build_inject_js(assets: dict) -> bytes:
     }}
     if (list.length >= 3) list.shift();
     list.push(makeRightPaneEntry(el));
+  }}
+
+  function discoverSlidingRightPaneFromChatCol(vw, vh) {{
+    if (!document.documentElement.classList.contains('hakimi-theme-on') || !stageEl) return false;
+    if (layoutAnchors.rightPanes.length > 0 || layoutAnchors.dynamicRightPanes.length > 0) return false;
+    const sbEl = layoutAnchors.sidebarEl;
+    const chatCol = layoutAnchors.mainChatColEl;
+    if (!chatCol || !chatCol.isConnected || !chatCol.parentElement) return false;
+    const seen = new Set();
+    const candidates = [];
+    const pushCand = (el) => {{
+      if (!el || el.nodeType !== 1 || !el.isConnected || seen.has(el)) return;
+      if (HK_OWN_IDS.has(el.id) || stageEl.contains(el)) return;
+      if (sbEl && (el === sbEl || sbEl.contains(el))) return;
+      if (el === chatCol || el.contains(chatCol)) return;
+      seen.add(el);
+      candidates.push(el);
+    }};
+    const kids = chatCol.parentElement.children;
+    for (let i = 0; i < kids.length; i++) pushCand(kids[i]);
+    if (chatCol.parentElement.parentElement && chatCol.parentElement.parentElement !== document.body) {{
+      const gkids = chatCol.parentElement.parentElement.children;
+      for (let i = 0; i < gkids.length; i++) pushCand(gkids[i]);
+    }}
+    let found = false;
+    const sbRight = (sbEl && sbEl.isConnected) ? Math.round(sbEl.getBoundingClientRect().right) : (lastStageLayout.left > 0 ? lastStageLayout.left : 0);
+    const minRightLeft = Math.max(vw * 0.25, sbRight + 220);
+    for (let i = 0; i < candidates.length; i++) {{
+      const c = candidates[i];
+      const r = c.getBoundingClientRect();
+      if (r.height >= vh * 0.35 && r.right >= vw - 40 && r.left >= minRightLeft) {{
+        const list = layoutAnchors.dynamicRightPanes;
+        if (!list.some((item) => item.el === c)) {{
+          if (list.length >= 3) list.shift();
+          list.push(makeRightPaneEntry(c));
+        }}
+        found = true;
+      }}
+    }}
+    return found;
   }}
 
   function syncStageGeometry(runStarfield) {{
@@ -1693,21 +1798,27 @@ def build_inject_js(assets: dict) -> bytes:
 
     const stageW = Math.max(300, rightPaneLeft - stageLeft);
     const stageH = Math.max(300, vh - stageTop);
+    const rightOpen = rightPaneLeft < vw - 1;
+    const rightOpenP = computeRightOpenProgress(vw, rightPaneLeft);
     const changed = (
       stageLeft !== lastStageLayout.left ||
       stageTop !== lastStageLayout.top ||
       stageW !== lastStageLayout.width ||
-      stageH !== lastStageLayout.height
+      stageH !== lastStageLayout.height ||
+      rightOpenP !== lastStageLayout.rightOpenP
     );
     if (changed) {{
       stageEl.style.left = stageLeft + 'px';
       stageEl.style.top = stageTop + 'px';
       stageEl.style.width = stageW + 'px';
       stageEl.style.height = stageH + 'px';
+      stageEl.style.setProperty('--hk-right-open-p', String(rightOpenP));
+      stageEl.setAttribute('data-hk-right-open', rightOpen ? '1' : '0');
       lastStageLayout.left = stageLeft;
       lastStageLayout.top = stageTop;
       lastStageLayout.width = stageW;
       lastStageLayout.height = stageH;
+      lastStageLayout.rightOpenP = rightOpenP;
     }}
     if (runStarfield) renderCrispStarfield(stageW, stageH);
     return changed;
@@ -1722,21 +1833,21 @@ def build_inject_js(assets: dict) -> bytes:
     }}
     const token = ++geoTrackToken;
     const startedAt = performance.now();
-    const duration = Math.min(600, Math.max(120, Number(durationMs) || 500));
+    const duration = Math.min(600, Math.max(120, Number(durationMs) || 520));
     const deadline = startedAt + duration;
     let stableFrames = 0;
     let lastKey = '';
     const step = () => {{
       if (token !== geoTrackToken) return;
       syncStageGeometry(false);
-      const key = lastStageLayout.left + ':' + lastStageLayout.top + ':' + lastStageLayout.width + ':' + lastStageLayout.height;
+      const key = lastStageLayout.left + ':' + lastStageLayout.top + ':' + lastStageLayout.width + ':' + lastStageLayout.height + ':' + lastStageLayout.rightOpenP;
       if (key === lastKey) stableFrames++;
       else {{
         stableFrames = 0;
         lastKey = key;
       }}
       const now = performance.now();
-      if (now >= deadline || (stableFrames >= 8 && now - startedAt >= 220)) {{
+      if (now >= deadline || (stableFrames >= 8 && now - startedAt >= 200)) {{
         syncStageGeometry(true);
         scheduleScan();
         return;
@@ -1769,8 +1880,9 @@ def build_inject_js(assets: dict) -> bytes:
           }}
         }}
         if (dirty) {{
+          discoverSlidingRightPaneFromChatCol(window.innerWidth || 1920, window.innerHeight || 1080);
           syncStageGeometry(false);
-          startGeometryTrack(450);
+          startGeometryTrack(520);
           scheduleScan();
         }}
       }});
@@ -2081,14 +2193,14 @@ def build_inject_js(assets: dict) -> bytes:
     document.addEventListener('keydown', (ev) => {{
       if (!ev || ev.repeat || isOwnNode(ev.target)) return;
       if (ev.ctrlKey || ev.metaKey || ev.altKey) {{
-        startGeometryTrack(450);
+        startGeometryTrack(520);
         scheduleScan();
       }}
     }}, true);
 
     document.addEventListener('click', (ev) => {{
       if (ev.target && isOwnNode(ev.target)) return;
-      startGeometryTrack(450);
+      startGeometryTrack(520);
       scheduleScan();
     }}, {{ passive: true, capture: true }});
 
@@ -2096,15 +2208,16 @@ def build_inject_js(assets: dict) -> bytes:
       const target = ev.target;
       if (!target || target.nodeType !== 1 || isOwnNode(target)) return;
       const now = performance.now();
-      if (ev.type === 'transitionrun' && now - lastGeoEventTs < 40) return;
+      if ((ev.type === 'transitionrun' || ev.type === 'animationstart') && now - lastGeoEventTs < 40) return;
       lastGeoEventTs = now;
       const vh = window.innerHeight || 1080;
       if (!isLayoutSizedTransitionTarget(target, vh)) return;
       registerGeometryCandidate(target);
       syncStageGeometry(false);
-      startGeometryTrack(450);
+      startGeometryTrack(520);
     }};
     document.addEventListener('transitionrun', handleLayoutTransition, true);
+    document.addEventListener('animationstart', handleLayoutTransition, true);
     document.addEventListener('transitionend', handleLayoutTransition, true);
     document.addEventListener('animationend', handleLayoutTransition, true);
 
@@ -2122,8 +2235,14 @@ def build_inject_js(assets: dict) -> bytes:
             const added = rec.addedNodes[j];
             if (isOwnNode(added)) continue;
             hasExternal = true;
-            if (added.nodeType === 1 && (isPanelLikeElement(added) || isRightPaneCandidate(added, vw, vh))) {{
-              layoutDirty = true;
+            if (added.nodeType === 1) {{
+              if (isPanelLikeElement(added) || isRightPaneCandidate(added, vw, vh)) {{
+                registerGeometryCandidate(added);
+                layoutDirty = true;
+              }} else if (added.parentElement && isRightPaneCandidate(added.parentElement, vw, vh)) {{
+                registerGeometryCandidate(added.parentElement);
+                layoutDirty = true;
+              }}
             }}
           }}
           if (!hasExternal) {{
@@ -2140,12 +2259,16 @@ def build_inject_js(assets: dict) -> bytes:
           if (layoutMutationAttrs.has(attr) && !isLargeLayoutMutationTarget(rec.target, vh)) continue;
           needScan = true;
           if (isLargeLayoutMutationTarget(rec.target, vh) || isPanelLikeElement(rec.target)) {{
+            registerGeometryCandidate(rec.target);
             layoutDirty = true;
           }}
         }}
       }}
       if (needScan) {{
-        if (layoutDirty) startGeometryTrack(450);
+        if (layoutDirty) {{
+          syncStageGeometry(false);
+          startGeometryTrack(520);
+        }}
         scheduleScan();
       }}
     }});
