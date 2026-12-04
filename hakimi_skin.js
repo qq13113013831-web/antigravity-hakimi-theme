@@ -34,15 +34,17 @@
   const NON_PROSE_PROTECTED = new Set(['bubble', 'card', 'code', 'composer', 'comment', 'comment-inner', 'queue', 'queue-inner', 'prompt', 'popover', 'sidebar', 'pane', 'chrome', 'page-header', 'modal', 'modal-backdrop', 'modal-nav', 'modal-inner', 'modal-card', 'modal-input-wrap']);
   const PROSE_PROTECTED = new Set(['ai-prose', 'bubble', 'card', 'code', 'composer', 'comment', 'comment-inner', 'queue', 'queue-inner', 'prompt', 'popover', 'sidebar', 'pane', 'chrome', 'page-header', 'modal', 'modal-backdrop', 'modal-nav', 'modal-inner', 'modal-card', 'modal-input-wrap']);
   const BOUND_IFRAMES = new WeakSet();
-  const MAX_FROST_PROSE = 4;
+  const MAX_FROST_PROSE = 8;
   const OBSERVED_PROSE = new WeakSet();
   const visibleProseSet = new Set();
   let proseIO = null;
   let proseFrostRaf = 0;
   let proseFrostDeferred = false;
+  let lastProseFrostSyncTs = 0;
   let isAnyScrollingState = false;
   let anyScrollSettleTimer = null;
   let scanDeferredDuringScroll = false;
+  let chatScrolledSinceSettle = false;
   let lastConvSwitchTs = 0;
   let currentPerfMode = 'balanced';
   let lastBroadcastKey = '';
@@ -519,6 +521,7 @@
       anyScrollSettleTimer = null;
     }
     isAnyScrollingState = false;
+    chatScrolledSinceSettle = false;
     removeAttrIfPresent(document.documentElement, 'data-hk-scrolling');
   }
 
@@ -1413,14 +1416,15 @@
   }
 
   function scheduleProseFrostSync() {
-    if (isAnyScrolling()) {
+    if (proseFrostRaf) return;
+    const scrolling = isAnyScrolling();
+    if (scrolling && (performance.now() - lastProseFrostSyncTs) < 80) {
       proseFrostDeferred = true;
       return;
     }
-    if (proseFrostRaf) return;
     proseFrostRaf = requestAnimationFrame(() => {
       proseFrostRaf = 0;
-      if (isAnyScrolling()) {
+      if (isAnyScrolling() && (performance.now() - lastProseFrostSyncTs) < 80) {
         proseFrostDeferred = true;
         return;
       }
@@ -1439,19 +1443,59 @@
         }
         scheduleProseFrostSync();
       },
-      { root: null, threshold: [0, 0.05] }
+      { root: null, rootMargin: '360px 0px', threshold: [0, 0.05] }
     );
     return proseIO;
   }
 
   function syncProseFrostCap() {
     if (!document.body || !isThemeOn()) return;
+    lastProseFrostSyncTs = performance.now();
     proseFrostDeferred = false;
     const vh = window.innerHeight || 1080;
     const allProse = Array.from(document.body.querySelectorAll('[data-hk-surface="ai-prose"]'));
     const io = ensureProseObserver();
-    const inView = [];
+    const onScreen = [];
+    const nearBuffer = [];
     const clearInPane = [];
+
+    const mainComp = getCachedMainComposerEl();
+    let compTopLimit = vh;
+    if (mainComp && mainComp.isConnected) {
+      const cr = mainComp.getBoundingClientRect();
+      if (cr.height > 20 && cr.top > 120 && cr.top < vh) {
+        compTopLimit = cr.top + 8;
+      }
+    }
+
+    const scrollerRectCache = new Map();
+    const getClipWindow = (el) => {
+      let top = 0;
+      let bottom = vh;
+      let cur = el.parentElement;
+      for (let d = 0; d < 12 && cur && cur !== document.body; d++, cur = cur.parentElement) {
+        let cached = scrollerRectCache.get(cur);
+        if (cached === undefined) {
+          const cst = getComputedStyle(cur);
+          if (isScrollableY(cst)) {
+            const sr = cur.getBoundingClientRect();
+            cached = sr.height > 40 ? { top: sr.top, bottom: sr.bottom } : null;
+          } else {
+            cached = null;
+          }
+          scrollerRectCache.set(cur, cached);
+        }
+        if (cached) {
+          top = Math.max(0, cached.top);
+          bottom = Math.min(vh, cached.bottom);
+          break;
+        }
+      }
+      if (compTopLimit > top + 80) {
+        bottom = Math.min(bottom, compTopLimit);
+      }
+      return { top, bottom };
+    };
 
     // Phase 1: Batch ALL DOM/geometry reads (zero interleaved writes)
     for (let i = 0; i < allProse.length; i++) {
@@ -1465,18 +1509,27 @@
         io.observe(el);
       }
       const r = el.getBoundingClientRect();
-      const geomVisible = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh;
-      if (visibleProseSet.has(el) || geomVisible) {
-        inView.push({ el, bottom: r.bottom });
+      if (r.width <= 0 || r.height <= 0) continue;
+      const clip = getClipWindow(el);
+      if (r.bottom > clip.top && r.top < clip.bottom) {
+        onScreen.push({ el, bottom: r.bottom });
+      } else if (r.bottom > clip.top - 360 && r.top < clip.bottom + 360) {
+        const dist = r.top >= clip.bottom ? (r.top - clip.bottom) : (clip.top - r.bottom);
+        nearBuffer.push({ el, dist });
       }
     }
 
-    // Prioritize bottom-most (most recent) viewport-visible AI cards, capped strictly <= MAX_FROST_PROSE (4)
-    inView.sort((a, b) => b.bottom - a.bottom);
+    // Prioritize actually visible cards inside the chat scroller (bottom-most first),
+    // then fill remaining slots with nearest ±360px pre-frosted buffer cards (<= MAX_FROST_PROSE).
+    onScreen.sort((a, b) => b.bottom - a.bottom);
+    nearBuffer.sort((a, b) => a.dist - b.dist);
 
     const chosen = new Set();
-    for (let i = 0; i < inView.length && chosen.size < MAX_FROST_PROSE; i++) {
-      chosen.add(inView[i].el);
+    for (let i = 0; i < onScreen.length && chosen.size < MAX_FROST_PROSE; i++) {
+      chosen.add(onScreen[i].el);
+    }
+    for (let i = 0; i < nearBuffer.length && chosen.size < MAX_FROST_PROSE; i++) {
+      chosen.add(nearBuffer[i].el);
     }
 
     // Collect style reads ONLY for newly frosted cards before writing
@@ -5017,7 +5070,7 @@
         const opacity = parseFloat(cs.opacity);
         const willChange = String(cs.willChange || '');
         const opacityRoot = Number.isFinite(opacity) && opacity > 0.05 && opacity < 0.9995;
-        const willChangeRoot = /opacity|filter|backdrop-filter|mask|clip-path/i.test(willChange);
+        const willChangeRoot = /opacity|filter|backdrop-filter|mask|clip-path|isolation|mix-blend-mode/i.test(willChange);
         // NEVER touch fully hidden elements (opacity <= 0.05): they are not painting.
         if (opacityRoot || willChangeRoot) toOpacityFix.push(cur);
       }
@@ -7695,13 +7748,19 @@
         isAnyScrollingState = true;
         document.documentElement.setAttribute('data-hk-scrolling', '1');
       }
+      if (!sb) {
+        chatScrolledSinceSettle = true;
+        scheduleProseFrostSync();
+      }
       if (anyScrollSettleTimer) clearTimeout(anyScrollSettleTimer);
       anyScrollSettleTimer = setTimeout(() => {
         anyScrollSettleTimer = null;
         isAnyScrollingState = false;
+        const hadChatScroll = chatScrolledSinceSettle;
+        chatScrolledSinceSettle = false;
         document.documentElement.removeAttribute('data-hk-scrolling');
         if (isThemeOn()) {
-          if (proseFrostDeferred) {
+          if (proseFrostDeferred || hadChatScroll) {
             syncProseFrostCap();
             if (!scanDeferredDuringScroll) sanitizeChatGlassAncestors();
           }

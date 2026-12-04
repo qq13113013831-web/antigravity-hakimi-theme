@@ -792,7 +792,7 @@
               <ul>
                 <li>五层晶透配方：通透星轨底色 <code>rgba(24,21,58,0.46)</code>（悬停 <code>0.56</code>）+ 锐利薰衣草顶部高光 + <code>::before</code> 10px 亮霜 + 0.42 亮边内釉与深浮影。</li>
                 <li>内嵌代码块（<code>&gt; 290px</code>）严格禁用 <code>backdrop-filter</code>（防嵌套洗白），维持 <code>rgba(14,12,34,0.84)</code> 清晰等宽阅读体验。</li>
-                <li>视口 <code>&lt;= 4</code> 张 AI 卡动态上限 + 三条回退腿（<code>@supports</code> / <code>[data-glass-fallback]</code> / <code>[data-resizing]</code>）全覆盖。</li>
+                <li>视口 <code>&lt;= 8</code> 张 AI 卡动态上限 + 三条回退腿（<code>@supports</code> / <code>[data-glass-fallback]</code> / <code>[data-resizing]</code>）全覆盖。</li>
               </ul>
               <div class="pv-code-wrap">
                 <div class="pv-code-head">
@@ -4358,6 +4358,118 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       };
     }
 
+    async function runScrollProseFrostStabilityTest() {
+      const chatScrollEl = document.querySelector('.pv-chat-scroll');
+      const compEl = document.getElementById('mock-composer');
+      if (!chatScrollEl || !window.__hakimiTheme) {
+        return { ok: false, reason: 'missing-scroll-frost-targets' };
+      }
+      const isFb =
+        document.documentElement.hasAttribute('data-glass-fallback') ||
+        document.documentElement.hasAttribute('data-resizing');
+      const prevScrollTop = chatScrollEl.scrollTop;
+
+      const getVisibleProseCheck = () => {
+        const sr = chatScrollEl.getBoundingClientRect();
+        const cr = compEl ? compEl.getBoundingClientRect() : null;
+        const clipTop = Math.max(0, sr.top);
+        const clipBottom = cr && cr.height > 20 && cr.top > clipTop + 80
+          ? Math.min(window.innerHeight || 1080, sr.bottom, cr.top + 8)
+          : Math.min(window.innerHeight || 1080, sr.bottom);
+        const all = Array.from(chatScrollEl.querySelectorAll('[data-hk-surface="ai-prose"]'));
+        const visible = all.filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.bottom > clipTop && r.top < clipBottom;
+        });
+        const allFrosted = visible.length > 0 && visible.every((el) => {
+          if (el.getAttribute('data-hk-frost') !== '1') return false;
+          const bf = getComputedStyle(el, '::before').backdropFilter;
+          const wc = getComputedStyle(el, '::before').willChange;
+          return (isFb ? bf === 'none' : bf.includes('blur(10px)')) && wc === 'backdrop-filter';
+        });
+        const totalFrosted = document.querySelectorAll('[data-hk-surface="ai-prose"][data-hk-frost="1"]').length;
+        return { visibleCount: visible.length, allFrosted, totalFrosted, firstEl: visible[0] || null };
+      };
+
+      // 1. At initial scrollTop = 0, ALL visible cards (including top cards) must stay frosted
+      chatScrollEl.scrollTop = 0;
+      window.__hakimiTheme.rescan();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const initCheck = getVisibleProseCheck();
+
+      // 2. Host Backdrop-Root lock check on visible ai-prose card
+      let hostLockOk = false;
+      if (initCheck.firstEl) {
+        const card = initCheck.firstEl;
+        const prevOp = card.style.opacity;
+        const prevIso = card.style.isolation;
+        card.style.opacity = '0.99';
+        card.style.isolation = 'isolate';
+        const cs = getComputedStyle(card);
+        hostLockOk = cs.opacity === '1' && cs.isolation === 'auto' && cs.transitionProperty === 'none';
+        card.style.opacity = prevOp;
+        card.style.isolation = prevIso;
+      }
+
+      // 3. Append temporary extra AI cards (>10 total), scroll bottom -> middle -> top, verify visible cards stay frosted
+      const tempRows = [];
+      for (let i = 0; i < 6; i++) {
+        const row = document.createElement('div');
+        row.className = 'pv-msg-row ai';
+        row.setAttribute('data-hk-test-temp', '1');
+        row.innerHTML =
+          '<div class="prose pv-ai-reply" data-role="assistant">' +
+          '<p>滚动毛玻璃稳定性测试卡片 #' + (i + 1) + '：多卡片长对话中保持当前视口内所有可见 AI 回复毛玻璃固定不丢失。</p>' +
+          '</div>';
+        chatScrollEl.appendChild(row);
+        tempRows.push(row);
+      }
+      window.__hakimiTheme.rescan();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      chatScrollEl.scrollTop = chatScrollEl.scrollHeight;
+      chatScrollEl.dispatchEvent(new Event('scroll', { bubbles: false }));
+      await new Promise((r) => setTimeout(r, 220));
+      const botCheck = getVisibleProseCheck();
+
+      chatScrollEl.scrollTop = Math.round(chatScrollEl.scrollHeight * 0.45);
+      chatScrollEl.dispatchEvent(new Event('scroll', { bubbles: false }));
+      await new Promise((r) => setTimeout(r, 220));
+      const midCheck = getVisibleProseCheck();
+
+      chatScrollEl.scrollTop = 0;
+      chatScrollEl.dispatchEvent(new Event('scroll', { bubbles: false }));
+      await new Promise((r) => setTimeout(r, 220));
+      const topCheck = getVisibleProseCheck();
+
+      // Cleanup temporary rows and restore state
+      for (let i = 0; i < tempRows.length; i++) tempRows[i].remove();
+      chatScrollEl.scrollTop = prevScrollTop;
+      window.__hakimiTheme.rescan();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const ok =
+        initCheck.allFrosted &&
+        initCheck.totalFrosted <= 8 &&
+        hostLockOk &&
+        botCheck.allFrosted &&
+        botCheck.totalFrosted <= 8 &&
+        midCheck.allFrosted &&
+        midCheck.totalFrosted <= 8 &&
+        topCheck.allFrosted &&
+        topCheck.totalFrosted <= 8;
+
+      return {
+        ok,
+        initVisible: initCheck.visibleCount,
+        initFrosted: initCheck.totalFrosted,
+        hostLockOk,
+        bot: botCheck.visibleCount + '/' + botCheck.totalFrosted + ':' + botCheck.allFrosted,
+        mid: midCheck.visibleCount + '/' + midCheck.totalFrosted + ':' + midCheck.allFrosted,
+        top: topCheck.visibleCount + '/' + topCheck.totalFrosted + ':' + topCheck.allFrosted,
+      };
+    }
+
     async function runStabilitySelfTest() {
       const outEl = document.getElementById('stability-result');
       const noiseEl = document.getElementById('stability-noise');
@@ -4486,6 +4598,8 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
 
       // Performance optimization regression: scroll pause, rescan speed, zero non-composited stage filters, Lite mode
       const perfRes = await runPerfOptimizationTest();
+      // Multi-card scroll & viewport-clipped AI prose frost stability regression
+      const scrollProseFrostRes = await runScrollProseFrostStabilityTest();
 
       const panelOk = document.getElementById('mock-chat-panel')?.getAttribute('data-hk-surface') === 'stage';
       const utilAllOk = utilityStates.every(Boolean);
@@ -4495,16 +4609,17 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         longAiEl?.getAttribute('data-hk-frost') === '1' &&
         !longAiEl.hasAttribute('data-hk-latest');
       const frostedCount = document.querySelectorAll('[data-hk-surface="ai-prose"][data-hk-frost="1"]').length;
-      const frostCapOk = frostedCount > 0 && frostedCount <= 4;
+      const frostCapOk = frostedCount > 0 && frostedCount <= 8;
 
-      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && inlineCommentRes.ok && sidebarActiveRes.ok && queueRes.ok && convSwitchRes.ok && convSwitchFlashRes.ok && tableRes.ok && settingsRes.ok && rightPaneFrame0Res.ok && perfRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
+      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && inlineCommentRes.ok && sidebarActiveRes.ok && queueRes.ok && convSwitchRes.ok && convSwitchFlashRes.ok && tableRes.ok && settingsRes.ok && rightPaneFrame0Res.ok && perfRes.ok && scrollProseFrostRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
         document.title = 'STABLE';
         if (outEl) {
           outEl.classList.add('show');
           outEl.textContent =
             'STABLE\nscans=10 diffs=0 panel=stage utility_ai_prose=10/10 long_ai_no_latest=true frosted_ai_cards=' +
-            frostedCount + '/4 popover_instant=PASS(menu=' + popRes.dtMs + 'ms,sub=' + popRes.subDtMs + 'ms,tt=' + popRes.ttDtMs + 'ms,plainTt=' + popRes.plainDtMs + 'ms,plainPos=' + popRes.plainPos + ',plainPosRel=' + popRes.plainPosRel + ',plainBeforeBf=' + popRes.plainBeforeBf + ',plainMuted=' + popRes.plainMutedColor + '@' + popRes.plainMutedOp + ',subSurf=' + popRes.subSurf + ',innerRow=' + popRes.innerRowSurf + ')' +
+            frostedCount + '/8 popover_instant=PASS(menu=' + popRes.dtMs + 'ms,sub=' + popRes.subDtMs + 'ms,tt=' + popRes.ttDtMs + 'ms,plainTt=' + popRes.plainDtMs + 'ms,plainPos=' + popRes.plainPos + ',plainPosRel=' + popRes.plainPosRel + ',plainBeforeBf=' + popRes.plainBeforeBf + ',plainMuted=' + popRes.plainMutedColor + '@' + popRes.plainMutedOp + ',subSurf=' + popRes.subSurf + ',innerRow=' + popRes.innerRowSurf + ')' +
             '\nperf_opt=PASS(rescan=' + perfRes.rescanMs + 'ms,scrollAttr=' + perfRes.scrollAttr + ',paused=' + perfRes.pausedDuringScroll + ',settled=' + perfRes.settledAttr + ',animMotion=' + perfRes.animateMotionCount + ',bokehFilter=' + perfRes.bokehFilter + ',heroFilter=' + perfRes.heroFilter + ',liteAiBf=' + perfRes.liteAiBf + ',liteCompBf=' + perfRes.liteCompBf + ')' +
+            '\nscroll_prose_frost=PASS(init=' + scrollProseFrostRes.initVisible + '/' + scrollProseFrostRes.initFrosted + ',hostLock=' + scrollProseFrostRes.hostLockOk + ',bot=' + scrollProseFrostRes.bot + ',mid=' + scrollProseFrostRes.mid + ',top=' + scrollProseFrostRes.top + ')' +
             '\nmodel_selector=PASS(bgAlpha=' + modelRes.bgAlpha + ',unsel=' + modelRes.unselColor + ',sel=' + modelRes.selColor + ',selBgAlpha=' + modelRes.selBgAlpha + ',check=' + modelRes.checkColor + ',beforeBf=' + modelRes.beforeBf + ')' +
             '\nmax_pane=PASS(surf=' + maxPaneRes.maxSurf + ',flag=' + maxPaneRes.maxFlag + ',alpha=' + maxPaneRes.maxAlpha + ',beforeBf=' + maxPaneRes.maxBeforeBf + ',z20Surf=' + maxPaneRes.z20Surf + ',z20Bg=' + maxPaneRes.z20Bg + ',fresh=' + maxPaneRes.freshSurf + '/' + maxPaneRes.freshMaxFlag + ',restoreAlpha=' + maxPaneRes.restoreAlpha + ')' +
             '\ninline_comment=PASS(dt=' + inlineCommentRes.maxCommentDtMs + 'ms,maxPane=' + inlineCommentRes.maxPaneSurf + '/' + inlineCommentRes.maxPaneFlag + '@' + inlineCommentRes.maxPaneAlpha + ',maxChat=' + inlineCommentRes.maxChatPane + ',maxComment=' + inlineCommentRes.maxCommentSurf + '@' + inlineCommentRes.maxCommentAlpha + ',splitPane=' + inlineCommentRes.splitPaneSurf + ',splitChat=' + inlineCommentRes.splitChatPane + ',splitProse=' + inlineCommentRes.splitMdProseSurf + ',splitComment=' + inlineCommentRes.splitCommentSurf + '@' + inlineCommentRes.splitCommentAlpha + ',monaco=' + inlineCommentRes.monacoWrapSurf + ')' +
@@ -4544,6 +4659,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           !settingsRes.ok ? ('settings_modal=' + JSON.stringify(settingsRes)) : '',
           !rightPaneFrame0Res.ok ? ('right_pane_frame0=' + JSON.stringify(rightPaneFrame0Res)) : '',
           !perfRes.ok ? ('perf_opt=' + JSON.stringify(perfRes)) : '',
+          !scrollProseFrostRes.ok ? ('scroll_prose_frost=' + JSON.stringify(scrollProseFrostRes)) : '',
           !rightSidebarOk ? ('right_sidebar=' + JSON.stringify({ closedRightOk, rightPaneLeft: diagOpen.rightPaneLeft, rightLeft: rightRect && Math.round(rightRect.left), decorRight: decorRect && Math.round(decorRect.right), heroRight: heroRect && Math.round(heroRect.right), rightOpen: diagOpen.rightOpen, panePosRel, paneZ0, paneHostBf, paneBeforeBf, paneBg, isFallbackActive })) : '',
           !customRes.ok ? ('custom_header=' + JSON.stringify(customRes)) : '',
           !subRes.ok ? ('subagent_split=' + JSON.stringify(subRes)) : '',

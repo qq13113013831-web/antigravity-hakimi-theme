@@ -6,7 +6,7 @@
  * - AI Reply Cards ([data-hk-surface="ai-prose"]), Composer & Toggle: Luminous
  *   5-layer Star-Indigo Crystal L2 Frosted Glass (rgba(28,25,68,0.39) resting
  *   -> 0.48 hover/focus, crisp specular sheen, ::before blur(18px) saturate(1.45)
- *   brightness(1.16) contrast(1.03) capped <= 6 AI cards, sharper crystal rim
+ *   brightness(1.16) contrast(1.03) capped <= 8 AI cards, sharper crystal rim
  *   bevel & floating shadow) + 3 fallbacks (rgba(22,20,52,0.94))
  * - Floating Popovers: harmonized 0.56 fill for legibility over busy text
  * - Strict anti-nested-glass: code blocks, inline code & tables NEVER frost
@@ -999,7 +999,7 @@ html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-surface="code"]::before
  * 5. Chat AI Reply Cards — Full 5-Layer Star-Indigo L2 Frosted Glass (v6.4)
  *    - ① Fill: rgba(22, 20, 52, 0.56) -> hover/focus rgba(26, 23, 60, 0.64)
  *    - ② Sheen: top-down lavender specular highlight
- *    - ③ Frost: STRICTLY on ::before when [data-hk-frost="1"] (<= 6 visible cap)
+ *    - ③ Frost: STRICTLY on ::before when [data-hk-frost="1"] (<= 8 visible cap)
  *    - ④ Bevel + ⑤ Elevation: lavender-gold-kissed inner rim & deep indigo shadow
  *    - Host NEVER mounts backdrop-filter & NEVER uses isolation: isolate
  * ---------------------------------------------------------------------------- */
@@ -1011,11 +1011,17 @@ html.hakimi-theme-on [data-hk-surface="ai-prose"] {
   box-shadow: var(--hk-glass-bevel-l2) !important;
   color: var(--hk-ink-1);
   text-shadow: var(--hk-text-halo);
+  opacity: 1 !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  /* NEVER transition box-shadow: it invalidates the ::before RenderPass and blinks
-   * the frost off during hover/focus. Fill color only. */
-  transition: background-color 0.2s ease;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  clip-path: none !important;
+  filter: none !important;
+  isolation: auto !important;
+  mix-blend-mode: normal !important;
+  /* Zero transition: prevents RenderPass invalidation against z-index:-1 frost during hover/scroll. */
+  transition: none !important;
 }
 html.hakimi-theme-on [data-hk-surface="ai-prose"][data-hk-frost="1"]::before {
   content: '' !important;
@@ -1028,6 +1034,7 @@ html.hakimi-theme-on [data-hk-surface="ai-prose"][data-hk-frost="1"]::before {
   transform: translateZ(0) !important;
   -webkit-backface-visibility: hidden !important;
   backface-visibility: hidden !important;
+  will-change: backdrop-filter;
   -webkit-backdrop-filter: var(--hk-glass-frost-card) !important;
   backdrop-filter: var(--hk-glass-frost-card) !important;
 }
@@ -1401,6 +1408,7 @@ html.hakimi-theme-on [data-hk-surface="composer"]::before {
   transform: translateZ(0) !important;
   -webkit-backface-visibility: hidden !important;
   backface-visibility: hidden !important;
+  will-change: backdrop-filter;
   -webkit-backdrop-filter: var(--hk-glass-frost-l2) !important;
   backdrop-filter: var(--hk-glass-frost-l2) !important;
 }
@@ -1438,6 +1446,7 @@ html.hakimi-theme-on [data-hk-surface="queue"]::before {
   transform: translateZ(0) !important;
   -webkit-backface-visibility: hidden !important;
   backface-visibility: hidden !important;
+  will-change: backdrop-filter;
   -webkit-backdrop-filter: var(--hk-glass-frost-l2) !important;
   backdrop-filter: var(--hk-glass-frost-l2) !important;
 }
