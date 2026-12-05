@@ -4269,6 +4269,45 @@
     return false;
   }
 
+  function isVerifiedMaximizedChatPane(el, st, curSurf, mainComposerEl) {
+    if (!el || !st || st.pointerEvents === 'none') return false;
+    if (el.getAttribute('data-hk-app-root') === '1' || el.id === 'root' || el.id === 'app') return false;
+    if (mainComposerEl && (el === mainComposerEl || el.contains(mainComposerEl) || mainComposerEl.contains(el))) {
+      return false;
+    }
+    const mainChatColEl = layoutAnchors.mainChatColEl;
+    if (
+      mainChatColEl &&
+      mainChatColEl.isConnected &&
+      (el === mainChatColEl || el.contains(mainChatColEl) || (mainChatColEl.contains(el) && st.position !== 'fixed'))
+    ) {
+      return false;
+    }
+    const hasOwnChatIdentity = el.getAttribute('data-hk-chat-pane') === '1' || hasChatComposerDescendant(el);
+    if (!hasOwnChatIdentity) return false;
+
+    // Path 1: In-place maximize of a pane already verified as a right-side pane.
+    if (curSurf === 'pane' || knownRightPaneEls.has(el)) return true;
+
+    // Path 2: Freshly mounted / reparented dark-opaque maximized side-chat overlay
+    // physically covering a distinct, visibly rendered center main chat composer.
+    if (mainComposerEl && mainComposerEl.isConnected && parseDarkOpaqueBg(st.backgroundColor)) {
+      const compRect = mainComposerEl.getBoundingClientRect();
+      if (compRect.width >= 100 && compRect.height >= 32) {
+        const elRect = el.getBoundingClientRect();
+        if (
+          elRect.bottom > compRect.top + 40 &&
+          elRect.top <= compRect.bottom &&
+          elRect.left <= compRect.right &&
+          elRect.right >= compRect.left
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   function hasMaximizedPaneIdentity(el, st, curSurf, mainComposerEl, hasEmbeddedFrame) {
     if (!el || !st) return false;
     // HARD GUARD: a pointer-events:none overlay layer (e.g. z-20 floating portal host
@@ -4293,13 +4332,16 @@
       const elRect = el.getBoundingClientRect();
       if (compRect.height > 0 && elRect.bottom <= compRect.top + 40) return false;
     }
+    const isVerifiedMaxChat = isVerifiedMaximizedChatPane(el, st, curSurf, mainComposerEl);
     // Never classify a center chat column / feed panel as a maximized right pane even if
     // it carries [data-panel] while mainComposerEl/mainChatColEl are temporarily unset!
-    if (el.querySelector && el.querySelector('[data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="queue"], [data-role="assistant"], [data-role="user"]')) {
-      return false;
-    }
-    if (!mainComposerEl && !hasViewerTabs && hasChatComposerDescendant(el)) {
-      return false;
+    if (!isVerifiedMaxChat) {
+      if (el.querySelector && el.querySelector('[data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="queue"], [data-role="assistant"], [data-role="user"]')) {
+        return false;
+      }
+      if (!mainComposerEl && !hasViewerTabs && hasChatComposerDescendant(el)) {
+        return false;
+      }
     }
     // DOUBLE GUARD: a maximized pane must carry a real visible dark surface background
     // (or already be tagged `pane`) — never a transparent rgba(0,0,0,0) layout/overlay wrapper.
@@ -4309,7 +4351,7 @@
       parseSubtleDarkBg(st.backgroundColor);
     if (!hasVisibleDarkBg) return false;
 
-    if (curSurf === 'pane') return true;
+    if (curSurf === 'pane' || isVerifiedMaxChat) return true;
     if (el.tagName === 'ASIDE' || el.hasAttribute('data-panel') || el.hasAttribute('data-panel-id')) return true;
     if (hasEmbeddedFrame || Boolean(el.querySelector('[data-testid="builtin-browser-pane"]'))) return true;
     // Freshly mounted maximized file / Markdown / code / diff viewer pane
@@ -4343,25 +4385,31 @@
     const st = getComputedStyle(el);
     if (st.pointerEvents === 'none') return false;
     const panelLike = isPanelLikeElement(el);
-    // Never capture a wrapper around center chat content unless it is an explicit
-    // panel-like split pane (subagent / side-chat docked right of the main composer).
-    const hasChatDesc = Boolean(
-      el.querySelector('[data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="queue"], [data-role="assistant"], [data-role="user"]')
-    );
-    if (!panelLike && hasChatDesc) return false;
     const r = el.getBoundingClientRect();
     if (r.height < vh * 0.35) return false;
     const sbRight = lastLayout.sidebarRight || 0;
     const minSideLeft = sbRight > 0 ? Math.max(0, sbRight - 8) : 0;
     const minRightLeft = Math.max(vw * 0.28, sbRight + 220);
+    const mainComposerEl = getCachedMainComposerEl();
+    const isMaxGeom =
+      r.right >= vw - 24 &&
+      r.left >= minSideLeft &&
+      r.width >= 180 &&
+      (r.width > vw * 0.72 || (sbRight > 0 && r.left <= sbRight + 60));
+    const isVerifiedMaxChat = isMaxGeom && isVerifiedMaximizedChatPane(el, st, surf, mainComposerEl);
+    // Never capture a wrapper around center chat content unless it is an explicit
+    // panel-like split pane (subagent / side-chat docked right of the main composer).
+    const hasChatDesc = Boolean(
+      el.querySelector('[data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="queue"], [data-role="assistant"], [data-role="user"]')
+    );
+    if (!panelLike && !isVerifiedMaxChat && hasChatDesc) return false;
     const hasViewerTabs = hasViewerPaneHeaderTabs(el);
     const hasComposerDesc = !hasViewerTabs && hasChatComposerDescendant(el);
     // Never misclassify a freshly mounted full-width / left-aligned center chat panel
     // (when right sidebar is closed, even with [data-panel] or .chat-panel) as a right pane.
-    if ((hasChatDesc || hasComposerDesc) && (r.left < minRightLeft || r.width > vw * 0.65)) {
+    if (!isVerifiedMaxChat && (hasChatDesc || hasComposerDesc) && (r.left < minRightLeft || r.width > vw * 0.65)) {
       return false;
     }
-    const mainComposerEl = getCachedMainComposerEl();
     const stackedAboveMainComposer = Boolean(
       mainComposerEl &&
       mainComposerEl.isConnected &&
@@ -4378,14 +4426,14 @@
       parseDarkOpaqueBg(st.backgroundColor) ||
       parseSubtleDarkBg(st.backgroundColor);
     const isMaximizedDocked =
-      !hasChatDesc &&
-      !hasComposerDesc &&
+      ((!hasChatDesc && !hasComposerDesc) || isVerifiedMaxChat) &&
       !stackedAboveMainComposer &&
       r.right >= vw - 24 &&
       r.left >= minSideLeft &&
       r.width >= 180 &&
       hasVisibleDarkBg &&
       (
+        isVerifiedMaxChat ||
         surf === 'pane' ||
         panelLike ||
         hasFrame ||
@@ -4628,6 +4676,15 @@
         curSurf === 'card' || curSurf === 'page-header' || curSurf === 'popover'
       ) return null;
 
+      // Clear stale data-hk-pos-rel before measuring if the host transitioned to fixed/absolute/sticky.
+      if (
+        el.hasAttribute('data-hk-pos-rel') &&
+        el.style &&
+        (el.style.position === 'fixed' || el.style.position === 'absolute' || el.style.position === 'sticky')
+      ) {
+        removeAttrIfPresent(el, 'data-hk-pos-rel');
+      }
+
       const st = getComputedStyle(el);
       if (st.display === 'none' || st.visibility === 'hidden' || st.pointerEvents === 'none') return null;
       if (isFullscreenModal(el, vw, vh)) return null;
@@ -4643,23 +4700,24 @@
       const hasFrame = Boolean(el.querySelector('iframe, webview'));
       const hasTrans = fromTransition || hasLayoutMotion(st);
 
-      // Protect center chat containers unless explicit split/panel identity holds.
-      const hasChatDescendant = Boolean(
-        el.querySelector('[data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="queue"], [data-role="assistant"], [data-role="user"]')
-      );
-      if (!panelLike && !isKnown && !hasFrame && curSurf !== 'pane' && hasChatDescendant) {
-        return null;
-      }
-
       const isRightEdge = r.right >= vw - 24 || (r.left >= vw - 40 && r.left <= vw + 2 && (panelLike || isKnown || hasTrans));
       const isMaximized =
         r.right >= vw - 24 &&
         r.left >= minSideLeft &&
         r.width >= 180 &&
         (r.width > vw * 0.72 || (sbRight > 0 && r.left <= sbRight + 60));
+      const isVerifiedMaxChat = isMaximized && isVerifiedMaximizedChatPane(el, st, curSurf, mainComposerEl);
+
+      // Protect center chat containers unless explicit split/panel identity holds.
+      const hasChatDescendant = Boolean(
+        el.querySelector('[data-hk-surface="composer"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="queue"], [data-role="assistant"], [data-role="user"]')
+      );
+      if (!panelLike && !isKnown && !hasFrame && curSurf !== 'pane' && !isVerifiedMaxChat && hasChatDescendant) {
+        return null;
+      }
 
       if (isMaximized) {
-        if (hasChatDescendant || (!mainComposerEl && !hasViewerPaneHeaderTabs(el) && hasChatComposerDescendant(el))) {
+        if (!isVerifiedMaxChat && (hasChatDescendant || (!mainComposerEl && !hasViewerPaneHeaderTabs(el) && hasChatComposerDescendant(el)))) {
           return null;
         }
         if (hasMaximizedPaneIdentity(el, st, curSurf, mainComposerEl, hasFrame)) {
@@ -6462,11 +6520,15 @@
 
       // (a) Large-container / composer-ancestor / multi-message rule FIRST -> ALWAYS stage (transparent!)
       //     regardless of border-radius or border so large rounded chat panels NEVER hide the background!
+      const effectiveChatW =
+        inRightChatPane && rightPaneAnc.getAttribute('data-hk-pane-max') === '1'
+          ? Math.max(chatWidth, vw - chatLeft)
+          : chatWidth;
       const isLargeChatContainer =
         !isCodeBlockLike(el) &&
         !isExplicitUser &&
         rect.height >= vh * 0.45 &&
-        rect.width >= Math.max(260, chatWidth * 0.6);
+        rect.width >= Math.max(260, effectiveChatW * 0.6);
       const isFeedOrComposerWrapper =
         !isCodeBlockLike(el) &&
         !isExplicitUser &&
@@ -6502,7 +6564,7 @@
         !isScrollableY(st) &&
         rad >= 8 &&
         rect.width >= 44 &&
-        rect.width <= Math.min(960, chatWidth * 0.94) &&
+        rect.width <= Math.min(960, effectiveChatW * 0.94) &&
         (rect.height < vh * 0.45 || isExplicitUser || looksLikeUserBubble);
 
       if (canBeCardOrBubble) {

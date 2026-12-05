@@ -2792,6 +2792,252 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       };
     }
 
+    async function runMaximizedSideChatTest(keepMounted) {
+      const sidebarEl = document.querySelector('aside.pv-sidebar');
+      const mainPanelEl = document.getElementById('mock-chat-panel');
+      const mainCompEl = document.getElementById('mock-composer');
+      const subPaneEl = document.getElementById('mock-subagent-pane');
+      const subHdrEl = document.getElementById('mock-subagent-header');
+      const subProseEl = document.getElementById('mock-subagent-prose');
+      const subCompEl = document.getElementById('mock-subagent-composer');
+      const stageEl = document.getElementById('hakimi-theme-stage');
+      const decorEl = document.querySelector('#hakimi-theme-stage .hk-chat-decor-frame');
+      if (!sidebarEl || !mainPanelEl || !mainCompEl || !subPaneEl || !subHdrEl || !subProseEl || !subCompEl || !window.__hakimiTheme) {
+        return { ok: false, reason: 'missing-side-chat-deps' };
+      }
+
+      const prevMode = rightModeIdx;
+      const wasSub = rootAppEl.classList.contains('subagent-open');
+      const prevSubStyle = subPaneEl.getAttribute('style');
+      const parseAlpha = (bg) => {
+        const m = String(bg || '').match(/rgba?\(\d+,\s*\d+,\s*\d+(?:,\s*([\d.]+))?\)/);
+        return m ? (m[1] === undefined ? 1 : parseFloat(m[1])) : 0;
+      };
+      const isFb =
+        document.documentElement.hasAttribute('data-glass-fallback') ||
+        document.documentElement.hasAttribute('data-resizing');
+
+      // (1) Open Side Question (`侧边提问`) in split mode first
+      applyRightSidebarMode(0);
+      setSubagentOpen(true);
+      window.__hakimiTheme.rescan();
+
+      const splitSurf = subPaneEl.getAttribute('data-hk-surface');
+      const splitChatFlag = subPaneEl.getAttribute('data-hk-chat-pane');
+      const splitMaxFlag = subPaneEl.getAttribute('data-hk-pane-max');
+      const sbRight = Math.round(sidebarEl.getBoundingClientRect().right);
+
+      // (2) In-place maximize of the split Side Question pane over the workspace
+      subPaneEl.style.position = 'fixed';
+      subPaneEl.style.left = (sbRight + 1) + 'px';
+      subPaneEl.style.right = '0px';
+      subPaneEl.style.top = '44px';
+      subPaneEl.style.bottom = '0px';
+      subPaneEl.style.width = 'auto';
+      subPaneEl.style.zIndex = '15';
+      await Promise.resolve();
+      const inPlaceInstantSurf = subPaneEl.getAttribute('data-hk-surface');
+      const inPlaceInstantMax = subPaneEl.getAttribute('data-hk-pane-max');
+      window.__hakimiTheme.rescan();
+
+      const inPlaceSurf = subPaneEl.getAttribute('data-hk-surface');
+      const inPlaceMaxFlag = subPaneEl.getAttribute('data-hk-pane-max');
+      const inPlaceChatFlag = subPaneEl.getAttribute('data-hk-chat-pane');
+      const inPlaceAlpha = Number(parseAlpha(getComputedStyle(subPaneEl).backgroundColor).toFixed(3));
+      const inPlaceHostBf = getComputedStyle(subPaneEl).backdropFilter;
+      const inPlaceBeforeBf = getComputedStyle(subPaneEl, '::before').backdropFilter;
+      const inPlaceHdrSurf = subHdrEl.getAttribute('data-hk-surface');
+      const inPlaceHdrBeforeBf = getComputedStyle(subHdrEl, '::before').backdropFilter;
+      const inPlaceProseSurf = subProseEl.getAttribute('data-hk-surface');
+      const inPlaceProseFrost = subProseEl.getAttribute('data-hk-frost');
+      const inPlaceProseBeforeBf = getComputedStyle(subProseEl, '::before').backdropFilter;
+      const inPlaceCompSurf = subCompEl.getAttribute('data-hk-surface');
+      const inPlaceCompBeforeBf = getComputedStyle(subCompEl, '::before').backdropFilter;
+      const inPlaceDiag = window.__hakimiTheme.dump();
+      const inPlaceStageRightOpen = stageEl ? stageEl.getAttribute('data-hk-right-open') : null;
+      const mainPanelWhileInPlace = mainPanelEl.getAttribute('data-hk-surface');
+      const mainPanelMaxWhileInPlace = mainPanelEl.getAttribute('data-hk-pane-max');
+      const mainCompWhileInPlace = mainCompEl.getAttribute('data-hk-surface');
+
+      // (3) Restore back to split mode and confirm data-hk-pane-max clears cleanly
+      if (prevSubStyle === null) subPaneEl.removeAttribute('style');
+      else subPaneEl.setAttribute('style', prevSubStyle);
+      window.__hakimiTheme.rescan();
+      const restoredSplitSurf = subPaneEl.getAttribute('data-hk-surface');
+      const restoredSplitChat = subPaneEl.getAttribute('data-hk-chat-pane');
+      const restoredSplitMax = subPaneEl.getAttribute('data-hk-pane-max');
+
+      // (4) Close Side Question & right sidebar -> verify standalone center main chat NEVER gets pane/pane-max
+      setSubagentOpen(false);
+      applyRightSidebarMode(1); // closed
+      window.__hakimiTheme.rescan();
+      const closedSubSurf = subPaneEl.getAttribute('data-hk-surface');
+      const closedSubMax = subPaneEl.getAttribute('data-hk-pane-max');
+      const standalonePanelSurf = mainPanelEl.getAttribute('data-hk-surface');
+      const standalonePanelMax = mainPanelEl.getAttribute('data-hk-pane-max');
+      const standaloneCompSurf = mainCompEl.getAttribute('data-hk-surface');
+      const standaloneDiag = window.__hakimiTheme.dump();
+      const standaloneDecorRight = decorEl ? Math.round(decorEl.getBoundingClientRect().right) : 0;
+
+      // (5) Freshly mounted maximized Side Question (`侧边提问`) pane over visible main chat
+      const freshSidePane = document.createElement('div');
+      freshSidePane.id = 'mock-fresh-max-side-chat';
+      freshSidePane.style.cssText =
+        'position:fixed;left:' + (sbRight + 1) + 'px;right:0;top:44px;bottom:0;z-index:16;' +
+        'display:flex;flex-direction:column;background:rgb(17, 17, 20);overflow:hidden;';
+      freshSidePane.innerHTML =
+        '<div id="mock-fresh-side-header" style="height:42px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:rgb(17, 17, 20);border-bottom:1px solid #262834;color:#eef3ff;">' +
+        '  <strong style="font-size:13px;">侧边提问 · 代码逐行解析</strong>' +
+        '  <span class="text-muted-foreground" style="font-size:12px;">已最大窗格化 · 退出最大化</span>' +
+        '</div>' +
+        '<div style="flex:1;overflow:auto;padding:24px 48px;display:flex;flex-direction:column;gap:16px;background:rgb(13, 13, 17);">' +
+        '  <div id="mock-fresh-side-user" data-role="user" style="align-self:flex-end;width:360px;max-width:76%;padding:10px 14px;border-radius:14px;background:rgb(28, 28, 34);color:#eef3ff;">' +
+        '    为什么在 51 单片机里读取 DS1302 时要先写控制字节再切回输入模式？' +
+        '  </div>' +
+        '  <div id="mock-fresh-side-prose" class="prose" data-role="assistant" style="max-width:780px;padding:14px 18px;border-radius:14px;">' +
+        '    <p>DS1302 使用单根双向 <code>IO</code> 线进行半双工串行通信，因此前 8 位命令字节必须由单片机主动驱动，随后释放总线以读取芯片返回的数据。</p>' +
+        '    <pre style="background:#111116;padding:10px 12px;border-radius:8px;overflow:auto;"><code>unsigned char DS1302_ReadByte(unsigned char cmd) {\n  DS1302_CE = 1;\n  DS1302_WriteByte(cmd);\n  return DS1302_ReadData();\n}</code></pre>' +
+        '  </div>' +
+        '</div>' +
+        '<div style="padding:14px 48px 18px;background:rgb(13, 13, 17);">' +
+        '  <div id="mock-fresh-side-composer" class="pv-composer" style="max-width:780px;margin:0 auto;">' +
+        '    <textarea placeholder="在侧边提问中继续追问..."></textarea>' +
+        '    <div class="pv-composer-bar"><span>侧边提问 · 最大窗格化</span><span>Enter 发送</span></div>' +
+        '  </div>' +
+        '</div>';
+      rootAppEl.appendChild(freshSidePane);
+      await Promise.resolve();
+      const freshPreScanSurf = freshSidePane.getAttribute('data-hk-surface');
+      const freshPreScanMax = freshSidePane.getAttribute('data-hk-pane-max');
+      window.__hakimiTheme.rescan();
+
+      const freshSurf = freshSidePane.getAttribute('data-hk-surface');
+      const freshMaxFlag = freshSidePane.getAttribute('data-hk-pane-max');
+      const freshChatFlag = freshSidePane.getAttribute('data-hk-chat-pane');
+      const freshAlpha = Number(parseAlpha(getComputedStyle(freshSidePane).backgroundColor).toFixed(3));
+      const freshHostBf = getComputedStyle(freshSidePane).backdropFilter;
+      const freshBeforeBf = getComputedStyle(freshSidePane, '::before').backdropFilter;
+      const freshHdrEl = document.getElementById('mock-fresh-side-header');
+      const freshUserEl = document.getElementById('mock-fresh-side-user');
+      const freshProseEl = document.getElementById('mock-fresh-side-prose');
+      const freshCompEl = document.getElementById('mock-fresh-side-composer');
+      const freshHdrSurf = freshHdrEl ? freshHdrEl.getAttribute('data-hk-surface') : null;
+      const freshHdrBeforeBf = freshHdrEl ? getComputedStyle(freshHdrEl, '::before').backdropFilter : '';
+      const freshUserSurf = freshUserEl ? freshUserEl.getAttribute('data-hk-surface') : null;
+      const freshProseSurf = freshProseEl ? freshProseEl.getAttribute('data-hk-surface') : null;
+      const freshProseFrost = freshProseEl ? freshProseEl.getAttribute('data-hk-frost') : null;
+      const freshProseBeforeBf = freshProseEl ? getComputedStyle(freshProseEl, '::before').backdropFilter : '';
+      const freshCompSurf = freshCompEl ? freshCompEl.getAttribute('data-hk-surface') : null;
+      const freshCompBeforeBf = freshCompEl ? getComputedStyle(freshCompEl, '::before').backdropFilter : '';
+      const mainPanelWhileFresh = mainPanelEl.getAttribute('data-hk-surface');
+      const mainCompWhileFresh = mainCompEl.getAttribute('data-hk-surface');
+
+      if (!keepMounted) {
+        freshSidePane.remove();
+        setSubagentOpen(wasSub);
+        applyRightSidebarMode(prevMode);
+        window.__hakimiTheme.rescan();
+      }
+
+      const inPlaceFrostOk = isFb
+        ? (inPlaceBeforeBf === 'none' && inPlaceAlpha >= 0.90)
+        : (inPlaceBeforeBf.includes('blur(12px)') && inPlaceAlpha >= 0.85 && inPlaceAlpha <= 0.96);
+      const freshFrostOk = isFb
+        ? (freshBeforeBf === 'none' && freshAlpha >= 0.90)
+        : (freshBeforeBf.includes('blur(12px)') && freshAlpha >= 0.85 && freshAlpha <= 0.96);
+
+      const splitOk = splitSurf === 'pane' && splitChatFlag === '1' && splitMaxFlag === null;
+      const inPlaceOk =
+        inPlaceInstantSurf === 'pane' &&
+        inPlaceInstantMax === '1' &&
+        inPlaceSurf === 'pane' &&
+        inPlaceMaxFlag === '1' &&
+        inPlaceChatFlag === '1' &&
+        inPlaceHostBf === 'none' &&
+        inPlaceFrostOk &&
+        inPlaceHdrSurf === 'page-header' &&
+        inPlaceHdrBeforeBf === 'none' &&
+        inPlaceProseSurf === 'ai-prose' &&
+        inPlaceProseFrost === null &&
+        inPlaceProseBeforeBf === 'none' &&
+        inPlaceCompSurf === 'composer' &&
+        inPlaceCompBeforeBf === 'none' &&
+        inPlaceDiag.rightOpen === true &&
+        inPlaceStageRightOpen === '1' &&
+        inPlaceDiag.rightPaneLeft <= sbRight + 8 &&
+        mainPanelWhileInPlace === 'stage' &&
+        mainPanelMaxWhileInPlace === null &&
+        mainCompWhileInPlace === 'composer';
+      const restoreAndCloseOk =
+        restoredSplitSurf === 'pane' &&
+        restoredSplitChat === '1' &&
+        restoredSplitMax === null &&
+        closedSubSurf === null &&
+        closedSubMax === null &&
+        standalonePanelSurf === 'stage' &&
+        standalonePanelMax === null &&
+        standaloneCompSurf === 'composer' &&
+        standaloneDiag.rightOpen === false &&
+        standaloneDecorRight >= window.innerWidth - 2;
+      const freshOk =
+        freshPreScanSurf === 'pane' &&
+        freshPreScanMax === '1' &&
+        freshSurf === 'pane' &&
+        freshMaxFlag === '1' &&
+        freshChatFlag === '1' &&
+        freshHostBf === 'none' &&
+        freshFrostOk &&
+        freshHdrSurf === 'page-header' &&
+        freshHdrBeforeBf === 'none' &&
+        freshUserSurf === 'bubble' &&
+        freshProseSurf === 'ai-prose' &&
+        freshProseFrost === null &&
+        freshProseBeforeBf === 'none' &&
+        freshCompSurf === 'composer' &&
+        freshCompBeforeBf === 'none' &&
+        mainPanelWhileFresh === 'stage' &&
+        mainCompWhileFresh === 'composer';
+
+      return {
+        ok: splitOk && inPlaceOk && restoreAndCloseOk && freshOk,
+        splitSurf,
+        splitChatFlag,
+        splitMaxFlag,
+        inPlaceInstantSurf,
+        inPlaceInstantMax,
+        inPlaceSurf,
+        inPlaceMaxFlag,
+        inPlaceChatFlag,
+        inPlaceAlpha,
+        inPlaceBeforeBf,
+        inPlaceHdrSurf,
+        inPlaceProseSurf,
+        inPlaceProseFrost,
+        inPlaceCompSurf,
+        inPlaceCompBeforeBf,
+        inPlaceRightPaneLeft: inPlaceDiag.rightPaneLeft,
+        mainPanelWhileInPlace,
+        restoredSplitSurf,
+        restoredSplitMax,
+        closedSubSurf,
+        standalonePanelSurf,
+        standalonePanelMax,
+        standaloneRightOpen: standaloneDiag.rightOpen,
+        freshPreScanSurf,
+        freshPreScanMax,
+        freshSurf,
+        freshMaxFlag,
+        freshChatFlag,
+        freshAlpha,
+        freshUserSurf,
+        freshProseSurf,
+        freshProseFrost,
+        freshCompSurf,
+        freshCompBeforeBf,
+        mainPanelWhileFresh,
+      };
+    }
+
     async function runInlineCommentPaneTest(keepMounted) {
       const rightEl = document.getElementById('mock-native-right-sidebar');
       const sidebarEl = document.querySelector('aside.pv-sidebar');
@@ -4579,6 +4825,8 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const modelRes = await runModelSelectorReadabilityTest(false);
       // Maximized right pane + z-20 pointer-events-none sibling overlay regression.
       const maxPaneRes = runMaximizedRightPaneTest(false);
+      // Maximized Side Question (`侧边提问`) chat pane regression (in-place + fresh mount + restore + standalone guard).
+      const maxSideChatRes = await runMaximizedSideChatTest(false);
       // Inline Markdown/diff comment card inside maximized + split right panes regression.
       const inlineCommentRes = await runInlineCommentPaneTest(false);
       // Left sidebar real-Antigravity active conversation highlight + switch cleanup regression.
@@ -4611,7 +4859,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const frostedCount = document.querySelectorAll('[data-hk-surface="ai-prose"][data-hk-frost="1"]').length;
       const frostCapOk = frostedCount > 0 && frostedCount <= 8;
 
-      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && inlineCommentRes.ok && sidebarActiveRes.ok && queueRes.ok && convSwitchRes.ok && convSwitchFlashRes.ok && tableRes.ok && settingsRes.ok && rightPaneFrame0Res.ok && perfRes.ok && scrollProseFrostRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
+      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && maxSideChatRes.ok && inlineCommentRes.ok && sidebarActiveRes.ok && queueRes.ok && convSwitchRes.ok && convSwitchFlashRes.ok && tableRes.ok && settingsRes.ok && rightPaneFrame0Res.ok && perfRes.ok && scrollProseFrostRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
         document.title = 'STABLE';
         if (outEl) {
           outEl.classList.add('show');
@@ -4622,6 +4870,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             '\nscroll_prose_frost=PASS(init=' + scrollProseFrostRes.initVisible + '/' + scrollProseFrostRes.initFrosted + ',hostLock=' + scrollProseFrostRes.hostLockOk + ',bot=' + scrollProseFrostRes.bot + ',mid=' + scrollProseFrostRes.mid + ',top=' + scrollProseFrostRes.top + ')' +
             '\nmodel_selector=PASS(bgAlpha=' + modelRes.bgAlpha + ',unsel=' + modelRes.unselColor + ',sel=' + modelRes.selColor + ',selBgAlpha=' + modelRes.selBgAlpha + ',check=' + modelRes.checkColor + ',beforeBf=' + modelRes.beforeBf + ')' +
             '\nmax_pane=PASS(surf=' + maxPaneRes.maxSurf + ',flag=' + maxPaneRes.maxFlag + ',alpha=' + maxPaneRes.maxAlpha + ',beforeBf=' + maxPaneRes.maxBeforeBf + ',z20Surf=' + maxPaneRes.z20Surf + ',z20Bg=' + maxPaneRes.z20Bg + ',fresh=' + maxPaneRes.freshSurf + '/' + maxPaneRes.freshMaxFlag + ',restoreAlpha=' + maxPaneRes.restoreAlpha + ')' +
+            '\nmax_side_chat=PASS(inPlace=' + maxSideChatRes.inPlaceSurf + '/' + maxSideChatRes.inPlaceMaxFlag + '/' + maxSideChatRes.inPlaceChatFlag + '@' + maxSideChatRes.inPlaceAlpha + ',fresh=' + maxSideChatRes.freshSurf + '/' + maxSideChatRes.freshMaxFlag + '/' + maxSideChatRes.freshChatFlag + '@' + maxSideChatRes.freshAlpha + ',user=' + maxSideChatRes.freshUserSurf + ',prose=' + maxSideChatRes.freshProseSurf + '/' + maxSideChatRes.freshProseFrost + ',standalone=' + maxSideChatRes.standalonePanelSurf + '/' + maxSideChatRes.standalonePanelMax + ')' +
             '\ninline_comment=PASS(dt=' + inlineCommentRes.maxCommentDtMs + 'ms,maxPane=' + inlineCommentRes.maxPaneSurf + '/' + inlineCommentRes.maxPaneFlag + '@' + inlineCommentRes.maxPaneAlpha + ',maxChat=' + inlineCommentRes.maxChatPane + ',maxComment=' + inlineCommentRes.maxCommentSurf + '@' + inlineCommentRes.maxCommentAlpha + ',splitPane=' + inlineCommentRes.splitPaneSurf + ',splitChat=' + inlineCommentRes.splitChatPane + ',splitProse=' + inlineCommentRes.splitMdProseSurf + ',splitComment=' + inlineCommentRes.splitCommentSurf + '@' + inlineCommentRes.splitCommentAlpha + ',monaco=' + inlineCommentRes.monacoWrapSurf + ')' +
             '\nsidebar_active=PASS(folder=' + sidebarActiveRes.folderSurf + ',conv2=' + sidebarActiveRes.conv2Surf + ',title=' + sidebarActiveRes.title2Color + ',time=' + sidebarActiveRes.time2Color + ',switched=' + sidebarActiveRes.switched2Surf + '->' + sidebarActiveRes.switched3Surf + ')' +
             '\nqueue_bar=PASS(surf=' + queueRes.qSurf + '@' + queueRes.dtMs + 'ms,alpha=' + queueRes.qAlpha + ',beforeBf=' + queueRes.qBeforeBf + ',inner=' + queueRes.innerSurf + '@' + queueRes.innerBg + ',hint=' + queueRes.hintColor + '@' + queueRes.hintOp + ')' +
@@ -4650,6 +4899,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           !popRes.ok ? ('popover_instant=' + JSON.stringify(popRes)) : '',
           !modelRes.ok ? ('model_selector=' + JSON.stringify(modelRes)) : '',
           !maxPaneRes.ok ? ('max_pane=' + JSON.stringify(maxPaneRes)) : '',
+          !maxSideChatRes.ok ? ('max_side_chat=' + JSON.stringify(maxSideChatRes)) : '',
           !inlineCommentRes.ok ? ('inline_comment=' + JSON.stringify(inlineCommentRes)) : '',
           !sidebarActiveRes.ok ? ('sidebar_active=' + JSON.stringify(sidebarActiveRes)) : '',
           !queueRes.ok ? ('queue_bar=' + JSON.stringify(queueRes)) : '',
@@ -4776,6 +5026,17 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           outEl.classList.add('show');
           outEl.textContent = (r.ok ? 'MAX_PANE_PASS ' : 'MAX_PANE_FAIL ') + JSON.stringify(r);
         }
+      } else if (location.search.includes('max_side_chat_view=1')) {
+        runMaximizedSideChatTest(true);
+      } else if (location.search.includes('max_side_chat_test=1')) {
+        runMaximizedSideChatTest(false).then((r) => {
+          const outEl = document.getElementById('stability-result');
+          document.title = r.ok ? 'MAX_SIDE_CHAT_PASS' : 'MAX_SIDE_CHAT_FAIL';
+          if (outEl) {
+            outEl.classList.add('show');
+            outEl.textContent = (r.ok ? 'MAX_SIDE_CHAT_PASS ' : 'MAX_SIDE_CHAT_FAIL ') + JSON.stringify(r);
+          }
+        });
       } else if (location.search.includes('inline_comment_view=1')) {
         runInlineCommentPaneTest(true);
       } else if (location.search.includes('inline_comment_test=1')) {
