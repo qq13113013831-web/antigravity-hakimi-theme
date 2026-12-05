@@ -1458,6 +1458,9 @@
     const onScreen = [];
     const nearBuffer = [];
     const clearInPane = [];
+    const megaAdd = [];
+    const megaRemove = [];
+    const megaHeightLimit = Math.max(1600, Math.round(vh * 1.8));
 
     const mainComp = getCachedMainComposerEl();
     let compTopLimit = vh;
@@ -1510,6 +1513,11 @@
       }
       const r = el.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) continue;
+      if (r.height > megaHeightLimit) {
+        if (el.getAttribute('data-hk-prose-mega') !== '1') megaAdd.push(el);
+        continue;
+      }
+      if (el.hasAttribute('data-hk-prose-mega')) megaRemove.push(el);
       const clip = getClipWindow(el);
       if (r.bottom > clip.top && r.top < clip.bottom) {
         onScreen.push({ el, bottom: r.bottom });
@@ -1542,6 +1550,12 @@
     }
 
     // Phase 2: Batch ALL DOM writes
+    for (let i = 0; i < megaAdd.length; i++) {
+      setAttrIfChanged(megaAdd[i], 'data-hk-prose-mega', '1');
+    }
+    for (let i = 0; i < megaRemove.length; i++) {
+      removeAttrIfPresent(megaRemove[i], 'data-hk-prose-mega');
+    }
     for (let i = 0; i < clearInPane.length; i++) {
       removeAttrIfPresent(clearInPane[i], 'data-hk-frost');
     }
@@ -1695,20 +1709,46 @@
     return /^[mM]\s*9[\s,]+18/.test(raw) || /^9[\s,]+18[\s,]+15[\s,]+12[\s,]+9[\s,]+6$/.test(raw);
   }
 
-  function isCheckmarkSvg(svg) {
+  function isBadgeOrInfoSvg(svg, rowNode) {
     if (!svg) return false;
+    if (svg.querySelector && svg.querySelector('circle')) return true;
     const cls = typeof svg.className === 'string'
       ? svg.className
       : (svg.getAttribute && svg.getAttribute('class')) || '';
-    if (/\b(check|tick)\b|lucide-check/i.test(cls) && !/chevron/i.test(cls)) return true;
+    const aria = (svg.getAttribute && (svg.getAttribute('aria-label') || svg.getAttribute('title'))) || '';
+    if (/(?:info|help|alert|question|sparkle|star|badge|tooltip)/i.test(cls + ' ' + aria)) return true;
+    const badgeRe = /^(?:新|new|即将下线|leaving soon|重要提示|notice|beta|preview|pro|ultra)$/i;
+    let cur = svg.parentElement;
+    for (let d = 0; d < 3 && cur && cur !== rowNode; d++, cur = cur.parentElement) {
+      const pCls = elementClassName(cur);
+      if (/rounded-full/i.test(pCls)) return true;
+      const pSt = getComputedStyle(cur);
+      if (parseFloat(pSt.borderTopLeftRadius) >= 100 || (pSt.borderRadius && pSt.borderRadius.includes('999'))) return true;
+      const txt = (cur.textContent || '').trim();
+      if (txt && txt.length <= 16 && badgeRe.test(txt)) return true;
+    }
+    return false;
+  }
+
+  function isCheckmarkSvg(svg) {
+    if (!svg || isChevronRightSvg(svg)) return false;
+    const cls = typeof svg.className === 'string'
+      ? svg.className
+      : (svg.getAttribute && svg.getAttribute('class')) || '';
     if (svg.querySelector && svg.querySelector('circle')) return false;
+    if (/\b(check|tick)\b|lucide-check/i.test(cls)) return true;
     const nodes = svg.querySelectorAll ? svg.querySelectorAll('path, polyline') : [];
     if (nodes.length !== 1) return false;
     const raw = (nodes[0].getAttribute('d') || nodes[0].getAttribute('points') || '').trim();
+    if (!raw || /[aA]/.test(raw)) return false;
     return (
       /^[mM]\s*20[\s,]+6[\s,lL]+9[\s,]+17/.test(raw) ||
       /^[mM]\s*5[\s,]+1[23][\s,lL]+/.test(raw) ||
       /^[mM]\s*4[\s,]+12[\s,lL]+/.test(raw) ||
+      /^[mM]\s*3(?:\.5)?[\s,]+8(?:\.5)?[\s,lL]+/.test(raw) ||
+      /^[mM]\s*13\.5[\s,]+4\.5[\s,lL]+/.test(raw) ||
+      /^[mM]\s*16\.707[\s,]+5\.293/.test(raw) ||
+      /^[mM]\s*13\.854[\s,]+3\.646/.test(raw) ||
       /^20[\s,]+6[\s,]+9[\s,]+17[\s,]+4[\s,]+12$/.test(raw)
     );
   }
@@ -1783,40 +1823,58 @@
     if (rows.length < 2) return;
 
     const meta = [];
+    const globalSvgSigCounts = new Map();
     const rightSvgSigCounts = new Map();
-    let hasAnyExplicit = false;
+    let hasAnyStrongExplicit = false;
+    let hasAnyDataActive = false;
     let hasAnyCheckSvg = false;
     let lightWeightCount = 0;
     let dimLumCount = 0;
 
     for (let i = 0; i < rows.length; i++) {
+      const svgs = rows[i].node.querySelectorAll('svg');
+      const rowSeen = new Set();
+      for (let s = 0; s < svgs.length; s++) {
+        const svg = svgs[s];
+        if (isChevronRightSvg(svg)) continue;
+        const sig = (svg.innerHTML || '').trim().slice(0, 120);
+        if (!sig || rowSeen.has(sig)) continue;
+        rowSeen.add(sig);
+        globalSvgSigCounts.set(sig, (globalSvgSigCounts.get(sig) || 0) + 1);
+      }
+    }
+
+    for (let i = 0; i < rows.length; i++) {
       const { node, rect, st } = rows[i];
-      const explicitSel = Boolean(
+      const strongExplicitSel = Boolean(
         node.getAttribute('aria-selected') === 'true' ||
         node.getAttribute('aria-checked') === 'true' ||
         node.getAttribute('aria-current') === 'true' ||
         node.getAttribute('data-selected') === 'true' ||
-        node.getAttribute('data-active') === 'true' ||
         node.getAttribute('data-state') === 'checked' ||
         node.querySelector('[aria-selected="true"]:not([role="switch"]), [aria-checked="true"]:not([role="switch"]), [data-state="checked"]:not([role="switch"])')
       );
-      if (explicitSel) hasAnyExplicit = true;
+      const dataActiveSel = node.getAttribute('data-active') === 'true';
+      if (strongExplicitSel) hasAnyStrongExplicit = true;
+      if (dataActiveSel) hasAnyDataActive = true;
 
       let checkSvg = null;
       let rightOtherSvg = null;
       let rightOtherSig = '';
+      let bestRightX = -Infinity;
       const svgs = node.querySelectorAll('svg');
       for (let s = 0; s < svgs.length; s++) {
         const svg = svgs[s];
-        if (isCheckmarkSvg(svg)) {
+        if (!checkSvg && isCheckmarkSvg(svg)) {
           checkSvg = svg;
-          break;
+          continue;
         }
-        if (svg.querySelector && svg.querySelector('circle')) continue;
+        if (isBadgeOrInfoSvg(svg, node)) continue;
         const sr = svg.getBoundingClientRect();
-        if (sr.width > 0 && sr.right >= rect.right - 48) {
+        if (sr.width > 0 && sr.right >= rect.right - 28 && sr.right > bestRightX) {
           const isChev = isChevronRightSvg(svg);
           const sig = isChev ? '__CHEVRON__' : (svg.innerHTML || '').trim().slice(0, 120);
+          bestRightX = sr.right;
           rightOtherSvg = svg;
           rightOtherSig = sig;
         }
@@ -1828,7 +1886,7 @@
 
       let maxWeight = parseInt(st.fontWeight, 10) || 400;
       let nativeLum = POPOVER_ROW_NATIVE_LUM.get(node);
-      if (!explicitSel && !checkSvg) {
+      if (!strongExplicitSel && !checkSvg) {
         const textSpans = node.querySelectorAll('span, div, p, strong');
         for (let t = 0; t < textSpans.length && t < 8; t++) {
           const ts = textSpans[t];
@@ -1860,7 +1918,8 @@
 
       meta.push({
         node,
-        explicitSel,
+        strongExplicitSel,
+        dataActiveSel,
         checkSvg,
         rightOtherSvg,
         rightOtherSig,
@@ -1871,12 +1930,17 @@
     }
 
     // Fallback SVG checkmark inference: if >= 2 siblings share chevron/right icon and 1 row has a unique non-chevron right SVG
-    if (!hasAnyExplicit && !hasAnyCheckSvg) {
+    if (!hasAnyStrongExplicit && !hasAnyCheckSvg) {
       const hasSharedSiblingIcon = Array.from(rightSvgSigCounts.values()).some((cnt) => cnt >= 2);
       if (hasSharedSiblingIcon) {
         for (let i = 0; i < meta.length; i++) {
           const m = meta[i];
-          if (m.rightOtherSvg && m.rightOtherSig !== '__CHEVRON__' && rightSvgSigCounts.get(m.rightOtherSig) === 1) {
+          if (
+            m.rightOtherSvg &&
+            m.rightOtherSig !== '__CHEVRON__' &&
+            rightSvgSigCounts.get(m.rightOtherSig) === 1 &&
+            (globalSvgSigCounts.get(m.rightOtherSig) || 0) === 1
+          ) {
             m.checkSvg = m.rightOtherSvg;
             hasAnyCheckSvg = true;
           }
@@ -1885,7 +1949,7 @@
     }
 
     let hasAnyWeightHighlight = false;
-    if (!hasAnyExplicit && !hasAnyCheckSvg && lightWeightCount >= 2) {
+    if (!hasAnyStrongExplicit && !hasAnyCheckSvg && lightWeightCount >= 2) {
       for (let i = 0; i < meta.length; i++) {
         if (meta[i].maxWeight >= 600) {
           hasAnyWeightHighlight = true;
@@ -1897,14 +1961,26 @@
     for (let i = 0; i < meta.length; i++) {
       const m = meta[i];
       let isSelected = false;
-      if (hasAnyExplicit) {
-        isSelected = m.explicitSel;
+      if (hasAnyStrongExplicit) {
+        isSelected = m.strongExplicitSel;
       } else if (hasAnyCheckSvg) {
         isSelected = Boolean(m.checkSvg);
+      } else if (hasAnyDataActive) {
+        isSelected = m.dataActiveSel;
       } else if (hasAnyWeightHighlight) {
         isSelected = m.maxWeight >= 600;
       } else if (dimLumCount >= 2 && m.nativeLum >= 225) {
         isSelected = true;
+      }
+
+      if (
+        isSelected &&
+        !m.checkSvg &&
+        m.rightOtherSvg &&
+        m.rightOtherSig !== '__CHEVRON__' &&
+        (globalSvgSigCounts.get(m.rightOtherSig) || 0) === 1
+      ) {
+        m.checkSvg = m.rightOtherSvg;
       }
 
       setAttrIfChanged(m.node, 'data-hk-popover-row', isSelected ? 'selected' : 'item');
@@ -4196,13 +4272,20 @@
 
   function resolveMainChatCol(mainComposerEl, sidebarRight, rightPaneLeft, vw, vh) {
     if (!mainComposerEl || !mainComposerEl.isConnected) return null;
+    const hasSideAnchor = sidebarRight > 0 || rightPaneLeft < vw - 1;
     const maxRight = rightPaneLeft < vw - 1 ? rightPaneLeft + 64 : vw;
+    const sbEl = layoutAnchors.sidebarEl || (lastKnownSidebarEl && lastKnownSidebarEl.isConnected ? lastKnownSidebarEl : null);
     let cur = mainComposerEl;
     let best = null;
-    for (let depth = 0; depth < 8 && cur && cur !== document.body; depth++, cur = cur.parentElement) {
+    for (let depth = 0; depth < 14 && cur && cur !== document.body && cur !== document.documentElement; depth++, cur = cur.parentElement) {
       if (HK_OWN_IDS.has(cur.id) || (stageEl && stageEl.contains(cur))) break;
+      if (cur.getAttribute('data-hk-app-root') === '1' || cur.id === 'root' || cur.id === 'app' || cur.hasAttribute('data-panel-group')) break;
+      if (sbEl && sbEl.isConnected && cur.contains(sbEl)) break;
+      if (cur.querySelector && cur.querySelector('[data-hk-surface="chrome"]')) break;
       const r = cur.getBoundingClientRect();
-      if (r.width > vw * 0.9) break;
+      if (hasSideAnchor && r.width > vw * 0.9) break;
+      if (!hasSideAnchor && r.width > vw + 2) break;
+      if (rightPaneLeft < vw - 1 && r.right > rightPaneLeft + 64) break;
       if (
         r.height >= vh * 0.45 &&
         r.width >= 240 &&
@@ -4567,10 +4650,13 @@
     return comp;
   }
 
-  function stampRightPaneFast(paneEl, paneRect, st, vw, vh) {
+  function stampRightPaneFast(paneEl, paneRect, st, vw, vh, extraInnerEl) {
     if (!paneEl || paneEl.nodeType !== 1 || !paneEl.isConnected) return false;
     const prevSurf = paneEl.getAttribute('data-hk-surface');
     setAttrIfChanged(paneEl, 'data-hk-surface', 'pane');
+    if (prevSurf !== 'pane') {
+      paneEl.__hkNewlyStamped = true;
+    }
     ensurePositionedForBefore(paneEl, st);
 
     const hasFrame = Boolean(paneEl.querySelector('iframe, webview'));
@@ -4598,10 +4684,11 @@
     const lim = Math.min(pNodes.length, 140);
     const minInnerW = paneRect.width >= 160 ? 160 : Math.max(1, paneRect.width * 0.65);
     const innerToTag = [];
+    const skipInnerSurfs = new Set(['pane-inner', 'composer', 'comment', 'comment-inner', 'page-header', 'popover', 'code']);
     for (let i = 0; i < lim; i++) {
       const pn = pNodes[i];
       const pnSurf = pn.getAttribute('data-hk-surface');
-      if (pnSurf === 'pane-inner' || pnSurf === 'composer' || pnSurf === 'comment' || pnSurf === 'comment-inner' || pnSurf === 'page-header' || pnSurf === 'popover' || pnSurf === 'code') continue;
+      if (skipInnerSurfs.has(pnSurf)) continue;
       if (pn.closest && pn.closest('[data-hk-surface="comment"]')) continue;
       const pr = pn.getBoundingClientRect();
       if (pr.height < vh * 0.35 || (pr.width < minInnerW && pr.width < 160)) continue;
@@ -4609,6 +4696,17 @@
       if (parseDarkOpaqueBg(pst.backgroundColor)) {
         innerToTag.push(pn);
       }
+    }
+    if (
+      extraInnerEl &&
+      extraInnerEl !== paneEl &&
+      extraInnerEl.isConnected &&
+      !skipInnerSurfs.has(extraInnerEl.getAttribute('data-hk-surface')) &&
+      !(extraInnerEl.closest && extraInnerEl.closest('[data-hk-surface="comment"]')) &&
+      !innerToTag.includes(extraInnerEl) &&
+      parseDarkOpaqueBg(getComputedStyle(extraInnerEl).backgroundColor)
+    ) {
+      innerToTag.push(extraInnerEl);
     }
     for (let i = 0; i < innerToTag.length; i++) {
       setAttrIfChanged(innerToTag[i], 'data-hk-surface', 'pane-inner');
@@ -4622,6 +4720,37 @@
       }
     }
     return prevSurf !== 'pane' || innerToTag.length > 0;
+  }
+
+  function promoteFastRightPane(hitEl, hitRect, hitSt, minRightLeft, vw, vh, mainComposerEl, mainChatColEl, sbEl) {
+    let outerEl = hitEl;
+    let outerRect = hitRect;
+    let outerSt = hitSt;
+    let parent = outerEl ? outerEl.parentElement : null;
+    for (let depth = 0; depth < 3 && parent && parent !== document.body && parent !== document.documentElement; depth++, parent = parent.parentElement) {
+      if (HK_OWN_IDS.has(parent.id) || (stageEl && stageEl.contains(parent))) break;
+      if (parent.getAttribute('data-hk-app-root') === '1' || parent.id === 'root' || parent.id === 'app' || parent.hasAttribute('data-panel-group')) break;
+      if (sbEl && (parent === sbEl || parent.contains(sbEl))) break;
+      if (mainComposerEl && (parent === mainComposerEl || parent.contains(mainComposerEl))) break;
+      if (mainChatColEl && (parent === mainChatColEl || parent.contains(mainChatColEl))) break;
+      const pst = getComputedStyle(parent);
+      if (pst.pointerEvents === 'none') break;
+      const pr = parent.getBoundingClientRect();
+      if (
+        pr.left >= minRightLeft &&
+        pr.right >= vw - 24 &&
+        pr.width >= 160 &&
+        pr.width <= vw * 0.72 &&
+        pr.height >= vh * 0.40
+      ) {
+        outerEl = parent;
+        outerRect = pr;
+        outerSt = pst;
+      } else {
+        break;
+      }
+    }
+    return { el: outerEl, rect: outerRect, st: outerSt };
   }
 
   // Synchronous 0ms Frame-0 right-pane classifier (called in MO & transitionrun BEFORE
@@ -4653,8 +4782,13 @@
     const sbRight = lastLayout.sidebarRight || (layoutAnchors.sidebarEl && layoutAnchors.sidebarEl.isConnected ? Math.round(layoutAnchors.sidebarEl.getBoundingClientRect().right) : 0);
     const minSideLeft = sbRight > 0 ? Math.max(0, sbRight - 8) : 0;
     const minRightLeft = Math.max(vw * 0.25, sbRight + 220);
+    const topChromeBottom = typeof lastLayout.topChromeBottom === 'number' ? lastLayout.topChromeBottom : 34;
+    let visited = 0;
+    const MAX_VISIT = 40;
 
     const tryCandidate = (el, depth) => {
+      if (visited >= MAX_VISIT) return null;
+      visited++;
       if (!el || el.nodeType !== 1 || !el.isConnected) return null;
       if (HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || stageEl.contains(el)) return null;
       if (el.getAttribute('data-hk-app-root') === '1' || el.id === 'root' || el.id === 'app') return null;
@@ -4689,10 +4823,21 @@
       if (st.display === 'none' || st.visibility === 'hidden' || st.pointerEvents === 'none') return null;
       if (isFullscreenModal(el, vw, vh)) return null;
 
+      const panelLike = el.tagName === 'ASIDE' || el.hasAttribute('data-panel') || el.hasAttribute('data-panel-id');
+      if (
+        mainChatColEl &&
+        mainChatColEl.isConnected &&
+        mainChatColEl.contains(el) &&
+        st.position !== 'fixed' &&
+        !panelLike &&
+        !hasViewerPaneHeaderTabs(el)
+      ) {
+        return null;
+      }
+
       const r = el.getBoundingClientRect();
       if (r.height < vh * 0.40) return null;
 
-      const panelLike = el.tagName === 'ASIDE' || el.hasAttribute('data-panel') || el.hasAttribute('data-panel-id');
       const isKnown = knownRightPaneEls.has(el);
       // Direct document.body fixed overlays lacking explicit panel/known identity are floating popovers/drawers, not panes.
       if (el.parentElement === document.body && st.position === 'fixed' && !isKnown && !panelLike) return null;
@@ -4726,6 +4871,12 @@
         }
       } else if (isRightEdge && r.left >= minRightLeft) {
         // Normal or mid-slide right-docked pane (supports width >= 1 OR starting transition from width:0 / translateX(100%)!)
+        const hasVisibleLeftBorder =
+          r.width >= 160 &&
+          parseFloat(st.borderLeftWidth) >= 1 &&
+          st.borderLeftColor !== 'rgba(0, 0, 0, 0)' &&
+          st.borderLeftColor !== 'transparent';
+        const hasSearchTop = r.width >= 160 && hasTopSearchInput(el, topChromeBottom);
         const startingOpenAnim =
           hasTrans &&
           hasDarkBg &&
@@ -4744,27 +4895,32 @@
             hasDarkBg ||
             (panelLike && (r.width >= 1 || fromTransition)) ||
             isKnown ||
-            hasFrame
+            hasFrame ||
+            hasVisibleLeftBorder ||
+            hasSearchTop
           )
         ) {
           // If this is a transparent wrapper around an opaque pane (e.g. freshOuter -> freshPane),
           // descend into its large opaque child instead of tagging the transparent shell.
-          if (!hasDarkBg && !panelLike && !hasFrame && depth < 2) {
+          if (!hasDarkBg && !panelLike && !hasFrame && !hasVisibleLeftBorder && !hasSearchTop && depth < 6) {
             const kids = el.children;
             for (let k = 0; k < kids.length && k < 6; k++) {
               const hit = tryCandidate(kids[k], depth + 1);
               if (hit) return hit;
             }
           }
-          if (hasDarkBg || panelLike || hasFrame || isKnown) {
-            stampRightPaneFast(el, r, st, vw, vh);
-            return el;
+          if (hasDarkBg || panelLike || hasFrame || isKnown || hasVisibleLeftBorder || hasSearchTop) {
+            const outer = (!panelLike && r.width >= 160)
+              ? promoteFastRightPane(el, r, st, minRightLeft, vw, vh, mainComposerEl, mainChatColEl, sbEl)
+              : { el, rect: r, st };
+            stampRightPaneFast(outer.el, outer.rect, outer.st, vw, vh, el);
+            return outer.el;
           }
         }
       }
 
-      // Transparent outer layout wrapper (like mock-fresh-max-outer) mounting a right/maximized pane inside.
-      if (!hasDarkBg && depth < 2 && r.height >= vh * 0.40 && r.right >= vw - 24) {
+      // Transparent outer layout wrapper (like mock-fresh-max-outer or multi-level right-edge shells)
+      if (!hasDarkBg && depth < 6 && r.height >= vh * 0.40 && (r.right >= vw - 24 || (r.left >= vw - 40 && r.left <= vw + 2))) {
         const kids = el.children;
         for (let k = 0; k < kids.length && k < 6; k++) {
           const hit = tryCandidate(kids[k], depth + 1);
@@ -4833,28 +4989,45 @@
       candidates.push(el);
     };
     for (const kp of knownRightPaneEls) pushCand(kp);
-    if (chatCol && chatCol.isConnected && chatCol.parentElement) {
-      const kids = chatCol.parentElement.children;
-      for (let i = 0; i < kids.length; i++) pushCand(kids[i]);
-      if (chatCol.parentElement.parentElement && chatCol.parentElement.parentElement !== document.body) {
-        const gkids = chatCol.parentElement.parentElement.children;
-        for (let i = 0; i < gkids.length; i++) pushCand(gkids[i]);
+    let anc = chatCol && chatCol.isConnected ? chatCol.parentElement : null;
+    for (let depth = 0; depth < 5 && anc && anc !== document.body && anc !== document.documentElement; depth++, anc = anc.parentElement) {
+      if (anc.getAttribute('data-hk-app-root') === '1' || anc.id === 'root' || anc.id === 'app') {
+        const kids = anc.children;
+        for (let i = 0; i < kids.length; i++) pushCand(kids[i]);
+        break;
       }
+      const kids = anc.children;
+      for (let i = 0; i < kids.length; i++) pushCand(kids[i]);
     }
-    let found = false;
-    for (let i = 0; i < candidates.length; i++) {
-      const c = candidates[i];
-      const r = c.getBoundingClientRect();
-      if (r.height >= vh * 0.35 && r.right >= vw - 40 && r.left >= vw * 0.25) {
-        if (fastClassifyRightPane(c, vw, vh, true)) {
-          found = true;
-        } else {
-          registerGeometryCandidate(c, true);
-          found = true;
+    const scanCandidates = (list) => {
+      let hit = false;
+      for (let i = 0; i < list.length; i++) {
+        const c = list[i];
+        const r = c.getBoundingClientRect();
+        if (r.height >= vh * 0.35 && (r.right >= vw - 40 || (r.left >= vw - 40 && r.left <= vw + 2)) && r.left >= vw * 0.25) {
+          if (fastClassifyRightPane(c, vw, vh, true)) {
+            hit = true;
+          } else {
+            registerGeometryCandidate(c, true);
+            hit = true;
+          }
         }
       }
+      return hit;
+    };
+    if (scanCandidates(candidates)) return true;
+    const extraPanels = document.querySelectorAll('[data-panel], [data-panel-id], aside');
+    const fallbackList = [];
+    for (let i = 0; i < extraPanels.length; i++) {
+      const ep = extraPanels[i];
+      if (seen.has(ep)) continue;
+      if (HK_OWN_IDS.has(ep.id) || stageEl.contains(ep)) continue;
+      if (sbEl && (ep === sbEl || sbEl.contains(ep))) continue;
+      if (chatCol && (ep === chatCol || ep.contains(chatCol))) continue;
+      seen.add(ep);
+      fallbackList.push(ep);
     }
-    return found;
+    return scanCandidates(fallbackList);
   }
 
   // O(1) background geometry sync: anchor rect reads + live CSS variable writes on every rAF
@@ -4943,7 +5116,7 @@
   // Bounded rAF settle loop for CSS width/flex/transform transitions. It stops
   // after ~480ms or several stable frames, then settles decor geometry and runs
   // one final classification scan cleanly AFTER animation completes.
-  function startGeometryTrack(durationMs, initialMoved) {
+  function startGeometryTrack(durationMs, initialMoved, minHoldMs) {
     if (!isThemeOn() || !stageEl) return;
     if (typeof requestAnimationFrame !== 'function') {
       const movedSync = Boolean(initialMoved) || syncDecorFrameGeometry(true);
@@ -4954,13 +5127,23 @@
     geoTrackActive = true;
     const startedAt = performance.now();
     const duration = Math.min(600, Math.max(120, Number(durationMs) || 480));
+    const settleMin = minHoldMs !== undefined ? Math.max(60, Math.min(200, Number(minHoldMs) || 140)) : 140;
+    const reqStable = settleMin < 140 ? 3 : 4;
     const deadline = startedAt + duration;
     let stableFrames = 0;
     let lastKey = '';
     let moved = Boolean(initialMoved);
+    let moveCount = initialMoved ? 1 : 0;
     const step = () => {
       if (token !== geoTrackToken) return;
-      if (syncDecorFrameGeometry(false)) moved = true;
+      if (syncDecorFrameGeometry(false)) {
+        moved = true;
+        moveCount++;
+        if (moveCount >= 2 && !isPaneAnimating && !document.documentElement.hasAttribute('data-resizing')) {
+          enterPaneAnim(200);
+          paneAnimPendingScan = true;
+        }
+      }
       const key = lastLayout.chatLeft + ':' + lastLayout.rightPaneLeft + ':' +
         lastLayout.chatWidth + ':' + (lastLayout.rightOpen ? 1 : 0);
       if (key === lastKey) stableFrames++;
@@ -4969,7 +5152,7 @@
         lastKey = key;
       }
       const now = performance.now();
-      if (now >= deadline || (stableFrames >= 4 && now - startedAt >= 140)) {
+      if (now >= deadline || (stableFrames >= reqStable && now - startedAt >= settleMin)) {
         geoTrackActive = false;
         if (isPaneAnimating) {
           if (moved) paneAnimPendingScan = true;
@@ -4993,6 +5176,7 @@
       layoutRO = new ResizeObserver((entries) => {
         let dirty = false;
         let hasAnimatedTarget = false;
+        let maxDeltaW = 0;
         for (let i = 0; i < entries.length; i++) {
           const ent = entries[i];
           const target = ent.target;
@@ -5004,10 +5188,15 @@
           const prevL = target.__hkLastL;
           target.__hkLastW = w;
           target.__hkLastL = l;
-          if (prevW !== undefined && (Math.abs(w - prevW) >= 1 || Math.abs(l - prevL) >= 1)) {
-            dirty = true;
-            if (!hasAnimatedTarget && hasLayoutMotion(getComputedStyle(target))) {
-              hasAnimatedTarget = true;
+          if (prevW !== undefined) {
+            const dw = Math.abs(w - prevW);
+            const dl = Math.abs(l - prevL);
+            if (dw >= 1 || dl >= 1) {
+              dirty = true;
+              if (dw > maxDeltaW) maxDeltaW = dw;
+              if (!hasAnimatedTarget && hasLayoutMotion(getComputedStyle(target))) {
+                hasAnimatedTarget = true;
+              }
             }
           }
         }
@@ -5016,17 +5205,18 @@
           const vh = window.innerHeight || 1080;
           const discoveredPane = discoverSlidingRightPaneFromChatCol(vw, vh);
           const now = performance.now();
-          const isConsecutiveFrame = (now - lastLayoutRoDirtyTs) < 80;
+          const isConsecutiveFrame = (now - lastLayoutRoDirtyTs) < 180;
           lastLayoutRoDirtyTs = now;
+          const isMajorPaneJump = maxDeltaW >= 80;
           // Only enter programmatic pane-anim suspension for genuine multi-frame / CSS-transition
           // slides — never on a single discrete jump (e.g. display:none toggle or grid reflow).
           if ((isPaneAnimating || isConsecutiveFrame || hasAnimatedTarget || discoveredPane) && !document.documentElement.hasAttribute('data-resizing')) {
             enterPaneAnim(hasAnimatedTarget ? 260 : 200);
             paneAnimPendingScan = true;
           }
-          if (discoveredPane) {
+          if (discoveredPane || isMajorPaneJump) {
             syncDecorFrameGeometry(true);
-            if (!geoTrackActive) startGeometryTrack(520, true);
+            if (!geoTrackActive) startGeometryTrack(hasAnimatedTarget ? 520 : 360, true, hasAnimatedTarget ? 140 : 90);
           }
           if (!layoutRoRaf) {
             layoutRoRaf = requestAnimationFrame(() => {
@@ -5943,6 +6133,11 @@
         nodeRects[i] = null;
         continue;
       }
+      const par = el.parentElement;
+      if (par && (par.closest('pre') || (par.closest('[data-hk-surface="code"]') && !el.closest('[data-hk-surface="comment"]')))) {
+        nodeRects[i] = null;
+        continue;
+      }
       const r = el.getBoundingClientRect();
       nodeRects[i] = (r.width < 18 || r.height < 8) ? null : r;
     }
@@ -6236,6 +6431,17 @@
     dyn.length = dynWrite;
 
     const observedTargets = [sidebarEl, layoutAnchors.mainChatColEl, ...separatorEls];
+    if (
+      sidebarEl &&
+      sidebarEl.parentElement &&
+      sidebarEl.parentElement !== document.body &&
+      !sidebarEl.parentElement.hasAttribute('data-hk-app-root') &&
+      sidebarEl.parentElement.id !== 'root' &&
+      sidebarEl.parentElement.id !== 'app' &&
+      !isCenterChatContainer(sidebarEl.parentElement)
+    ) {
+      observedTargets.push(sidebarEl.parentElement);
+    }
     for (let rIdx = 0; rIdx < rightPaneRoots.length; rIdx++) {
       observedTargets.push(rightPaneRoots[rIdx].el);
       const wraps = rightPaneRoots[rIdx].wrappers;
@@ -6425,6 +6631,11 @@
       const isCenterTopHeader =
         inWorkspaceHeaderZone &&
         !isExplicitUser &&
+        rect.top >= topChromeBottom - 4 &&
+        rect.top <= topChromeBottom + 140 &&
+        rect.height >= 28 &&
+        rect.height <= 180 &&
+        rect.width >= minHeaderW &&
         !isCodeBlockLike(el) &&
         // Built-in sidebar browser (omnibox pill / URL toolbar) is NEVER a page header:
         // its transparent raw-URL input must not be repainted as an opaque page-header input.
@@ -6432,11 +6643,6 @@
         !el.querySelector('[data-testid="browser-url-bar"], [data-testid="browser-omnibox-pill"]') &&
         !el.closest('[data-hk-surface="composer"], [data-hk-surface="code"], [data-hk-surface="ai-prose"]') &&
         !el.querySelector('[data-hk-surface="composer"], textarea, [contenteditable="true"]') &&
-        rect.top >= topChromeBottom - 4 &&
-        rect.top <= topChromeBottom + 140 &&
-        rect.height >= 28 &&
-        rect.height <= 180 &&
-        rect.width >= minHeaderW &&
         (rad < 12 || st.position === 'sticky' || Boolean(el.querySelector('input, [role="tablist"], [role="tab"]')));
 
       if (isCenterTopHeader) {
@@ -6456,18 +6662,18 @@
         inChatColumn &&
         !inRightPane &&
         !isExplicitUser &&
-        !isCodeBlockLike(el) &&
-        (parseDarkOpaqueBg(st.backgroundColor) || isStickyDark) &&
-        !el.closest('[data-testid="builtin-browser-pane"]') &&
-        !el.querySelector('[data-testid="browser-url-bar"], [data-testid="browser-omnibox-pill"], [data-hk-surface="composer"], textarea, [contenteditable="true"]') &&
-        !el.closest('[data-hk-surface="composer"], [data-hk-surface="code"], [data-hk-surface="ai-prose"]') &&
-        el.tagName !== 'BUTTON' &&
-        el.getAttribute('role') !== 'tab' &&
         rect.top >= topChromeBottom - 8 &&
         rect.top <= topChromeBottom + 140 &&
         rect.height >= 8 &&
         rect.height <= 140 &&
-        rect.width >= Math.max(200, chatWidth * 0.50);
+        rect.width >= Math.max(200, chatWidth * 0.50) &&
+        (parseDarkOpaqueBg(st.backgroundColor) || isStickyDark) &&
+        !isCodeBlockLike(el) &&
+        !el.closest('[data-testid="builtin-browser-pane"]') &&
+        !el.querySelector('[data-testid="browser-url-bar"], [data-testid="browser-omnibox-pill"], [data-hk-surface="composer"], textarea, [contenteditable="true"]') &&
+        !el.closest('[data-hk-surface="composer"], [data-hk-surface="code"], [data-hk-surface="ai-prose"]') &&
+        el.tagName !== 'BUTTON' &&
+        el.getAttribute('role') !== 'tab';
 
       if (inHeaderZone) {
         let coversPageHeader = false;
@@ -6514,30 +6720,35 @@
       // Inside plain non-chat right sidebars (e.g. native inspector / iframe tracker), stop after popover/code/page-header
       if (inRightPane && !inRightChatPane) continue;
 
-      const containsComposer = hasChatComposerDescendant(el);
-      const hasInputOrFrame = containsComposer || Boolean(el.querySelector('iframe, webview'));
-      const multiMsg = containsMultipleMessageGroups(el);
-
       // (a) Large-container / composer-ancestor / multi-message rule FIRST -> ALWAYS stage (transparent!)
       //     regardless of border-radius or border so large rounded chat panels NEVER hide the background!
       const effectiveChatW =
         inRightChatPane && rightPaneAnc.getAttribute('data-hk-pane-max') === '1'
           ? Math.max(chatWidth, vw - chatLeft)
           : chatWidth;
+      const codeLike = isCodeBlockLike(el);
       const isLargeChatContainer =
-        !isCodeBlockLike(el) &&
+        !codeLike &&
         !isExplicitUser &&
         rect.height >= vh * 0.45 &&
         rect.width >= Math.max(260, effectiveChatW * 0.6);
+      if (isLargeChatContainer) {
+        setAttrIfChanged(el, 'data-hk-surface', 'stage');
+        clearMiss(el);
+        continue;
+      }
+
+      const containsComposer = hasChatComposerDescendant(el);
+      const multiMsg = !codeLike && !isExplicitUser && rect.width >= 240 && rect.height >= 120 && containsMultipleMessageGroups(el);
       const isFeedOrComposerWrapper =
-        !isCodeBlockLike(el) &&
+        !codeLike &&
         !isExplicitUser &&
         (
           (containsComposer && rect.width >= 200 && rect.height >= 48) ||
-          (multiMsg && rect.width >= 240 && rect.height >= 120)
+          multiMsg
         );
 
-      if (isLargeChatContainer || isFeedOrComposerWrapper) {
+      if (isFeedOrComposerWrapper) {
         setAttrIfChanged(el, 'data-hk-surface', 'stage');
         clearMiss(el);
         continue;
@@ -6545,26 +6756,32 @@
 
       // (b) Capped User Bubbles & In-flow Cards (tall code blocks already handled above by isCodeBlockLike)
       const insideProtected = Boolean(el.closest('[data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="comment"], [data-hk-surface="queue"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"]'));
+      const basicBubbleOrCardShape =
+        !insideProtected &&
+        !containsComposer &&
+        !isScrollableY(st) &&
+        rad >= 8 &&
+        rect.width >= 44 &&
+        rect.width <= Math.min(960, effectiveChatW * 0.94);
+      const hasInputOrFrame = containsComposer || (basicBubbleOrCardShape && Boolean(el.querySelector('iframe, webview')));
       const looksLikeUserBubble = isExplicitUser || (
+        basicBubbleOrCardShape &&
         inChatColumn &&
         rad >= 12 &&
         rect.width <= Math.min(820, chatWidth * 0.84) &&
-        !el.querySelector('pre, table') &&
-        rect.left > chatLeft + chatWidth * 0.12
+        rect.left > chatLeft + chatWidth * 0.12 &&
+        !el.querySelector('pre, table')
       );
       const fitsCompactBubble =
+        basicBubbleOrCardShape &&
         inChatColumn &&
         rad >= 12 &&
         rect.height <= 220 &&
         rect.width <= Math.min(640, chatWidth * 0.78) &&
         !el.querySelector('pre, table');
       const canBeCardOrBubble =
-        !insideProtected &&
+        basicBubbleOrCardShape &&
         !hasInputOrFrame &&
-        !isScrollableY(st) &&
-        rad >= 8 &&
-        rect.width >= 44 &&
-        rect.width <= Math.min(960, effectiveChatW * 0.94) &&
         (rect.height < vh * 0.45 || isExplicitUser || looksLikeUserBubble);
 
       if (canBeCardOrBubble) {
@@ -6608,6 +6825,28 @@
       return Boolean(p && p.getAttribute('data-hk-chat-pane') !== '1');
     }
 
+    function hasMinTextLen(el, minChars) {
+      if (!el) return false;
+      if (typeof document.createTreeWalker !== 'function') {
+        return ((el.textContent || '').trim()).length >= minChars;
+      }
+      const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let count = 0;
+      let node;
+      while ((node = tw.nextNode())) {
+        const s = node.nodeValue;
+        if (!s) continue;
+        for (let i = 0; i < s.length; i++) {
+          const ch = s.charCodeAt(i);
+          if (ch !== 32 && ch !== 10 && ch !== 13 && ch !== 9) {
+            count++;
+            if (count >= minChars) return true;
+          }
+        }
+      }
+      return false;
+    }
+
     function isValidProseContainer(el, allowPadTolerance) {
       if (!el || HK_OWN_IDS.has(el.id) || stageEl.contains(el)) return false;
       if (sidebarEl && (el === sidebarEl || sidebarEl.contains(el))) return false;
@@ -6624,8 +6863,7 @@
       const padTol = (allowPadTolerance && el.getAttribute('data-hk-pad') === '1') ? 28 : 8;
       if (r.width < 60 || r.height < 16) return false;
       if (r.left < bounds.left - padTol || r.right > bounds.right + padTol) return false;
-      const txt = (el.textContent || '').trim();
-      return txt.length >= 2;
+      return hasMinTextLen(el, 2);
     }
 
     function markProseSeen(el, st, rect) {
@@ -6690,6 +6928,7 @@
       if (sbSkipEl && sbSkipEl.contains(leaf)) continue;
       if (isInNonChatRightPane(leaf)) continue;
       if (isOverlayFast(leaf)) continue;
+      if (leaf.closest('pre')) continue;
 
       const existingProse = leaf.closest('[data-hk-surface="ai-prose"]');
       if (existingProse) {
@@ -6738,6 +6977,7 @@
           removeAttrIfPresent(el, 'data-hk-surface');
           removeAttrIfPresent(el, 'data-hk-pad');
           removeAttrIfPresent(el, 'data-hk-frost');
+          removeAttrIfPresent(el, 'data-hk-prose-mega');
           removeAttrIfPresent(el, 'data-hk-pos-rel');
           removeAttrIfPresent(el, 'data-hk-z0');
           visibleProseSet.delete(el);
@@ -7258,6 +7498,8 @@
         setPerfMode: (m) => setPerfMode(m, true),
         getState: () => ({ active: isThemeOn(), clarity: currentClarity, perfMode: currentPerfMode }),
         rescan: () => {
+          geoTrackActive = false;
+          geoTrackToken++;
           sidebarDirty = true;
           scanAndLayout();
         },
@@ -7333,9 +7575,20 @@
       if (!fastPane) registerGeometryCandidate(target);
 
       const sbEl = layoutAnchors.sidebarEl || lastKnownSidebarEl;
+      const isDedicatedSidebarWrap = Boolean(
+        sbEl &&
+        target !== sbEl &&
+        target !== document.body &&
+        !target.hasAttribute('data-hk-app-root') &&
+        target.id !== 'root' &&
+        target.id !== 'app' &&
+        target.contains(sbEl) &&
+        !isCenterChatContainer(target)
+      );
       const isPaneOrSidebarTransition = Boolean(
         fastPane ||
         (sbEl && target === sbEl) ||
+        isDedicatedSidebarWrap ||
         isRightPaneCandidate(target, vw, vh) ||
         (isPanelLikeElement(target) && !isCenterChatContainer(target))
       );
@@ -7433,11 +7686,17 @@
               if (fastPane) {
                 handledRightPane = true;
                 layoutDirty = true;
+                const justOpened = Boolean(fastPane.__hkNewlyStamped);
+                fastPane.__hkNewlyStamped = false;
                 const fastMotion = hasLayoutMotion(getComputedStyle(fastPane)) || (fastPane.parentElement && hasLayoutMotion(getComputedStyle(fastPane.parentElement)));
                 if (fastMotion && !document.documentElement.hasAttribute('data-resizing')) {
                   enterPaneAnim(260);
+                  paneAnimPendingScan = true;
                   syncDecorFrameGeometry(true);
-                  if (!geoTrackActive) startGeometryTrack(520, true);
+                  if (!geoTrackActive) startGeometryTrack(520, true, 140);
+                } else if (justOpened && !document.documentElement.hasAttribute('data-resizing')) {
+                  syncDecorFrameGeometry(true);
+                  if (!geoTrackActive) startGeometryTrack(360, true, 90);
                 } else {
                   syncDecorFrameGeometry(true);
                 }
@@ -7649,13 +7908,22 @@
               if (fastPane) {
                 attrHandledRightPane = true;
                 layoutDirty = true;
+                const justOpened = Boolean(fastPane.__hkNewlyStamped);
+                fastPane.__hkNewlyStamped = false;
                 const fastMotion = hasLayoutMotion(getComputedStyle(fastPane)) || (fastPane.parentElement && hasLayoutMotion(getComputedStyle(fastPane.parentElement)));
                 if (fastMotion && !document.documentElement.hasAttribute('data-resizing')) {
                   enterPaneAnim(260);
+                  paneAnimPendingScan = true;
                   syncDecorFrameGeometry(true);
-                  if (!geoTrackActive) startGeometryTrack(520, true);
+                  if (!geoTrackActive) startGeometryTrack(520, true, 140);
+                } else if (justOpened && !document.documentElement.hasAttribute('data-resizing')) {
+                  syncDecorFrameGeometry(true);
+                  if (!geoTrackActive) startGeometryTrack(360, true, 90);
                 } else {
-                  syncDecorFrameGeometry(true);
+                  if (syncDecorFrameGeometry(true) && geoTrackActive && !isPaneAnimating && !document.documentElement.hasAttribute('data-resizing')) {
+                    enterPaneAnim(200);
+                    paneAnimPendingScan = true;
+                  }
                 }
               } else if (isPanelLikeElement(rec.target) && !isCenterChatContainer(rec.target)) {
                 needKnownRightPaneCheck = true;

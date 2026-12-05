@@ -84,6 +84,13 @@
     rgba(206, 194, 255, 0.07) 36%,
     rgba(164, 152, 240, 0.02)
   );
+  --hk-glass-sheen-prose: linear-gradient(
+    180deg,
+    rgba(156, 144, 236, 0.12) 0%,
+    rgba(124, 112, 214, 0.065) 26%,
+    rgba(84, 74, 168, 0.025) 62%,
+    rgba(46, 40, 108, 0) 100%
+  );
   --hk-glass-sheen-popover: linear-gradient(
     180deg,
     rgba(226, 218, 255, 0.13),
@@ -103,6 +110,20 @@
     inset 0 1px 0 rgba(252, 246, 255, 0.50),
     inset 0 -1px 0 rgba(202, 190, 255, 0.16),
     inset 0 0 0 0.5px rgba(240, 216, 166, 0.36),
+    0 12px 24px -8px rgba(4, 3, 18, 0.56),
+    0 3px 10px rgba(32, 24, 80, 0.28);
+
+  --hk-glass-bevel-prose:
+    inset 0 1px 0 rgba(196, 186, 252, 0.24),
+    inset 0 -1px 0 rgba(186, 174, 248, 0.12),
+    inset 0 0 0 0.5px rgba(206, 196, 252, 0.22),
+    0 10px 20px -8px rgba(4, 3, 18, 0.50),
+    0 2px 8px rgba(26, 20, 68, 0.24);
+
+  --hk-glass-bevel-prose-hover:
+    inset 0 1px 0 rgba(214, 204, 255, 0.32),
+    inset 0 -1px 0 rgba(202, 190, 255, 0.16),
+    inset 0 0 0 0.5px rgba(240, 216, 166, 0.34),
     0 12px 24px -8px rgba(4, 3, 18, 0.56),
     0 3px 10px rgba(32, 24, 80, 0.28);
 
@@ -456,8 +477,9 @@ html.hakimi-theme-on #hakimi-theme-stage {
   animation: hk-meteor-fly 12s ease-in-out 2.2s infinite;
 }
 
-/* Pause background stage animations while scrolling, resizing, window inactive, or Lite perf mode */
+/* Pause background stage animations while scrolling, resizing, pane animating, window inactive, or Lite perf mode */
 html[data-hk-scrolling="1"] #hakimi-theme-stage *,
+html[data-hk-pane-anim="1"] #hakimi-theme-stage *,
 html[data-resizing] #hakimi-theme-stage *,
 html[data-hk-inactive="1"] #hakimi-theme-stage *,
 html[data-hk-perf="lite"] #hakimi-theme-stage * {
@@ -1005,10 +1027,10 @@ html.hakimi-theme-on [data-hk-surface="prompt"] [data-hk-surface="code"]::before
  * ---------------------------------------------------------------------------- */
 html.hakimi-theme-on [data-hk-surface="ai-prose"] {
   background-color: var(--hk-glass-fill-l2) !important;
-  background-image: var(--hk-glass-sheen-l2) !important;
+  background-image: var(--hk-glass-sheen-prose) !important;
   border: 0 !important;
   border-radius: 16px !important;
-  box-shadow: var(--hk-glass-bevel-l2) !important;
+  box-shadow: var(--hk-glass-bevel-prose) !important;
   color: var(--hk-ink-1);
   text-shadow: var(--hk-text-halo);
   opacity: 1 !important;
@@ -1044,7 +1066,19 @@ html.hakimi-theme-on [data-hk-surface="ai-prose"][data-hk-pad="1"] {
 html.hakimi-theme-on:not([data-hk-scrolling="1"]) [data-hk-surface="ai-prose"]:hover,
 html.hakimi-theme-on [data-hk-surface="ai-prose"]:focus-within {
   background-color: var(--hk-glass-fill-l2-hover) !important;
-  box-shadow: var(--hk-glass-bevel-l2-hover) !important;
+  box-shadow: var(--hk-glass-bevel-prose-hover) !important;
+}
+/* Mega-tall code-heavy AI cards (> max(1600px, 1.8vh)): avoid multi-thousand-pixel GPU backdrop-filter RenderPass while keeping sheen/bevel/readability seamless */
+html.hakimi-theme-on [data-hk-surface="ai-prose"][data-hk-prose-mega="1"] {
+  background-color: rgba(24, 21, 58, 0.68) !important;
+}
+html.hakimi-theme-on:not([data-hk-scrolling="1"]) [data-hk-surface="ai-prose"][data-hk-prose-mega="1"]:hover,
+html.hakimi-theme-on [data-hk-surface="ai-prose"][data-hk-prose-mega="1"]:focus-within {
+  background-color: rgba(28, 24, 68, 0.76) !important;
+}
+html.hakimi-theme-on [data-hk-surface="ai-prose"][data-hk-prose-mega="1"]::before {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 /* Optional Lite Performance Mode: skip live blur on scrolling AI cards while preserving sheen/bevel & stationary glass */
 html.hakimi-theme-on[data-hk-perf="lite"] [data-hk-surface="ai-prose"] {
@@ -1204,7 +1238,7 @@ html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(
   [class*="text-slate-5"],
   [class*="text-neutral-4"],
   [class*="text-neutral-5"]
-),
+):not(pre, pre *),
 html.hakimi-theme-on [data-hk-surface="card"] :is(
   [class*="text-muted"],
   [class*="text-zinc-4"],
@@ -1242,7 +1276,7 @@ html.hakimi-theme-on [data-hk-surface="ai-prose"] :is(
   [class*="opacity-50"],
   [class*="opacity-60"],
   [class*="opacity-70"]
-),
+):not(pre, pre *),
 html.hakimi-theme-on [data-hk-surface="card"] :is(
   [class*="opacity-50"],
   [class*="opacity-60"],
@@ -1748,7 +1782,11 @@ html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="item"] {
   opacity: 1 !important;
   border-radius: 8px;
   text-shadow: 0 1px 1.5px rgba(4, 3, 18, 0.72);
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition: none !important;
+}
+html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="item"]:not(:hover):not([data-highlighted]) {
+  background-color: transparent !important;
+  background-image: none !important;
 }
 html.hakimi-theme-on [data-hk-surface="popover"] [data-hk-popover-row="item"] :is(span, div, p, small, strong, label):not([class*="text-amber"]):not([class*="text-yellow"]):not([class*="text-red"]):not([class*="text-emerald"]):not([class*="text-green"]):not([class*="text-blue"]):not([class*="text-sky"]):not([class*="text-rose"]):not([class*="text-orange"]) {
   color: #e6e1fc !important;

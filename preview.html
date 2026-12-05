@@ -2143,6 +2143,54 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       return { wrap, menu };
     }
 
+    function createMockNewModelSelectorMenu() {
+      const wrap = document.createElement('div');
+      wrap.setAttribute('data-radix-popper-content-wrapper', '');
+      wrap.style.cssText = 'position:fixed;left:420px;top:96px;z-index:521;';
+      const menu = document.createElement('div');
+      menu.id = 'mock-model-selector-v2';
+      menu.setAttribute('role', 'menu');
+      menu.style.cssText =
+        'width:304px;background:#18181b;border-radius:12px;border:1px solid #2e2e36;padding:8px;font-size:13px;line-height:1.35;';
+      const chevronSvg =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>';
+      // Non-standard check path (not M20 6 / M5 12 / M4 12) to exercise fallback inference
+      const customCheckSvg =
+        '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 8.5 6 12l7.5-8"/></svg>';
+      // Info (i) icon drawn purely with <path> (NO <circle>) inside a pill badge
+      const pathOnlyInfoSvg =
+        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
+      const rowsV2 = [
+        { name: 'Gemini 4 Neon', tier: '中', badge: '新', info: true, sel: false, right: 'chev', darkBg: false },
+        { name: 'Gemini 4 Carbon', tier: '中', badge: '新', info: true, sel: false, right: 'chev', darkBg: false },
+        { name: 'Gemini 4 Hydrogen', tier: '中', badge: '新', info: true, sel: true, right: 'check', darkBg: false },
+        { name: 'Orchestrator (Neon)', tier: '', badge: '新', info: true, sel: false, right: 'none', darkBg: false },
+        { name: 'Orchestrator (Carbon)', tier: '', badge: '新', info: true, sel: false, right: 'none', darkBg: false },
+        { name: 'Orchestrator (Argon)', tier: '', badge: '新', info: true, sel: false, right: 'none', darkBg: false },
+        { name: 'Claude Opus 5.5', tier: '中', badge: '新', info: false, sel: false, right: 'chev', darkBg: true },
+        { name: 'Claude Sonnet 5.5', tier: '中', badge: '新', info: false, sel: false, right: 'chev', darkBg: true },
+      ];
+      menu.innerHTML =
+        '<div class="text-muted-foreground" style="padding:4px 8px 6px;font-size:12px;">模型</div>' +
+        rowsV2.map((m, idx) =>
+          '<div id="mock-model-v2-row-' + idx + '" role="menuitem" style="display:flex;align-items:center;justify-content:space-between;padding:6px 8px;border-radius:8px;cursor:pointer;' +
+          (m.darkBg ? 'background:rgba(24,24,30,0.9);' : '') +
+          'color:' + (m.sel ? '#f6f5f9' : 'rgb(182,183,194)') + ';font-weight:' + (m.sel ? '600' : '400') + ';">' +
+            '<span style="display:inline-flex;align-items:center;gap:6px;">' +
+              '<span class="mock-model-name">' + m.name + '</span>' +
+              (m.tier ? '<span class="text-foreground/70">' + m.tier + '</span>' : '') +
+              (m.badge
+                ? '<span style="display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,0.08);font-size:11.5px;">' +
+                  m.badge + (m.info ? pathOnlyInfoSvg : '') + '</span>'
+                : '') +
+            '</span>' +
+            (m.right === 'check' ? customCheckSvg : (m.right === 'chev' ? chevronSvg : '')) +
+          '</div>'
+        ).join('');
+      wrap.appendChild(menu);
+      return { wrap, menu };
+    }
+
     function runModelSelectorReadabilityTest(keepMounted) {
       return new Promise((resolve) => {
         const { wrap, menu } = createMockModelSelectorMenu();
@@ -2176,31 +2224,63 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
 
           if (!keepMounted) wrap.remove();
 
-          const ok =
-            surf === 'popover' &&
-            bgAlpha >= 0.72 &&
-            bfOk &&
-            unselAttr === 'item' &&
-            selAttr === 'selected' &&
-            unselColor === 'rgb(230, 225, 252)' &&
-            selColor === 'rgb(255, 255, 255)' &&
-            selBgAlpha >= 0.22 &&
-            Boolean(checkSvg) &&
-            checkColor === 'rgb(246, 224, 168)';
+          // Also verify the updated multi-Orchestrator layout (no false Carbon selection, transparent Claude rows, path-only (i) guard)
+          const v2 = createMockNewModelSelectorMenu();
+          document.body.appendChild(v2.wrap);
+          Promise.resolve().then(() => {
+            const v2Hyd = document.getElementById('mock-model-v2-row-2');
+            const v2Car = document.getElementById('mock-model-v2-row-4');
+            const v2Claude = document.getElementById('mock-model-v2-row-6');
+            const v2HydAttr = v2Hyd ? v2Hyd.getAttribute('data-hk-popover-row') : null;
+            const v2CarAttr = v2Car ? v2Car.getAttribute('data-hk-popover-row') : null;
+            const v2ClaudeAttr = v2Claude ? v2Claude.getAttribute('data-hk-popover-row') : null;
+            const v2HydCheck = v2Hyd ? v2Hyd.querySelector('svg[data-hk-check="1"]') : null;
+            const v2HydCheckColor = v2HydCheck ? getComputedStyle(v2HydCheck).color : '';
+            const v2CarCheckCount = v2Car ? v2Car.querySelectorAll('svg[data-hk-check="1"]').length : -1;
+            const v2ClaudeBg = v2Claude ? getComputedStyle(v2Claude).backgroundColor : '';
+            const v2Ok =
+              v2HydAttr === 'selected' &&
+              Boolean(v2HydCheck) &&
+              v2HydCheckColor === 'rgb(246, 224, 168)' &&
+              v2CarAttr === 'item' &&
+              v2CarCheckCount === 0 &&
+              v2ClaudeAttr === 'item' &&
+              v2ClaudeBg === 'rgba(0, 0, 0, 0)';
 
-          resolve({
-            ok,
-            surf,
-            bg,
-            bgAlpha: Number(bgAlpha.toFixed(3)),
-            beforeBf,
-            unselAttr,
-            selAttr,
-            unselColor,
-            selColor,
-            selBg,
-            selBgAlpha: Number(selBgAlpha.toFixed(3)),
-            checkColor,
+            if (!keepMounted) v2.wrap.remove();
+
+            const ok =
+              surf === 'popover' &&
+              bgAlpha >= 0.72 &&
+              bfOk &&
+              unselAttr === 'item' &&
+              selAttr === 'selected' &&
+              unselColor === 'rgb(230, 225, 252)' &&
+              selColor === 'rgb(255, 255, 255)' &&
+              selBgAlpha >= 0.22 &&
+              Boolean(checkSvg) &&
+              checkColor === 'rgb(246, 224, 168)' &&
+              v2Ok;
+
+            resolve({
+              ok,
+              surf,
+              bg,
+              bgAlpha: Number(bgAlpha.toFixed(3)),
+              beforeBf,
+              unselAttr,
+              selAttr,
+              unselColor,
+              selColor,
+              selBg,
+              selBgAlpha: Number(selBgAlpha.toFixed(3)),
+              checkColor,
+              v2Ok,
+              v2HydAttr,
+              v2CarAttr,
+              v2CarCheckCount,
+              v2ClaudeBg,
+            });
           });
         });
       });
@@ -4445,10 +4525,14 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const theme = window.__hakimiTheme;
       const decorEl = document.querySelector('#hakimi-theme-stage .hk-chat-decor-frame');
       if (!root || !theme || !decorEl) return { ok: false, reason: 'missing-runtime' };
+      const sidebarEl = document.querySelector('aside.pv-sidebar');
+      const prevSbDisplay = sidebarEl ? sidebarEl.style.display : '';
+      const prevCols = root.style.gridTemplateColumns;
       const wasClosed = root.classList.contains('right-closed');
       const wasSub = root.classList.contains('subagent-open');
       let freshPane = null;
       let slideShell = null;
+      let springShell = null;
       try {
         root.classList.remove('subagent-open');
         root.classList.add('right-closed');
@@ -4519,8 +4603,69 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           settledAnimAttr === null &&
           settledState.ok;
 
+        slideShell.remove();
+        slideShell = null;
+
+        // (3) Left sidebar closed + 4-layer transparent wrapper + JS-driven 130ms spring open (ZERO CSS transition)
+        if (sidebarEl) sidebarEl.style.display = 'none';
+        root.style.gridTemplateColumns = '1fr';
+        root.classList.add('right-closed');
+        theme.rescan();
+        await paneAnimNextFrame();
+        await new Promise((r) => setTimeout(r, 80));
+
+        springShell = document.createElement('div');
+        springShell.id = 'pv-spring-depth0';
+        springShell.style.cssText =
+          'position:fixed;top:44px;right:0;bottom:0;width:0px;overflow:hidden;z-index:26;';
+        springShell.innerHTML =
+          '<div style="width:100%;height:100%;display:flex;">' +
+          '  <div style="width:100%;height:100%;display:flex;">' +
+          '    <div id="pv-spring-inner" style="width:420px;height:100%;background:#101116;padding:12px;">' +
+          '      <input type="text" placeholder="搜索或输入 URL" /><div>审查 · 打开文件 · 终端</div>' +
+          '    </div>' +
+          '  </div>' +
+          '</div>';
+        root.appendChild(springShell);
+        springShell.getBoundingClientRect();
+        await paneAnimNextFrame();
+        await new Promise((r) => setTimeout(r, 40));
+
+        springShell.style.width = '340px';
+        await Promise.resolve();
+        await Promise.resolve();
+        const springInner = document.getElementById('pv-spring-inner');
+        const springPaneEl = springInner && springInner.closest ? springInner.closest('[data-hk-surface="pane"]') : null;
+        const springBg1 = springInner ? getComputedStyle(springInner).backgroundColor : '';
+        const springDecorR1 = Math.round(decorEl.getBoundingClientRect().right);
+        const springPaneL1 = Math.round(springShell.getBoundingClientRect().left);
+
+        let springMidAnim = null;
+        for (const w of ['385px', '410px', '420px']) {
+          await new Promise((r) => requestAnimationFrame(r));
+          if (document.documentElement.getAttribute('data-hk-pane-anim') === '1') {
+            springMidAnim = '1';
+          }
+          springShell.style.width = w;
+        }
+        await new Promise((r) => requestAnimationFrame(r));
+        if (!springMidAnim) {
+          springMidAnim = document.documentElement.getAttribute('data-hk-pane-anim');
+        }
+        await paneAnimNextFrame();
+        await new Promise((r) => setTimeout(r, 220));
+        const springSettledAnim = document.documentElement.getAttribute('data-hk-pane-anim');
+        const springSettledState = readPaneAnimState(springShell);
+        const springOk =
+          Boolean(springPaneEl) &&
+          springBg1 !== 'rgb(16, 17, 22)' &&
+          springMidAnim === '1' &&
+          springDecorR1 <= springPaneL1 + 2 &&
+          springSettledAnim === null &&
+          springSettledState.ok;
+
         return {
-          ok: freshOk && slideOk,
+          ok: freshOk && slideOk && springOk,
           freshSurf0,
           freshInnerSurf0,
           freshBg0,
@@ -4532,10 +4677,21 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           settledAnimAttr,
           settledDecorRight: settledState.decorRight,
           settledPaneLeft: settledState.paneLeft,
+          springOk,
+          springBg1,
+          springMidAnim,
+          springDecorR1,
+          springPaneL1,
+          springSettledAnim,
+          springSettledDecorR: springSettledState.decorRight,
+          springSettledPaneL: springSettledState.paneLeft,
         };
       } finally {
         if (freshPane) freshPane.remove();
         if (slideShell) slideShell.remove();
+        if (springShell) springShell.remove();
+        if (sidebarEl) sidebarEl.style.display = prevSbDisplay;
+        root.style.gridTemplateColumns = prevCols;
         root.classList.toggle('subagent-open', wasSub);
         root.classList.toggle('right-closed', wasClosed);
         theme.rescan();
@@ -4716,6 +4872,96 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       };
     }
 
+    async function runHeavyCodeSidebarPerfTest() {
+      const chatScrollEl = document.querySelector('.pv-chat-scroll');
+      const longAiEl = document.getElementById('mock-long-ai-reply');
+      if (!chatScrollEl || !window.__hakimiTheme) {
+        return { ok: false, reason: 'missing-heavy-code-targets' };
+      }
+      const isFb =
+        document.documentElement.hasAttribute('data-glass-fallback') ||
+        document.documentElement.hasAttribute('data-resizing');
+      const prevScrollTop = chatScrollEl.scrollTop;
+
+      const row = document.createElement('div');
+      row.className = 'pv-msg-row ai';
+      row.setAttribute('data-hk-test-heavy', '1');
+      let lines = '';
+      for (let i = 0; i < 400; i++) {
+        lines +=
+          '<div class="code-line">' +
+          '<span class="tok-kw">void</span> ' +
+          '<span class="tok-fn">ds1302_write_byte_' + i + '</span>(' +
+          '<span class="tok-ty">unsigned char</span> <span class="tok-id">addr</span>, ' +
+          '<span class="tok-ty">unsigned char</span> <span class="tok-id">dat</span>) { ' +
+          '<span class="text-zinc-400" style="color:rgb(150, 160, 170)">DS_CE = 1;</span> ' +
+          '<span class="tok-cm">/* line ' + i + ' */</span>' +
+          ' }</div>';
+      }
+      row.innerHTML =
+        '<div id="mock-heavy-mega-ai" class="prose pv-ai-reply" data-role="assistant">' +
+        '<p>DS1302 超长代码回复卡（&gt; 1.8vh）：验证扫描剪枝与超大卡 GPU 保护。</p>' +
+        '<div class="pv-code-wrap"><pre><code>' + lines + '</code></pre></div>' +
+        '</div>';
+      chatScrollEl.appendChild(row);
+      chatScrollEl.scrollTop = 0;
+      chatScrollEl.getBoundingClientRect();
+
+      const t0 = performance.now();
+      window.__hakimiTheme.rescan();
+      const coldRescanMs = Number((performance.now() - t0).toFixed(2));
+      const t1 = performance.now();
+      window.__hakimiTheme.rescan();
+      const rescanMs = Number((performance.now() - t1).toFixed(2));
+
+      const megaEl = document.getElementById('mock-heavy-mega-ai');
+      const megaSurf = megaEl ? megaEl.getAttribute('data-hk-surface') : null;
+      const megaFlag = megaEl ? megaEl.getAttribute('data-hk-prose-mega') : null;
+      const megaFrost = megaEl ? megaEl.getAttribute('data-hk-frost') : null;
+      const megaBeforeBf = megaEl ? getComputedStyle(megaEl, '::before').backdropFilter : '';
+      const megaHeight = megaEl ? Math.round(megaEl.getBoundingClientRect().height) : 0;
+
+      const preTok = megaEl ? megaEl.querySelector('pre .text-zinc-400') : null;
+      const preTokColor = preTok ? getComputedStyle(preTok).color : '';
+
+      const longSurf = longAiEl ? longAiEl.getAttribute('data-hk-surface') : null;
+      const longMega = longAiEl ? longAiEl.getAttribute('data-hk-prose-mega') : null;
+      const longFrost = longAiEl ? longAiEl.getAttribute('data-hk-frost') : null;
+      const longBeforeBf = longAiEl ? getComputedStyle(longAiEl, '::before').backdropFilter : '';
+
+      row.remove();
+      chatScrollEl.scrollTop = prevScrollTop;
+      window.__hakimiTheme.rescan();
+
+      const ok =
+        rescanMs < 20 &&
+        coldRescanMs < 80 &&
+        megaHeight > 1600 &&
+        megaSurf === 'ai-prose' &&
+        megaFlag === '1' &&
+        megaFrost === null &&
+        megaBeforeBf === 'none' &&
+        preTokColor === 'rgb(150, 160, 170)' &&
+        longSurf === 'ai-prose' &&
+        longMega === null &&
+        longFrost === '1' &&
+        (isFb ? longBeforeBf === 'none' : longBeforeBf.includes('blur(10px)'));
+
+      return {
+        ok,
+        coldRescanMs,
+        rescanMs,
+        megaHeight,
+        megaSurf,
+        megaFlag,
+        megaFrost,
+        megaBeforeBf,
+        preTokColor,
+        longFrost,
+        longMega,
+      };
+    }
+
     async function runStabilitySelfTest() {
       const outEl = document.getElementById('stability-result');
       const noiseEl = document.getElementById('stability-noise');
@@ -4848,6 +5094,8 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const perfRes = await runPerfOptimizationTest();
       // Multi-card scroll & viewport-clipped AI prose frost stability regression
       const scrollProseFrostRes = await runScrollProseFrostStabilityTest();
+      // Heavy syntax-highlighted code block pruning & mega-card GPU guard regression
+      const heavyCodePerfRes = await runHeavyCodeSidebarPerfTest();
 
       const panelOk = document.getElementById('mock-chat-panel')?.getAttribute('data-hk-surface') === 'stage';
       const utilAllOk = utilityStates.every(Boolean);
@@ -4859,7 +5107,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const frostedCount = document.querySelectorAll('[data-hk-surface="ai-prose"][data-hk-frost="1"]').length;
       const frostCapOk = frostedCount > 0 && frostedCount <= 8;
 
-      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && maxSideChatRes.ok && inlineCommentRes.ok && sidebarActiveRes.ok && queueRes.ok && convSwitchRes.ok && convSwitchFlashRes.ok && tableRes.ok && settingsRes.ok && rightPaneFrame0Res.ok && perfRes.ok && scrollProseFrostRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
+      if (diffs.length === 0 && panelOk && utilAllOk && longAiOk && frostCapOk && popRes.ok && modelRes.ok && maxPaneRes.ok && maxSideChatRes.ok && inlineCommentRes.ok && sidebarActiveRes.ok && queueRes.ok && convSwitchRes.ok && convSwitchFlashRes.ok && tableRes.ok && settingsRes.ok && rightPaneFrame0Res.ok && perfRes.ok && scrollProseFrostRes.ok && heavyCodePerfRes.ok && rightSidebarOk && customRes.ok && subRes.ok && promptRes.ok && headerOverlapRes.ok && paneAnimRes.ok && chatGlassRes.ok && wideSidebarRes.ok) {
         document.title = 'STABLE';
         if (outEl) {
           outEl.classList.add('show');
@@ -4868,7 +5116,8 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             frostedCount + '/8 popover_instant=PASS(menu=' + popRes.dtMs + 'ms,sub=' + popRes.subDtMs + 'ms,tt=' + popRes.ttDtMs + 'ms,plainTt=' + popRes.plainDtMs + 'ms,plainPos=' + popRes.plainPos + ',plainPosRel=' + popRes.plainPosRel + ',plainBeforeBf=' + popRes.plainBeforeBf + ',plainMuted=' + popRes.plainMutedColor + '@' + popRes.plainMutedOp + ',subSurf=' + popRes.subSurf + ',innerRow=' + popRes.innerRowSurf + ')' +
             '\nperf_opt=PASS(rescan=' + perfRes.rescanMs + 'ms,scrollAttr=' + perfRes.scrollAttr + ',paused=' + perfRes.pausedDuringScroll + ',settled=' + perfRes.settledAttr + ',animMotion=' + perfRes.animateMotionCount + ',bokehFilter=' + perfRes.bokehFilter + ',heroFilter=' + perfRes.heroFilter + ',liteAiBf=' + perfRes.liteAiBf + ',liteCompBf=' + perfRes.liteCompBf + ')' +
             '\nscroll_prose_frost=PASS(init=' + scrollProseFrostRes.initVisible + '/' + scrollProseFrostRes.initFrosted + ',hostLock=' + scrollProseFrostRes.hostLockOk + ',bot=' + scrollProseFrostRes.bot + ',mid=' + scrollProseFrostRes.mid + ',top=' + scrollProseFrostRes.top + ')' +
-            '\nmodel_selector=PASS(bgAlpha=' + modelRes.bgAlpha + ',unsel=' + modelRes.unselColor + ',sel=' + modelRes.selColor + ',selBgAlpha=' + modelRes.selBgAlpha + ',check=' + modelRes.checkColor + ',beforeBf=' + modelRes.beforeBf + ')' +
+            '\nheavy_code_perf=PASS(rescan=' + heavyCodePerfRes.rescanMs + 'ms,h=' + heavyCodePerfRes.megaHeight + ',mega=' + heavyCodePerfRes.megaFlag + '/' + heavyCodePerfRes.megaFrost + '/' + heavyCodePerfRes.megaBeforeBf + ',preTok=' + heavyCodePerfRes.preTokColor + ',long=' + heavyCodePerfRes.longFrost + '/' + heavyCodePerfRes.longMega + ')' +
+            '\nmodel_selector=PASS(bgAlpha=' + modelRes.bgAlpha + ',unsel=' + modelRes.unselColor + ',sel=' + modelRes.selColor + ',selBgAlpha=' + modelRes.selBgAlpha + ',check=' + modelRes.checkColor + ',beforeBf=' + modelRes.beforeBf + ',v2=' + modelRes.v2Ok + ')' +
             '\nmax_pane=PASS(surf=' + maxPaneRes.maxSurf + ',flag=' + maxPaneRes.maxFlag + ',alpha=' + maxPaneRes.maxAlpha + ',beforeBf=' + maxPaneRes.maxBeforeBf + ',z20Surf=' + maxPaneRes.z20Surf + ',z20Bg=' + maxPaneRes.z20Bg + ',fresh=' + maxPaneRes.freshSurf + '/' + maxPaneRes.freshMaxFlag + ',restoreAlpha=' + maxPaneRes.restoreAlpha + ')' +
             '\nmax_side_chat=PASS(inPlace=' + maxSideChatRes.inPlaceSurf + '/' + maxSideChatRes.inPlaceMaxFlag + '/' + maxSideChatRes.inPlaceChatFlag + '@' + maxSideChatRes.inPlaceAlpha + ',fresh=' + maxSideChatRes.freshSurf + '/' + maxSideChatRes.freshMaxFlag + '/' + maxSideChatRes.freshChatFlag + '@' + maxSideChatRes.freshAlpha + ',user=' + maxSideChatRes.freshUserSurf + ',prose=' + maxSideChatRes.freshProseSurf + '/' + maxSideChatRes.freshProseFrost + ',standalone=' + maxSideChatRes.standalonePanelSurf + '/' + maxSideChatRes.standalonePanelMax + ')' +
             '\ninline_comment=PASS(dt=' + inlineCommentRes.maxCommentDtMs + 'ms,maxPane=' + inlineCommentRes.maxPaneSurf + '/' + inlineCommentRes.maxPaneFlag + '@' + inlineCommentRes.maxPaneAlpha + ',maxChat=' + inlineCommentRes.maxChatPane + ',maxComment=' + inlineCommentRes.maxCommentSurf + '@' + inlineCommentRes.maxCommentAlpha + ',splitPane=' + inlineCommentRes.splitPaneSurf + ',splitChat=' + inlineCommentRes.splitChatPane + ',splitProse=' + inlineCommentRes.splitMdProseSurf + ',splitComment=' + inlineCommentRes.splitCommentSurf + '@' + inlineCommentRes.splitCommentAlpha + ',monaco=' + inlineCommentRes.monacoWrapSurf + ')' +
@@ -4878,7 +5127,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             '\nconv_switch_flash=PASS(dt=' + convSwitchFlashRes.dtMs + 'ms,stage=' + convSwitchFlashRes.stageSurf + ',ai=' + convSwitchFlashRes.aiSurf + ',frost=' + convSwitchFlashRes.aiFrost + ',bf=' + convSwitchFlashRes.aiBeforeBf + ',scroll=' + convSwitchFlashRes.scrollAttrBeforeClick + '->' + convSwitchFlashRes.scrollAttrAfterClick + '->' + convSwitchFlashRes.scrollAttrAfterAutoScroll + ',paneAnim=' + convSwitchFlashRes.paneAnimAttr + ')' +
             '\ntable_card=PASS(surf=' + tableRes.surf + ',radius=' + tableRes.borderRadius + ',backdrop=' + tableRes.backdropFilter + ',overflowX=' + tableRes.overflowX + ',margin=' + tableRes.marginLeft + '/' + tableRes.marginRight + ',beforeBf=' + tableRes.beforeBackdropFilter + ',mut=' + tableRes.mutCount + '/style=' + tableRes.styleMutCount + ')' +
             '\nsettings_modal=PASS(dt=' + settingsRes.dtMs + 'ms,bd=' + settingsRes.bdSurf + '/' + settingsRes.bdBf + ',modal=' + settingsRes.modalSurf + '@' + settingsRes.modalAlpha + ',beforeBf=' + settingsRes.modalBeforeBf + ',nested=' + settingsRes.nestedFrostCount + ',card=' + settingsRes.cardKnowSurf + '@' + settingsRes.cardKnowAlpha + ',lb=' + settingsRes.lbSurf + '@' + settingsRes.lbDtMs + 'ms,fb=' + settingsRes.fbAlpha + '/' + settingsRes.resAlpha + ',mut=' + settingsRes.mutCount + ')' +
-            '\nright_pane_frame0=PASS(fresh=' + rightPaneFrame0Res.freshSurf0 + '/' + rightPaneFrame0Res.freshInnerSurf0 + '@' + rightPaneFrame0Res.freshBg0 + ',slide=' + rightPaneFrame0Res.slideSurf0 + '/' + rightPaneFrame0Res.slideInnerSurf0 + ',midAnim=' + rightPaneFrame0Res.midAnimAttr + ',settledAnim=' + rightPaneFrame0Res.settledAnimAttr + ',decor=' + rightPaneFrame0Res.settledDecorRight + '<=' + (rightPaneFrame0Res.settledPaneLeft + 1) + ')' +
+            '\nright_pane_frame0=PASS(fresh=' + rightPaneFrame0Res.freshSurf0 + '/' + rightPaneFrame0Res.freshInnerSurf0 + '@' + rightPaneFrame0Res.freshBg0 + ',slide=' + rightPaneFrame0Res.slideSurf0 + '/' + rightPaneFrame0Res.slideInnerSurf0 + ',midAnim=' + rightPaneFrame0Res.midAnimAttr + ',settledAnim=' + rightPaneFrame0Res.settledAnimAttr + ',decor=' + rightPaneFrame0Res.settledDecorRight + '<=' + (rightPaneFrame0Res.settledPaneLeft + 1) + ',spring=' + rightPaneFrame0Res.springOk + '@' + rightPaneFrame0Res.springBg1 + '&' + rightPaneFrame0Res.springDecorR1 + '<=' + (rightPaneFrame0Res.springPaneL1 + 2) + ')' +
             '\nright_sidebar=PASS(rightPaneLeft=' + diagOpen.rightPaneLeft + ',rightRectLeft=' + Math.round(rightRect.left) + ',decorRight=' + Math.round(decorRect.right) + ',heroRight=' + Math.round(heroRect.right) + ',clearance=' + (diagOpen.rightPaneLeft - Math.round(heroRect.right)) + 'px,closedOk=' + closedRightOk + ',posRel=' + panePosRel + ',z0=' + paneZ0 + ',fallback=' + isFallbackActive + ',paneBg=' + paneBg + ',hostBf=' + paneHostBf + ',beforeBf=' + paneBeforeBf + ')' +
             '\ncustom_header=PASS(surf=' + customRes.surf + ',subSurf=' + customRes.subSurf + ',topChrome=' + customRes.topChromeSurf + ',alpha=' + customRes.alpha + ',hostBf=' + customRes.hostBf + ',beforeBf=' + customRes.beforeBf + ',fallback=' + customRes.isFb + ',mutedColor=' + customRes.mutedZincColor + ',mutedOp=' + customRes.mutedZincOpacity + ',codeShadow=' + customRes.cardCodeShadow + ')' +
             '\nsubagent_split=PASS(mainChatRight=' + subRes.mainChatRight + ',decorRight=' + subRes.decorRight + ',heroRight=' + subRes.heroRight + ',subPane=' + subRes.subPaneSurf + ',subCompBeforeBf=' + subRes.subCompBeforeBf + ',hdrMatch=' + (subRes.leftHdrBg === subRes.rightHdrBg) + ',overview=' + subRes.ovSurf + '@' + subRes.ovDtMs + 'ms,ovRole=' + subRes.ovRole + ',ovAriaModal=' + subRes.ovAriaModal + ',ovInner=' + subRes.ovInnerSurf + '/' + subRes.ovInnerBg + ',ovSubs=' + subRes.ovCustomSurf + '+' + subRes.ovSwarmSurf + ',ovTip=' + subRes.ovTooltip + ')' +
@@ -4910,6 +5159,7 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
           !rightPaneFrame0Res.ok ? ('right_pane_frame0=' + JSON.stringify(rightPaneFrame0Res)) : '',
           !perfRes.ok ? ('perf_opt=' + JSON.stringify(perfRes)) : '',
           !scrollProseFrostRes.ok ? ('scroll_prose_frost=' + JSON.stringify(scrollProseFrostRes)) : '',
+          !heavyCodePerfRes.ok ? ('heavy_code_perf=' + JSON.stringify(heavyCodePerfRes)) : '',
           !rightSidebarOk ? ('right_sidebar=' + JSON.stringify({ closedRightOk, rightPaneLeft: diagOpen.rightPaneLeft, rightLeft: rightRect && Math.round(rightRect.left), decorRight: decorRect && Math.round(decorRect.right), heroRight: heroRect && Math.round(heroRect.right), rightOpen: diagOpen.rightOpen, panePosRel, paneZ0, paneHostBf, paneBeforeBf, paneBg, isFallbackActive })) : '',
           !customRes.ok ? ('custom_header=' + JSON.stringify(customRes)) : '',
           !subRes.ok ? ('subagent_split=' + JSON.stringify(subRes)) : '',
