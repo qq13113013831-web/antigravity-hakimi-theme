@@ -333,7 +333,7 @@ html.hakimi-theme-on #hakimi-theme-stage {
 /* Top-left ribbon */
 #hakimi-theme-stage .hk-ribbon {
   left: 1.2cqw;
-  top: 1.4cqh;
+  top: 5.0cqh;
   height: min(19cqh, 13.5cqw);
   width: auto;
   filter: drop-shadow(0 0 8px rgba(146, 144, 236, 0.24));
@@ -343,7 +343,7 @@ html.hakimi-theme-on #hakimi-theme-stage {
 #hakimi-theme-stage .hk-pendant-wrap {
   position: absolute;
   right: 1.8cqw;
-  top: 1.2cqh;
+  top: 4.8cqh;
   transform-origin: 50% 0%;
   animation: hk-pendant-sway 6.8s ease-in-out infinite;
   will-change: transform;
@@ -715,6 +715,13 @@ html.hakimi-theme-on [data-hk-surface="card"] {
   backdrop-filter: blur(14px) saturate(1.15);
   box-shadow: 0 8px 26px rgba(7, 6, 22, 0.50) !important;
 }
+html.hakimi-theme-on [data-hk-popover="1"] {
+  background: rgba(24, 22, 56, 0.94) !important;
+  background-color: rgba(24, 22, 56, 0.94) !important;
+  border: 1px solid rgba(196, 184, 248, 0.26) !important;
+  backdrop-filter: blur(14px) saturate(1.15);
+  box-shadow: 0 8px 26px rgba(7, 6, 22, 0.50) !important;
+}
 
 /* User message bubble: starry violet-lavender glass */
 html.hakimi-theme-on [data-hk-surface="bubble"] {
@@ -722,6 +729,18 @@ html.hakimi-theme-on [data-hk-surface="bubble"] {
   background-color: rgba(46, 42, 98, 0.82) !important;
   border: 1px solid rgba(208, 196, 252, 0.36) !important;
   backdrop-filter: blur(10px);
+}
+html.hakimi-theme-on [data-hk-surface="chip"] {
+  background: rgba(143, 139, 232, 0.14) !important;
+  background-color: rgba(143, 139, 232, 0.14) !important;
+  border-color: rgba(186, 174, 240, 0.22) !important;
+}
+html.hakimi-theme-on [data-hk-surface="composer-shell"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 
 /* Top-right toggle pill */
@@ -836,6 +855,314 @@ html.hakimi-theme-on [data-hk-surface="bubble"] {
 #hakimi-file-toast.show {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+/* Light Mode: Daylight Star-Chart 2.0 (Pastel Watercolor & Lavender-Pearl Glassmorphism) */
+html.hakimi-theme-on.hakimi-theme-light,
+html.hakimi-theme-on.hakimi-theme-light body {
+  background: #F8F6FC !important;
+  background-color: #F8F6FC !important;
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage {
+  background:
+    radial-gradient(circle at 86% 80%, rgba(232, 198, 248, 0.44) 0%, rgba(214, 206, 255, 0.18) 32%, transparent 62%),
+    radial-gradient(circle at 12% 18%, rgba(216, 228, 255, 0.50) 0%, rgba(236, 226, 255, 0.18) 34%, transparent 62%),
+    radial-gradient(circle at 14% 88%, rgba(252, 232, 222, 0.40) 0%, transparent 50%),
+    linear-gradient(155deg, #F8F6FC 0%, #F2F4FE 52%, #FAF4FA 100%);
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-bg-canvas {
+  opacity: 0;
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-stars-canvas {
+  opacity: 0.96;
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-svg-bg {
+  filter: brightness(0.76) saturate(1.18) hue-rotate(-6deg);
+  opacity: 0.56;
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-svg-frame {
+  filter: none;
+  opacity: 0.85;
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-svg-frame rect {
+  stroke: #9B75E5;
+  stroke-opacity: 0.14;
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-svg-frame polygon {
+  fill: #CFA358;
+  fill-opacity: 0.58;
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-halo-back,
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-halo-front {
+  filter: brightness(0.78) saturate(1.24);
+  opacity: 0.66;
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-hero-aura {
+  opacity: 0.36;
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-hg-glow {
+  background: radial-gradient(circle, rgba(164, 152, 232, 0.16) 0%, rgba(196, 164, 102, 0.06) 48%, transparent 72%);
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-hg-thread {
+  background: linear-gradient(180deg, rgba(188, 162, 232, 0.24), rgba(202, 162, 96, 0.56));
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-lantern-glow {
+  background: radial-gradient(circle, rgba(235, 192, 108, 0.26) 0%, rgba(235, 192, 108, 0.08) 45%, transparent 72%);
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-bokeh-layer {
+  opacity: 0.30;
+  filter: brightness(0.84) saturate(1.22);
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-meteor {
+  background: linear-gradient(90deg, transparent 0%, rgba(202, 162, 94, 0.52) 72%, rgba(155, 117, 229, 0.85) 100%);
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-ribbon {
+  left: 1.0cqw;
+  top: 5.4cqh;
+  height: min(15.2cqh, 10.8cqw);
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-pendant-wrap {
+  right: 1.4cqw;
+  top: 5.0cqh;
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-pendant {
+  height: min(18.5cqh, 12.6cqw);
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-pendant-cord {
+  background: linear-gradient(180deg, rgba(188, 162, 232, 0.28), rgba(202, 162, 96, 0.62));
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-hourglass-unit {
+  left: 10.8cqw;
+  top: 54cqh;
+  width: min(17.5cqh, 12.2cqw);
+  height: min(17.5cqh, 12.2cqw);
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-bl-group {
+  left: 1.3cqw;
+  bottom: 1.5cqh;
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-cat {
+  height: min(15.2cqh, 10.2cqw);
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-lantern {
+  height: min(12.0cqh, 8.0cqw);
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-ribbon,
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-pendant,
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-hourglass,
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-cat,
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-lantern {
+  filter: contrast(0.68) brightness(1.20) saturate(1.24) drop-shadow(0 6px 14px rgba(145, 122, 224, 0.16));
+  opacity: 0.84;
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-hero {
+  opacity: 0.95;
+  filter: contrast(0.84) brightness(1.09) saturate(1.14) drop-shadow(0 8px 22px rgba(155, 117, 229, 0.24));
+}
+html.hakimi-theme-on.hakimi-theme-light #hakimi-theme-stage .hk-reading-veil {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(250, 248, 255, 0.52) 14%,
+    rgba(255, 255, 255, 0.78) 50%,
+    rgba(250, 248, 255, 0.52) 86%,
+    transparent 100%
+  );
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="chrome"] {
+  background: rgba(250, 248, 254, 0.88) !important;
+  background-color: rgba(250, 248, 254, 0.88) !important;
+  backdrop-filter: blur(16px);
+  border-color: rgba(155, 117, 229, 0.14) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="chrome-btn"]:hover {
+  background: rgba(155, 117, 229, 0.12) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="sidebar"] {
+  background: linear-gradient(180deg, rgba(248, 246, 253, 0.95) 0%, rgba(242, 240, 252, 0.95) 100%) !important;
+  background-color: rgba(246, 244, 252, 0.95) !important;
+  border-right: 1px solid rgba(155, 117, 229, 0.16) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="sidebar-row"] {
+  background: rgba(255, 255, 255, 0.58) !important;
+  background-color: rgba(255, 255, 255, 0.58) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="sidebar-active"] {
+  background: linear-gradient(90deg, rgba(155, 117, 229, 0.16), rgba(214, 178, 248, 0.09)) !important;
+  background-color: rgba(155, 117, 229, 0.14) !important;
+  border: 1px solid rgba(155, 117, 229, 0.28) !important;
+  box-shadow: inset 3px 0 0 #9B75E5, 0 4px 14px rgba(155, 117, 229, 0.10) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="pane"] {
+  background: rgba(250, 249, 254, 0.92) !important;
+  background-color: rgba(250, 249, 254, 0.92) !important;
+  border-color: rgba(155, 117, 229, 0.15) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="composer"] {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.91), rgba(248, 245, 255, 0.93)) !important;
+  background-color: rgba(252, 250, 255, 0.92) !important;
+  backdrop-filter: blur(20px) saturate(1.25);
+  border: 1.5px solid rgba(176, 150, 236, 0.42) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 10px 32px rgba(132, 108, 212, 0.13),
+    0 2px 8px rgba(132, 108, 212, 0.06) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="composer"]:focus-within {
+  border-color: rgba(155, 117, 229, 0.78) !important;
+  box-shadow:
+    0 0 0 3px rgba(155, 117, 229, 0.14),
+    0 12px 36px rgba(132, 108, 212, 0.18) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="composer"] > div {
+  border-color: rgba(155, 117, 229, 0.14) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="card"] {
+  background: rgba(255, 255, 255, 0.84) !important;
+  background-color: rgba(255, 255, 255, 0.84) !important;
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(188, 168, 240, 0.26) !important;
+  box-shadow: 0 6px 24px rgba(132, 108, 212, 0.09) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-popover="1"] {
+  background: rgba(255, 255, 255, 0.92) !important;
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(188, 168, 240, 0.28) !important;
+  box-shadow: 0 8px 26px rgba(132, 108, 212, 0.12) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="bubble"] {
+  background: linear-gradient(135deg, rgba(240, 234, 255, 0.88), rgba(232, 238, 255, 0.86)) !important;
+  background-color: rgba(238, 234, 255, 0.87) !important;
+  border: 1px solid rgba(168, 146, 236, 0.34) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="chip"] {
+  background: rgba(155, 117, 229, 0.09) !important;
+  background-color: rgba(155, 117, 229, 0.09) !important;
+  border-color: rgba(155, 117, 229, 0.20) !important;
+}
+html.hakimi-theme-light #hakimi-theme-toggle {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(155, 117, 229, 0.34);
+  color: #52338E;
+  box-shadow: 0 2px 10px rgba(155, 117, 229, 0.12);
+  opacity: 0.82;
+}
+html.hakimi-theme-light #hakimi-theme-toggle:hover {
+  opacity: 1;
+  background: rgba(248, 245, 255, 0.98);
+  border-color: rgba(155, 117, 229, 0.68);
+}
+html.hakimi-theme-light #hakimi-file-ctxmenu {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(155, 117, 229, 0.34);
+  color: #1E1A29;
+  box-shadow:
+    0 12px 32px rgba(132, 108, 212, 0.18),
+    0 0 0 1px rgba(155, 117, 229, 0.12);
+}
+html.hakimi-theme-light #hakimi-file-ctxmenu .hk-ctx-header {
+  color: #6E4BB8;
+  border-bottom-color: rgba(155, 117, 229, 0.14);
+}
+html.hakimi-theme-light #hakimi-file-ctxmenu .hk-ctx-item {
+  color: #1E1A29;
+}
+html.hakimi-theme-light #hakimi-file-ctxmenu .hk-ctx-item:hover {
+  background: rgba(155, 117, 229, 0.12);
+  color: #151221;
+}
+html.hakimi-theme-light #hakimi-file-toast {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(155, 117, 229, 0.34);
+  color: #1E1A29;
+  box-shadow: 0 8px 24px rgba(132, 108, 212, 0.16);
+}
+
+/* Cross-Theme Mismatch Guard (active only when user manually overrides host theme) */
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) {
+  color-scheme: dark;
+}
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-app-root="1"],
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface="sidebar"],
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface="chrome"],
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface="composer"],
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface="card"],
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface="bubble"],
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface="pane"] {
+  --foreground: #eceaf6 !important;
+  --muted-foreground: #9fa4b8 !important;
+  --card-foreground: #eceaf6 !important;
+  --popover-foreground: #eceaf6 !important;
+  --secondary-foreground: #dcd9ea !important;
+  --border: rgba(186, 174, 240, 0.20) !important;
+  --input: rgba(186, 174, 240, 0.22) !important;
+  color: #eceaf6 !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface="card"],
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [role="menu"],
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [role="listbox"],
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-radix-popper-content-wrapper] > * {
+  background: rgba(22, 20, 52, 0.96) !important;
+  background-color: rgba(22, 20, 52, 0.96) !important;
+  border-color: rgba(196, 184, 248, 0.26) !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-ink="primary"] {
+  color: #eceaf6 !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-ink="muted"] {
+  color: #9fa4b8 !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-ink="border"] {
+  border-color: rgba(186, 174, 240, 0.20) !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface] input,
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface] textarea,
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface] [contenteditable="true"] {
+  color: #f2f0fa !important;
+  caret-color: #f4dca8 !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light {
+  color-scheme: light;
+}
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-app-root="1"],
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface="sidebar"],
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface="chrome"],
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface="composer"],
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface="card"],
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface="bubble"],
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface="pane"] {
+  --foreground: #1e1a29 !important;
+  --muted-foreground: #5b536b !important;
+  --card-foreground: #1e1a29 !important;
+  --popover-foreground: #1e1a29 !important;
+  --secondary-foreground: #2e2940 !important;
+  --border: rgba(155, 117, 229, 0.20) !important;
+  --input: rgba(155, 117, 229, 0.22) !important;
+  color: #1e1a29 !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface="card"],
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [role="menu"],
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [role="listbox"],
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-radix-popper-content-wrapper] > * {
+  background: rgba(255, 255, 255, 0.96) !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: rgba(155, 117, 229, 0.24) !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-ink="primary"] {
+  color: #1e1a29 !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-ink="muted"] {
+  color: #5b536b !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-ink="border"] {
+  border-color: rgba(155, 117, 229, 0.20) !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface] input,
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface] textarea,
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface] [contenteditable="true"] {
+  color: #1e1a29 !important;
+  caret-color: #9b75e5 !important;
 }
 """
 
@@ -1177,6 +1504,8 @@ def build_inject_js(assets: dict) -> bytes:
 
     js = f""";(() => {{
   if (window !== window.top || !['localhost','127.0.0.1','[::1]'].includes(location.hostname)) return;
+  window.__hkNativeLightSupport = true;
+  const STORAGE_MODE_KEY = 'hakimi_star_orbit_mode_v6';
   const STORAGE_KEY = 'hakimi_star_orbit_theme_v5';
   const CSS_TEXT = {json.dumps(css, ensure_ascii=False)};
   const ASSETS = {json.dumps(assets, ensure_ascii=False)};
@@ -1189,10 +1518,15 @@ def build_inject_js(assets: dict) -> bytes:
   const FRAME_SVG = {json.dumps(frame_svg_markup, ensure_ascii=False)};
 
   const SKIP_ROLES = new Set(['dialog','alertdialog','menu','menubar','listbox','tooltip','combobox']);
-  const HK_OWN_IDS = new Set(['hakimi-theme-stage','hakimi-theme-toggle','hakimi-file-ctxmenu','hakimi-file-toast']);
+  const HK_OWN_IDS = new Set(['hakimi-theme-stage','hakimi-theme-toggle','hakimi-file-ctxmenu','hakimi-file-toast','hakimi-theme-probe-wrap']);
   let stageEl = null;
   let starsCanvasEl = null;
   let lastStarKey = '';
+  let isLightMode = false;
+  let hostIsLightMode = false;
+  let lastHostSeen = null;
+  let lastThemeSig = '';
+  let modeSyncScheduled = false;
   const lastStageLayout = {{ left: -1, top: -1, width: -1, height: -1, rightOpenP: -1 }};
   const layoutAnchors = {{
     sidebarEl: null,
@@ -1230,11 +1564,13 @@ def build_inject_js(assets: dict) -> bytes:
     ctx.fill();
   }}
 
-  // Native HiDPI DPR renderer for Xiaoke's exact trellis + 2600 Milky-Way stars + 260 micro-stars + 22 4-pt stars + cat constellation + crescent!
+  // Native HiDPI DPR renderer for Xiaoke's trellis + stars + cat constellation + crescent (Dark Midnight / Daylight 2.0)
   function renderCrispStarfield(stageW, stageH) {{
     if (!starsCanvasEl || stageW < 10 || stageH < 10) return;
+    const light = isLightMode;
+    starsCanvasEl.setAttribute('data-hk-light-canvas', light ? '1' : '0');
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const key = stageW + 'x' + stageH + '@' + dpr;
+    const key = stageW + 'x' + stageH + '@' + dpr + ':' + (light ? 'L2' : 'D');
     if (key === lastStarKey) return;
     lastStarKey = key;
 
@@ -1258,7 +1594,7 @@ def build_inject_js(assets: dict) -> bytes:
     ctx.translate(offX, offY);
     ctx.scale(scale, scale);
 
-    // 1. Feather-light 45-deg diamond trellis on offscreen canvas + radial center erase (exact Xiaoke L1!)
+    // 1. 45-deg diamond trellis on offscreen canvas + radial center erase
     const trCv = document.createElement('canvas');
     trCv.width = pw;
     trCv.height = ph;
@@ -1267,7 +1603,7 @@ def build_inject_js(assets: dict) -> bytes:
       tctx.translate(offX, offY);
       tctx.scale(scale, scale);
       const step = 70;
-      tctx.strokeStyle = 'rgba(143, 139, 232, 0.068)';
+      tctx.strokeStyle = light ? 'rgba(155, 117, 229, 0.055)' : 'rgba(143, 139, 232, 0.068)';
       tctx.lineWidth = 0.55 / Math.max(1, scale * 0.55);
       tctx.beginPath();
       for (let k = -H; k <= W + H; k += step) {{
@@ -1275,21 +1611,24 @@ def build_inject_js(assets: dict) -> bytes:
         tctx.moveTo(k, 0); tctx.lineTo(k - H, H);
       }}
       tctx.stroke();
-      tctx.fillStyle = 'rgba(237, 213, 162, 0.13)';
+      tctx.fillStyle = light ? 'rgba(182, 152, 238, 0.14)' : 'rgba(237, 213, 162, 0.13)';
+      const dotR = light ? 1.1 : 1.15;
       for (let i = 0; i <= Math.floor(W / step) + 1; i++) {{
         for (let j = 0; j <= Math.floor(H / step) + 1; j++) {{
           for (const [ox, oy] of [[0, 0], [step / 2, step / 2]]) {{
             tctx.beginPath();
-            tctx.arc(i * step + ox, j * step + oy, 1.15, 0, Math.PI * 2);
+            tctx.arc(i * step + ox, j * step + oy, dotR, 0, Math.PI * 2);
             tctx.fill();
           }}
         }}
       }}
       // Radial center fade-out mask (clean prose zone)
       tctx.globalCompositeOperation = 'destination-out';
-      const mg = tctx.createRadialGradient(704, 470, 120, 704, 470, 590);
+      const mg = light
+        ? tctx.createRadialGradient(704, 470, 160, 704, 470, 650)
+        : tctx.createRadialGradient(704, 470, 120, 704, 470, 590);
       mg.addColorStop(0, 'rgba(0,0,0,1)');
-      mg.addColorStop(0.42, 'rgba(0,0,0,0.88)');
+      mg.addColorStop(light ? 0.45 : 0.42, light ? 'rgba(0,0,0,0.90)' : 'rgba(0,0,0,0.88)');
       mg.addColorStop(1, 'rgba(0,0,0,0)');
       tctx.fillStyle = mg;
       tctx.fillRect(-200, -200, W + 400, H + 400);
@@ -1299,80 +1638,123 @@ def build_inject_js(assets: dict) -> bytes:
       ctx.restore();
     }}
 
-    // 2. Full 2,600 crisp Milky-Way stardust particles (exact Xiaoke L2 distribution!)
-    const rand = mulberry32(7);
-    const gauss = () => {{
-      const u = Math.max(1e-7, rand()), v = rand();
-      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
-    }};
-    const ax = 90, ay = 70, bx = 1351, by = 503;
-    const dist = Math.hypot(bx - ax, by - ay);
-    const ux = (bx - ax) / dist, uy = (by - ay) / dist;
-    const nx = -uy, ny = ux;
-    const cols = [[243,230,200], [143,139,232], [237,213,162], [232,150,220]];
-    const radii = [0.55, 0.65, 0.85, 1.05, 1.4];
+    if (light) {{
+      // 2. Daylight Star-Chart 2.0: zero dust particles — 14 clean perimeter pastel sparkles
+      const randL = mulberry32(19);
+      const starColsL = ['rgba(155, 117, 229, 0.58)', 'rgba(218, 134, 198, 0.54)', 'rgba(204, 158, 86, 0.58)'];
+      let drawn = 0;
+      for (let i = 0; i < 120 && drawn < 14; i++) {{
+        const x = 44 + randL() * (W - 88);
+        const y = 78 + randL() * (H - 130);
+        const r = 3.6 + randL() * 3.8;
+        const col = starColsL[Math.floor(randL() * starColsL.length)];
+        if (x > 390 && x < 1210 && y > 90 && y < 880) continue;
+        drawStar4(ctx, x, y, r, col, 0.28);
+        drawn++;
+      }}
 
-    for (let i = 0; i < 2600; i++) {{
-      const s = Math.pow(rand(), 0.8);
-      const off = gauss() * 55 * (0.6 + 0.6 * Math.sin(s * Math.PI));
-      const x = ax + ux * dist * s + nx * off;
-      const y = ay + uy * dist * s + ny * off;
-      if (x < 0 || x > W || y < 0 || y > H) continue;
-      if (x > 430 && x < 1170 && y > 110 && y < 860 && rand() < 0.75) continue;
-      const r = radii[Math.floor(rand() * radii.length)];
-      const c = cols[Math.floor(rand() * cols.length)];
-      const al = (60 + rand() * 140) / 255;
-      ctx.fillStyle = `rgba(${{c[0]}},${{c[1]}},${{c[2]}},${{al.toFixed(3)}})`;
+      // 3. Lavender-indigo cat constellation positioned cleanly below header
+      const ox = 195, oy = 188, csc = 0.88;
+      const cat = [[0,60],[8,0],[45,38],[95,38],[132,0],[140,60],[125,110],[70,135],[15,110]].map(([x,y]) => [ox + x*csc, oy + y*csc]);
+      ctx.strokeStyle = 'rgba(138, 120, 212, 0.40)';
+      ctx.lineWidth = 0.95;
       ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }}
+      cat.forEach(([x, y], idx) => idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+      ctx.closePath();
+      ctx.stroke();
+      for (const [x, y] of cat) drawStar4(ctx, x, y, 7.4, 'rgba(132, 112, 208, 0.72)', 0.28);
+      drawStar4(ctx, ox + 48*csc, oy + 78*csc, 4.0, 'rgba(202, 156, 84, 0.76)', 0.28);
+      drawStar4(ctx, ox + 92*csc, oy + 78*csc, 4.0, 'rgba(202, 156, 84, 0.76)', 0.28);
 
-    // 3. 260 scattered crisp micro-stars + 22 jewel-bright 4-point stars
-    const sr = [0.65, 0.85, 1.15];
-    for (let i = 0; i < 260; i++) {{
-      const x = rand() * W, y = rand() * H;
-      const r = sr[Math.floor(rand() * sr.length)];
-      const al = (75 + rand() * 135) / 255;
-      ctx.fillStyle = `rgba(243,230,200,${{al.toFixed(3)}})`;
+      // 4. Delicate champagne-gold crescent moon + twin sparkles below top toolbar
+      const mc = document.createElement('canvas');
+      mc.width = 120; mc.height = 120;
+      const mctx = mc.getContext('2d');
+      if (mctx) {{
+        mctx.fillStyle = 'rgba(202, 162, 94, 0.62)';
+        mctx.beginPath(); mctx.arc(60, 60, 21, 0, Math.PI * 2); mctx.fill();
+        mctx.globalCompositeOperation = 'destination-out';
+        mctx.beginPath(); mctx.arc(70, 50, 18, 0, Math.PI * 2); mctx.fill();
+        ctx.drawImage(mc, 1150 - 60, 180 - 60);
+      }}
+      drawStar4(ctx, 1134, 154, 5.8, 'rgba(204, 158, 86, 0.68)', 0.28);
+      drawStar4(ctx, 1168, 204, 3.8, 'rgba(218, 134, 198, 0.64)', 0.28);
+    }} else {{
+      // 2. Full 2,600 crisp Milky-Way stardust particles (exact Xiaoke L2 distribution!)
+      const rand = mulberry32(7);
+      const gauss = () => {{
+        const u = Math.max(1e-7, rand()), v = rand();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+      }};
+      const ax = 90, ay = 70, bx = 1351, by = 503;
+      const dist = Math.hypot(bx - ax, by - ay);
+      const ux = (bx - ax) / dist, uy = (by - ay) / dist;
+      const nx = -uy, ny = ux;
+      const cols = [[243,230,200], [143,139,232], [237,213,162], [232,150,220]];
+      const radii = [0.55, 0.65, 0.85, 1.05, 1.4];
+
+      for (let i = 0; i < 2600; i++) {{
+        const s = Math.pow(rand(), 0.8);
+        const off = gauss() * 55 * (0.6 + 0.6 * Math.sin(s * Math.PI));
+        const x = ax + ux * dist * s + nx * off;
+        const y = ay + uy * dist * s + ny * off;
+        if (x < 0 || x > W || y < 0 || y > H) continue;
+        if (x > 430 && x < 1170 && y > 110 && y < 860 && rand() < 0.75) continue;
+        const r = radii[Math.floor(rand() * radii.length)];
+        const c = cols[Math.floor(rand() * cols.length)];
+        const al = (60 + rand() * 140) / 255;
+        ctx.fillStyle = `rgba(${{c[0]}},${{c[1]}},${{c[2]}},${{al.toFixed(3)}})`;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }}
+
+      // 3. 260 scattered crisp micro-stars + 22 jewel-bright 4-point stars
+      const sr = [0.65, 0.85, 1.15];
+      for (let i = 0; i < 260; i++) {{
+        const x = rand() * W, y = rand() * H;
+        const r = sr[Math.floor(rand() * sr.length)];
+        const al = (75 + rand() * 135) / 255;
+        ctx.fillStyle = `rgba(243,230,200,${{al.toFixed(3)}})`;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }}
+      const starCols = ['rgba(237,213,162,0.88)', 'rgba(243,230,200,0.88)', 'rgba(232,150,220,0.86)'];
+      for (let i = 0; i < 22; i++) {{
+        const x = 40 + rand() * (W - 80);
+        const y = 40 + rand() * (H - 80);
+        const r = 4.2 + rand() * 5.0;
+        drawStar4(ctx, x, y, r, starCols[Math.floor(rand() * starCols.length)], 0.28);
+      }}
+
+      // 4. Crisp cat-head constellation (shifted cleanly left of prose!)
+      const ox = 195, oy = 152, csc = 0.90;
+      const cat = [[0,60],[8,0],[45,38],[95,38],[132,0],[140,60],[125,110],[70,135],[15,110]].map(([x,y]) => [ox + x*csc, oy + y*csc]);
+      ctx.strokeStyle = 'rgba(243,230,200,0.47)';
+      ctx.lineWidth = 0.95;
       ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }}
-    const starCols = ['rgba(237,213,162,0.88)', 'rgba(243,230,200,0.88)', 'rgba(232,150,220,0.86)'];
-    for (let i = 0; i < 22; i++) {{
-      const x = 40 + rand() * (W - 80);
-      const y = 40 + rand() * (H - 80);
-      const r = 4.2 + rand() * 5.0;
-      drawStar4(ctx, x, y, r, starCols[Math.floor(rand() * starCols.length)], 0.28);
-    }}
+      cat.forEach(([x, y], idx) => idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+      ctx.closePath();
+      ctx.stroke();
+      for (const [x, y] of cat) drawStar4(ctx, x, y, 7.8, 'rgba(243,230,200,0.95)', 0.28);
+      drawStar4(ctx, ox + 48*csc, oy + 78*csc, 4.2, 'rgba(237,213,162,0.92)', 0.28);
+      drawStar4(ctx, ox + 92*csc, oy + 78*csc, 4.2, 'rgba(237,213,162,0.92)', 0.28);
 
-    // 4. Crisp cat-head constellation (shifted cleanly left of prose!)
-    const ox = 195, oy = 152, csc = 0.90;
-    const cat = [[0,60],[8,0],[45,38],[95,38],[132,0],[140,60],[125,110],[70,135],[15,110]].map(([x,y]) => [ox + x*csc, oy + y*csc]);
-    ctx.strokeStyle = 'rgba(243,230,200,0.47)';
-    ctx.lineWidth = 0.95;
-    ctx.beginPath();
-    cat.forEach(([x, y], idx) => idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
-    ctx.closePath();
-    ctx.stroke();
-    for (const [x, y] of cat) drawStar4(ctx, x, y, 7.8, 'rgba(243,230,200,0.95)', 0.28);
-    drawStar4(ctx, ox + 48*csc, oy + 78*csc, 4.2, 'rgba(237,213,162,0.92)', 0.28);
-    drawStar4(ctx, ox + 92*csc, oy + 78*csc, 4.2, 'rgba(237,213,162,0.92)', 0.28);
-
-    // 5. Crisp relocated crescent moon + twin companion stars
-    const mc = document.createElement('canvas');
-    mc.width = 120; mc.height = 120;
-    const mctx = mc.getContext('2d');
-    if (mctx) {{
-      mctx.fillStyle = 'rgba(243,230,200,0.88)';
-      mctx.beginPath(); mctx.arc(60, 60, 22, 0, Math.PI * 2); mctx.fill();
-      mctx.globalCompositeOperation = 'destination-out';
-      mctx.beginPath(); mctx.arc(70, 50, 19, 0, Math.PI * 2); mctx.fill();
-      ctx.drawImage(mc, 1150 - 60, 150 - 60);
+      // 5. Crisp relocated crescent moon + twin companion stars
+      const mc = document.createElement('canvas');
+      mc.width = 120; mc.height = 120;
+      const mctx = mc.getContext('2d');
+      if (mctx) {{
+        mctx.fillStyle = 'rgba(243,230,200,0.88)';
+        mctx.beginPath(); mctx.arc(60, 60, 22, 0, Math.PI * 2); mctx.fill();
+        mctx.globalCompositeOperation = 'destination-out';
+        mctx.beginPath(); mctx.arc(70, 50, 19, 0, Math.PI * 2); mctx.fill();
+        ctx.drawImage(mc, 1150 - 60, 150 - 60);
+      }}
+      drawStar4(ctx, 1134, 124, 6.2, 'rgba(237,213,162,0.92)', 0.28);
+      drawStar4(ctx, 1168, 174, 4.0, 'rgba(232,150,220,0.88)', 0.28);
     }}
-    drawStar4(ctx, 1134, 124, 6.2, 'rgba(237,213,162,0.92)', 0.28);
-    drawStar4(ctx, 1168, 174, 4.0, 'rgba(232,150,220,0.88)', 0.28);
 
     ctx.restore();
   }}
@@ -1396,26 +1778,188 @@ def build_inject_js(assets: dict) -> bytes:
     }}
   }}
 
-  function parseDarkOpaqueBg(bgStr) {{
-    if (!bgStr || bgStr === 'transparent' || bgStr === 'rgba(0, 0, 0, 0)') return false;
-    const m = bgStr.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
-    if (!m) return false;
-    const r = +m[1], g = +m[2], b = +m[3], a = m[4] === undefined ? 1 : +m[4];
-    return a > 0.72 && r < 58 && g < 58 && b < 68 && (b - r < 14);
+  function parseColorRgba(bgStr) {{
+    if (!bgStr || bgStr === 'transparent' || bgStr === 'rgba(0, 0, 0, 0)') return null;
+    const m = bgStr.match(/rgba?\\(\\s*([\\d.]+)[,\\s]+([\\d.]+)[,\\s]+([\\d.]+)(?:[,\\s/]+([\\d.]+%?))?\\s*\\)/i);
+    if (m) {{
+      let a = 1;
+      if (m[4] !== undefined) a = m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+      return {{ r: +m[1], g: +m[2], b: +m[3], a }};
+    }}
+    const ms = bgStr.match(/color\\(\\s*srgb\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)(?:\\s*\\/\\s*([\\d.]+%?))?\\s*\\)/i);
+    if (ms) {{
+      let a = 1;
+      if (ms[4] !== undefined) a = ms[4].endsWith('%') ? parseFloat(ms[4]) / 100 : parseFloat(ms[4]);
+      return {{ r: +ms[1] * 255, g: +ms[2] * 255, b: +ms[3] * 255, a }};
+    }}
+    return null;
   }}
 
-  function isDarkGradientFade(bgImg) {{
+  function colorLuminance(c) {{
+    return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
+  }}
+
+  function ensureBgProbe() {{
+    if (!document.head) return null;
+    let wrap = document.getElementById('hakimi-theme-probe-wrap');
+    if (!wrap) {{
+      wrap = document.createElement('span');
+      wrap.id = 'hakimi-theme-probe-wrap';
+      wrap.setAttribute('aria-hidden', 'true');
+      wrap.style.cssText = 'display:none !important;position:fixed !important;pointer-events:none !important;color:rgb(13,27,41) !important;';
+      const p = document.createElement('span');
+      p.id = 'hakimi-theme-probe';
+      wrap.append(p);
+      document.head.append(wrap);
+    }}
+    return document.getElementById('hakimi-theme-probe');
+  }}
+
+  function getSavedMode() {{
+    try {{
+      const v = localStorage.getItem(STORAGE_MODE_KEY);
+      if (v === 'auto' || v === 'dark' || v === 'light' || v === 'off') return v;
+      if (localStorage.getItem(STORAGE_KEY) === '0') return 'off';
+    }} catch (_) {{}}
+    return 'auto';
+  }}
+
+  function saveMode(mode) {{
+    try {{
+      localStorage.setItem(STORAGE_MODE_KEY, mode);
+      localStorage.setItem(STORAGE_KEY, mode === 'off' ? '0' : '1');
+    }} catch (_) {{}}
+  }}
+
+  function detectHostLightMode() {{
+    const root = document.documentElement;
+    const rootStyle = root ? getComputedStyle(root) : null;
+    const rawBgVar = rootStyle ? (rootStyle.getPropertyValue('--background') || '').trim() : '';
+    if (rawBgVar && document.head) {{
+      const probe = ensureBgProbe();
+      if (probe) {{
+        probe.style.color = '';
+        probe.style.color = 'var(--background)';
+        const resolved = getComputedStyle(probe).color;
+        if (resolved && resolved !== 'rgb(13, 27, 41)') {{
+          const c = parseColorRgba(resolved);
+          if (c && c.a > 0.5) return colorLuminance(c) > 0.55;
+        }}
+      }}
+    }}
+    if (root) {{
+      const dt = (root.getAttribute('data-theme') || root.getAttribute('data-color-scheme') || '').toLowerCase();
+      if (dt.includes('light')) return true;
+      if (dt.includes('dark')) return false;
+      if (root.classList.contains('light')) return true;
+      if (root.classList.contains('dark')) return false;
+      const cs = rootStyle ? (rootStyle.colorScheme || '').trim().toLowerCase() : '';
+      if (cs === 'light') return true;
+      if (cs === 'dark') return false;
+    }}
+    if (document.body) {{
+      const bodyCol = parseColorRgba(getComputedStyle(document.body).color);
+      if (bodyCol && bodyCol.a > 0.5) return colorLuminance(bodyCol) < 0.45;
+    }}
+    return false;
+  }}
+
+  function updateToggleLabel(skinEnabled, skinIsLight) {{
+    const btn = document.getElementById('hakimi-theme-toggle');
+    if (!btn) return;
+    const want = !skinEnabled ? '✧ 原版' : (skinIsLight ? '☀ 白昼星轨' : '✦ 暗夜星轨');
+    if (btn.textContent !== want) btn.textContent = want;
+    const tip = '点击循环切换：暗夜星轨 / 白昼星轨 / 原版（主界面切换深浅色时自动跟随）';
+    if (btn.title !== tip) btn.title = tip;
+  }}
+
+  function syncThemeMode(clearSurfacesOnChange = true) {{
+    const nextHost = detectHostLightMode();
+    let mode = getSavedMode();
+    if (lastHostSeen !== null && lastHostSeen !== nextHost && mode !== 'off') {{
+      mode = 'auto';
+      saveMode('auto');
+    }}
+    lastHostSeen = nextHost;
+    hostIsLightMode = nextHost;
+
+    const skinEnabled = mode !== 'off';
+    const nextSkinLight = mode === 'auto' ? hostIsLightMode : (mode === 'light');
+    const uiLight = skinEnabled ? nextSkinLight : hostIsLightMode;
+    const mismatch = skinEnabled && (hostIsLightMode !== nextSkinLight);
+    const sig = `${{skinEnabled ? 1 : 0}}:${{nextSkinLight ? 1 : 0}}:${{hostIsLightMode ? 1 : 0}}`;
+    const changed = Boolean(lastThemeSig && lastThemeSig !== sig);
+    lastThemeSig = sig;
+    isLightMode = nextSkinLight;
+
+    const root = document.documentElement;
+    root.classList.toggle('hakimi-theme-on', skinEnabled);
+    root.classList.toggle('hakimi-theme-light', uiLight);
+    root.classList.toggle('hakimi-host-mismatch', mismatch);
+    updateToggleLabel(skinEnabled, nextSkinLight);
+
+    if (changed) {{
+      if (clearSurfacesOnChange && document.body) {{
+        document.body.querySelectorAll('[data-hk-ink]').forEach((el) => el.removeAttribute('data-hk-ink'));
+        document.body.querySelectorAll('[data-hk-popover]').forEach((el) => el.removeAttribute('data-hk-popover'));
+        document.body.querySelectorAll('[data-hk-surface]').forEach((el) => el.removeAttribute('data-hk-surface'));
+      }}
+      if (skinEnabled && stageEl) {{
+        scanAndLayout();
+        syncStageGeometry(true);
+      }}
+    }}
+  }}
+
+  function scheduleModeSync() {{
+    if (modeSyncScheduled) return;
+    modeSyncScheduled = true;
+    const run = () => {{
+      modeSyncScheduled = false;
+      syncThemeMode(true);
+    }};
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    else setTimeout(run, 16);
+  }}
+
+  function parseThemeOpaqueBg(bgStr, light) {{
+    const c = parseColorRgba(bgStr);
+    if (!c || c.a <= 0.72) return false;
+    if (light) {{
+      const mx = Math.max(c.r, c.g, c.b);
+      const mn = Math.min(c.r, c.g, c.b);
+      return c.r > 205 && c.g > 205 && c.b > 205 && (mx - mn < 28);
+    }}
+    return c.r < 58 && c.g < 58 && c.b < 68 && (c.b - c.r < 14);
+  }}
+
+  function isThemeGradientFade(bgImg, light) {{
     if (!bgImg || bgImg === 'none' || !bgImg.includes('gradient')) return false;
+    if (light) {{
+      return /rgba?\\(\\s*2\\d\\d\\s*[,\\s]\\s*2\\d\\d\\s*[,\\s]\\s*2\\d\\d/.test(bgImg);
+    }}
     return /rgb\\(\\s*[0-5]?\\d\\s*,\\s*[0-5]?\\d\\s*,\\s*[0-6]?\\d/.test(bgImg) ||
            /rgba\\(\\s*[0-5]?\\d\\s*,\\s*[0-5]?\\d\\s*,\\s*[0-6]?\\d/.test(bgImg);
   }}
 
   function isInsideOverlay(el) {{
+    const vw = window.innerWidth || 1920;
+    const vh = window.innerHeight || 1080;
     let cur = el;
     while (cur && cur !== document.body) {{
       const role = cur.getAttribute && cur.getAttribute('role');
-      if (role && SKIP_ROLES.has(role)) return true;
-      if (cur.getAttribute && cur.getAttribute('aria-modal') === 'true') return true;
+      if (role && (SKIP_ROLES.has(role) || role === 'dialog' || role === 'alertdialog')) {{
+        if (role === 'dialog' || role === 'alertdialog') {{
+          const dr = cur.getBoundingClientRect();
+          if (dr.width >= vw * 0.45 && dr.height >= vh * 0.45) return false;
+        }}
+        return true;
+      }}
+      if (cur.getAttribute && cur.getAttribute('aria-modal') === 'true') {{
+        const mr = cur.getBoundingClientRect();
+        if (mr.width >= vw * 0.45 && mr.height >= vh * 0.45) return false;
+        return true;
+      }}
       if (cur.hasAttribute && (
         cur.hasAttribute('data-radix-popper-content-wrapper') ||
         cur.hasAttribute('data-radix-portal') ||
@@ -1429,8 +1973,6 @@ def build_inject_js(assets: dict) -> bytes:
         const pos = getComputedStyle(cur).position;
         if (pos === 'fixed') {{
           const r = cur.getBoundingClientRect();
-          const vw = window.innerWidth || 1920;
-          const vh = window.innerHeight || 1080;
           if (r.height >= vh * 0.40 && r.left >= vw - 2) {{
             cur = cur.parentElement;
             continue;
@@ -1448,7 +1990,8 @@ def build_inject_js(assets: dict) -> bytes:
     while (cur && cur !== document.body) {{
       const role = cur.getAttribute && cur.getAttribute('role');
       if (role === 'dialog' || role === 'alertdialog' || (cur.getAttribute && cur.getAttribute('aria-modal') === 'true')) {{
-        return true;
+        const r = cur.getBoundingClientRect();
+        if (r.width >= vw * 0.45 && r.height >= vh * 0.45) return true;
       }}
       if (cur.parentElement === document.body && !HK_OWN_IDS.has(cur.id)) {{
         const st = getComputedStyle(cur);
@@ -1460,6 +2003,43 @@ def build_inject_js(assets: dict) -> bytes:
       cur = cur.parentElement;
     }}
     return false;
+  }}
+
+  function fixMismatchInk(vw, vh) {{
+    if (!document.body) return;
+    const root = document.documentElement;
+    const mismatch = root.classList.contains('hakimi-theme-on') && root.classList.contains('hakimi-host-mismatch');
+    if (!mismatch) {{
+      document.body.querySelectorAll('[data-hk-ink]').forEach((el) => el.removeAttribute('data-hk-ink'));
+      return;
+    }}
+    const els = document.body.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,span,div,button,a,code,pre,strong,em,small,label,td,th,summary,blockquote,svg');
+    for (let i = 0; i < els.length; i++) {{
+      const el = els[i];
+      if (HK_OWN_IDS.has(el.id) || (stageEl && stageEl.contains(el))) continue;
+      if (el.hasAttribute('data-hk-ink')) continue;
+      if (isFullscreenModal(el, vw, vh)) continue;
+      const st = getComputedStyle(el);
+      const c = parseColorRgba(st.color);
+      if (!c || c.a <= 0.15) continue;
+      const chroma = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+      if (chroma >= 38) continue;
+
+      const bgSelf = parseColorRgba(st.backgroundColor);
+      if (bgSelf && bgSelf.a > 0.5 && (Math.max(bgSelf.r, bgSelf.g, bgSelf.b) - Math.min(bgSelf.r, bgSelf.g, bgSelf.b) >= 38)) continue;
+      const btnParent = el.closest ? el.closest('button, a, [role="button"]') : null;
+      if (btnParent && btnParent !== el) {{
+        const bpBg = parseColorRgba(getComputedStyle(btnParent).backgroundColor);
+        if (bpBg && bpBg.a > 0.5 && (Math.max(bpBg.r, bpBg.g, bpBg.b) - Math.min(bpBg.r, bpBg.g, bpBg.b) >= 38)) continue;
+      }}
+
+      const lum = colorLuminance(c);
+      if (!isLightMode && hostIsLightMode) {{
+        if (lum < 0.54) el.setAttribute('data-hk-ink', lum < 0.28 ? 'primary' : 'muted');
+      }} else if (isLightMode && !hostIsLightMode) {{
+        if (lum > 0.52) el.setAttribute('data-hk-ink', lum > 0.78 ? 'primary' : 'muted');
+      }}
+    }}
   }}
 
   function markAppRoot(vw, vh) {{
@@ -1918,17 +2498,19 @@ def build_inject_js(assets: dict) -> bytes:
     const rightPaneEls = [];
     const separatorEls = [];
 
-    const nodes = document.body ? document.body.querySelectorAll('div, main, section, aside, nav, header, footer, article, button, form') : [];
+    const mismatch = hostIsLightMode !== isLightMode;
+    const nodes = document.body ? document.body.querySelectorAll('div, main, section, aside, nav, header, footer, article, button, form, code') : [];
     const maxSidebarWidth = Math.min(vw * 0.48, Math.max(540, vw * 0.45));
     for (let i = 0; i < nodes.length; i++) {{
       const el = nodes[i];
       if (HK_OWN_IDS.has(el.id) || stageEl.contains(el)) continue;
       if (isFullscreenModal(el, vw, vh)) {{
         if (el.hasAttribute('data-hk-surface')) el.removeAttribute('data-hk-surface');
+        if (el.hasAttribute('data-hk-popover')) el.removeAttribute('data-hk-popover');
         continue;
       }}
       const rect = el.getBoundingClientRect();
-      if (rect.width < 18 || rect.height < 8) continue;
+      if (rect.width < 12 || rect.height < 8) continue;
 
       const curSurf = el.getAttribute('data-hk-surface');
       const st = getComputedStyle(el);
@@ -1941,7 +2523,7 @@ def build_inject_js(assets: dict) -> bytes:
         rect.right < vw - 140 &&
         !el.querySelector('[data-hk-surface="composer"], textarea:not(.xterm-helper-textarea)')
       ) {{
-        const isSidebarLike = (curSurf === 'sidebar') || el.tagName === 'ASIDE' || el.tagName === 'NAV' || parseDarkOpaqueBg(st.backgroundColor);
+        const isSidebarLike = (curSurf === 'sidebar') || el.tagName === 'ASIDE' || el.tagName === 'NAV' || parseThemeOpaqueBg(st.backgroundColor, hostIsLightMode);
         if (isSidebarLike) {{
           if (curSurf !== 'sidebar') el.setAttribute('data-hk-surface', 'sidebar');
           sidebarRight = Math.max(sidebarRight, Math.round(rect.right));
@@ -1951,7 +2533,7 @@ def build_inject_js(assets: dict) -> bytes:
       }}
 
       if (rect.top <= 4 && rect.left <= 30 && rect.width >= vw * 0.72 && rect.height >= 24 && rect.height <= 80) {{
-        if (curSurf === 'chrome' || parseDarkOpaqueBg(st.backgroundColor)) {{
+        if (curSurf === 'chrome' || parseThemeOpaqueBg(st.backgroundColor, hostIsLightMode)) {{
           if (curSurf !== 'chrome') el.setAttribute('data-hk-surface', 'chrome');
           if (Math.round(rect.bottom) >= topChromeBottom) {{
             topChromeBottom = Math.round(rect.bottom);
@@ -1967,15 +2549,16 @@ def build_inject_js(assets: dict) -> bytes:
         curSurf !== 'bubble' &&
         curSurf !== 'card' &&
         curSurf !== 'composer' &&
+        curSurf !== 'composer-shell' &&
         curSurf !== 'sidebar' &&
         rect.left >= minRightLeft &&
         (sidebarRight === 0 || rect.left > sidebarRight + 40) &&
         rect.height >= vh * 0.45 &&
         rect.width >= 180 &&
         rect.width <= vw * 0.72 &&
-        (el.querySelector('iframe, webview') || (rect.right >= vw - 24 && !el.querySelector('[data-hk-surface="composer"], textarea:not(.xterm-helper-textarea)') && (curSurf === 'pane' || el.tagName === 'ASIDE' || el.hasAttribute('data-panel') || el.hasAttribute('data-panel-id') || parseDarkOpaqueBg(st.backgroundColor))))
+        (el.querySelector('iframe, webview') || (rect.right >= vw - 24 && !el.querySelector('[data-hk-surface="composer"], textarea:not(.xterm-helper-textarea)') && (curSurf === 'pane' || el.tagName === 'ASIDE' || el.hasAttribute('data-panel') || el.hasAttribute('data-panel-id') || parseThemeOpaqueBg(st.backgroundColor, hostIsLightMode))))
       ) {{
-        if (el.querySelector('iframe, webview')) {{
+        if (el.querySelector('iframe, webview') || hostIsLightMode || isLightMode) {{
           if (curSurf !== 'pane') el.setAttribute('data-hk-surface', 'pane');
         }}
         if (!rightPaneEls.some((p) => p === el || p.contains(el))) {{
@@ -1985,23 +2568,40 @@ def build_inject_js(assets: dict) -> bytes:
       }}
 
       if (isInsideOverlay(el)) {{
-        if (parseDarkOpaqueBg(st.backgroundColor) && rect.width >= 100 && rect.height >= 28) {{
+        const bgC = parseColorRgba(st.backgroundColor);
+        const inPortal = Boolean(el.closest && el.closest('[data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal], [role="dialog"]'));
+        const bgOpaque = parseThemeOpaqueBg(st.backgroundColor, hostIsLightMode) || Boolean(
+          inPortal && bgC && bgC.a > 0.72 && Math.max(bgC.r, bgC.g, bgC.b) - Math.min(bgC.r, bgC.g, bgC.b) < 28
+        );
+        if (bgOpaque && rect.width >= 90 && rect.height >= 28) {{
           if (curSurf !== 'card') el.setAttribute('data-hk-surface', 'card');
+          if (el.getAttribute('data-hk-popover') !== '1') el.setAttribute('data-hk-popover', '1');
         }}
         continue;
       }}
 
-      if (rect.width >= vw * 0.18 && rect.height <= 160 && isDarkGradientFade(st.backgroundImage)) {{
+      if (rect.width >= vw * 0.18 && rect.height <= 160 && isThemeGradientFade(st.backgroundImage, hostIsLightMode)) {{
         if (curSurf !== 'fade') el.setAttribute('data-hk-surface', 'fade');
         continue;
       }}
 
-      if (rect.top <= 72 && rect.height <= 46 && rect.width <= 180 && parseDarkOpaqueBg(st.backgroundColor)) {{
+      if (rect.top <= 72 && rect.height <= 46 && rect.width <= 180 && parseThemeOpaqueBg(st.backgroundColor, hostIsLightMode)) {{
         if (curSurf !== 'chrome-btn') el.setAttribute('data-hk-surface', 'chrome-btn');
         continue;
       }}
 
-      if (!parseDarkOpaqueBg(st.backgroundColor)) continue;
+      if (mismatch && (el.tagName === 'CODE' || (rect.height <= 34 && rect.width <= 420 && parseFloat(st.borderRadius) >= 4))) {{
+        const chipBg = parseColorRgba(st.backgroundColor);
+        if (chipBg && chipBg.a > 0.04 && (Math.max(chipBg.r, chipBg.g, chipBg.b) - Math.min(chipBg.r, chipBg.g, chipBg.b) < 28)) {{
+          const isHostTone = hostIsLightMode ? (colorLuminance(chipBg) > 0.55) : (colorLuminance(chipBg) < 0.45);
+          if (isHostTone && curSurf !== 'chip' && curSurf !== 'bubble' && curSurf !== 'card' && curSurf !== 'composer') {{
+            el.setAttribute('data-hk-surface', 'chip');
+            continue;
+          }}
+        }}
+      }}
+
+      if (!parseThemeOpaqueBg(st.backgroundColor, hostIsLightMode)) continue;
 
       if (rect.top <= 90 && rect.height >= 22 && rect.height <= 64 && rect.width >= 160) {{
         if (curSurf !== 'chrome') el.setAttribute('data-hk-surface', 'chrome');
@@ -2033,6 +2633,21 @@ def build_inject_js(assets: dict) -> bytes:
         const hasBorder = parseFloat(cst.borderTopWidth) > 0 || parseFloat(cst.borderRadius) >= 10;
         if (hasBorder && cr.height >= 48 && cr.height <= 360 && cr.width >= 220 && cr.width <= 960 && cr.bottom > vh * 0.55) {{
           if (cur.getAttribute('data-hk-surface') !== 'composer') cur.setAttribute('data-hk-surface', 'composer');
+          let sp = cur.parentElement;
+          for (let d2 = 0; d2 < 3 && sp && sp !== document.body; d2++, sp = sp.parentElement) {{
+            const pr = sp.getBoundingClientRect();
+            if (Math.abs(pr.width - cr.width) <= 44 && Math.abs(pr.height - cr.height) <= 44) {{
+              const pst = getComputedStyle(sp);
+              const sBg = parseColorRgba(pst.backgroundColor);
+              const hasBg = Boolean(sBg && sBg.a > 0.05) || Boolean(pst.backgroundImage && pst.backgroundImage !== 'none');
+              const hasBd = parseFloat(pst.borderTopWidth) > 0 || (pst.boxShadow && pst.boxShadow !== 'none');
+              if ((hasBg || hasBd) && sp.getAttribute('data-hk-surface') !== 'composer-shell') {{
+                sp.setAttribute('data-hk-surface', 'composer-shell');
+              }}
+            }} else {{
+              break;
+            }}
+          }}
           break;
         }}
       }}
@@ -2044,17 +2659,18 @@ def build_inject_js(assets: dict) -> bytes:
         const se = sNodes[i];
         const sr = se.getBoundingClientRect();
         if (sr.height < 18 || sr.height > 72 || sr.width < 40) continue;
+        const prev = se.getAttribute('data-hk-surface');
+        if (prev === 'sidebar-active' || prev === 'sidebar-row') se.removeAttribute('data-hk-surface');
         const sst = getComputedStyle(se);
         const rad = parseFloat(sst.borderRadius) || 0;
         const hasBorder = parseFloat(sst.borderTopWidth) > 0 && sst.borderTopColor !== 'rgba(0, 0, 0, 0)';
-        const bgM = sst.backgroundColor && sst.backgroundColor.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
-        const bgAlpha = bgM ? (bgM[4] === undefined ? 1 : +bgM[4]) : 0;
-        const isNeutralBg = bgM && bgAlpha > 0.04 && Math.abs(+bgM[3] - +bgM[1]) < 16;
+        const bgC = parseColorRgba(sst.backgroundColor);
+        const isNeutralBg = Boolean(bgC && bgC.a > 0.04 && Math.abs(bgC.b - bgC.r) < (hostIsLightMode ? 24 : 16));
         const isActiveHint = se.getAttribute('aria-selected') === 'true' || se.getAttribute('aria-current') === 'page' || (rad >= 6 && hasBorder && isNeutralBg);
         if (isActiveHint) {{
-          if (se.getAttribute('data-hk-surface') !== 'sidebar-active') se.setAttribute('data-hk-surface', 'sidebar-active');
-        }} else if (parseDarkOpaqueBg(sst.backgroundColor)) {{
-          if (se.getAttribute('data-hk-surface') !== 'sidebar-row') se.setAttribute('data-hk-surface', 'sidebar-row');
+          se.setAttribute('data-hk-surface', 'sidebar-active');
+        }} else if (parseThemeOpaqueBg(sst.backgroundColor, hostIsLightMode)) {{
+          se.setAttribute('data-hk-surface', 'sidebar-row');
         }}
       }}
     }}
@@ -2109,6 +2725,7 @@ def build_inject_js(assets: dict) -> bytes:
     for (let i = 0; i < dyn.length; i++) {{
       observedTargets.push(dyn[i].el, ...dyn[i].wrappers);
     }}
+    fixMismatchInk(vw, vh);
     syncLayoutObserver(observedTargets);
     syncStageGeometry(true);
   }}
@@ -2122,12 +2739,12 @@ def build_inject_js(assets: dict) -> bytes:
     }}, 150);
   }}
 
-  function setEnabled(on) {{
-    document.documentElement.classList.toggle('hakimi-theme-on', on);
-    try {{ localStorage.setItem(STORAGE_KEY, on ? '1' : '0'); }} catch (_) {{}}
-    const btn = document.getElementById('hakimi-theme-toggle');
-    if (btn) btn.textContent = on ? '✦ 星轨皮肤' : '✧ 原版';
-    if (on) scheduleScan();
+  function cycleThemeMode() {{
+    const curOn = document.documentElement.classList.contains('hakimi-theme-on');
+    const nextMode = !curOn ? 'dark' : (!isLightMode ? 'light' : 'off');
+    saveMode(nextMode);
+    syncThemeMode(true);
+    if (nextMode !== 'off') scheduleScan();
   }}
 
   function mount() {{
@@ -2178,14 +2795,27 @@ def build_inject_js(assets: dict) -> bytes:
     const btn = document.createElement('button');
     btn.id = 'hakimi-theme-toggle';
     btn.type = 'button';
-    btn.title = '切换哈基米星轨动态皮肤 / 原版背景';
-    btn.addEventListener('click', () => setEnabled(!document.documentElement.classList.contains('hakimi-theme-on')));
+    btn.title = '点击循环切换：暗夜星轨 / 白昼星轨 / 原版（主界面切换深浅色时自动跟随）';
+    btn.addEventListener('click', cycleThemeMode);
     document.body.append(btn);
 
-    let saved = '1';
-    try {{ saved = localStorage.getItem(STORAGE_KEY) ?? '1'; }} catch (_) {{}}
-    setEnabled(saved !== '0');
+    syncThemeMode(false);
+    if (document.documentElement.classList.contains('hakimi-theme-on')) scheduleScan();
     setupFileContextMenu();
+
+    if (document.documentElement) {{
+      const rootMo = new MutationObserver(scheduleModeSync);
+      rootMo.observe(document.documentElement, {{
+        attributes: true,
+        attributeFilter: ['style', 'class', 'data-theme', 'data-color-scheme'],
+      }});
+    }}
+    try {{
+      const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)');
+      if (mq && mq.addEventListener) mq.addEventListener('change', scheduleModeSync);
+    }} catch (_) {{}}
+    setTimeout(() => syncThemeMode(true), 250);
+    setTimeout(() => syncThemeMode(true), 1200);
 
     const isOwnNode = (n) => Boolean(n && n.nodeType === 1 && (HK_OWN_IDS.has(n.id) || (stageEl && stageEl.contains(n))));
     const layoutMutationAttrs = new Set(['style', 'class', 'hidden', 'aria-expanded']);
@@ -2255,6 +2885,7 @@ def build_inject_js(assets: dict) -> bytes:
           }}
           if (hasExternal) needScan = true;
         }} else {{
+          if (rec.target === document.body) scheduleModeSync();
           const attr = rec.attributeName;
           if (layoutMutationAttrs.has(attr) && !isLargeLayoutMutationTarget(rec.target, vh)) continue;
           needScan = true;
