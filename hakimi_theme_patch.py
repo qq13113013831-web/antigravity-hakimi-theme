@@ -333,7 +333,7 @@ html.hakimi-theme-on #hakimi-theme-stage {
 /* Top-left ribbon */
 #hakimi-theme-stage .hk-ribbon {
   left: 1.2cqw;
-  top: 1.4cqh;
+  top: 5.0cqh;
   height: min(19cqh, 13.5cqw);
   width: auto;
   filter: drop-shadow(0 0 8px rgba(146, 144, 236, 0.24));
@@ -343,7 +343,7 @@ html.hakimi-theme-on #hakimi-theme-stage {
 #hakimi-theme-stage .hk-pendant-wrap {
   position: absolute;
   right: 1.8cqw;
-  top: 1.2cqh;
+  top: 4.8cqh;
   transform-origin: 50% 0%;
   animation: hk-pendant-sway 6.8s ease-in-out infinite;
   will-change: transform;
@@ -715,6 +715,13 @@ html.hakimi-theme-on [data-hk-surface="card"] {
   backdrop-filter: blur(14px) saturate(1.15);
   box-shadow: 0 8px 26px rgba(7, 6, 22, 0.50) !important;
 }
+html.hakimi-theme-on [data-hk-popover="1"] {
+  background: rgba(24, 22, 56, 0.94) !important;
+  background-color: rgba(24, 22, 56, 0.94) !important;
+  border: 1px solid rgba(196, 184, 248, 0.26) !important;
+  backdrop-filter: blur(14px) saturate(1.15);
+  box-shadow: 0 8px 26px rgba(7, 6, 22, 0.50) !important;
+}
 
 /* User message bubble: starry violet-lavender glass */
 html.hakimi-theme-on [data-hk-surface="bubble"] {
@@ -722,6 +729,18 @@ html.hakimi-theme-on [data-hk-surface="bubble"] {
   background-color: rgba(46, 42, 98, 0.82) !important;
   border: 1px solid rgba(208, 196, 252, 0.36) !important;
   backdrop-filter: blur(10px);
+}
+html.hakimi-theme-on [data-hk-surface="chip"] {
+  background: rgba(143, 139, 232, 0.14) !important;
+  background-color: rgba(143, 139, 232, 0.14) !important;
+  border-color: rgba(186, 174, 240, 0.22) !important;
+}
+html.hakimi-theme-on [data-hk-surface="composer-shell"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 
 /* Top-right toggle pill */
@@ -1005,10 +1024,22 @@ html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="card"] {
   border: 1px solid rgba(188, 168, 240, 0.26) !important;
   box-shadow: 0 6px 24px rgba(132, 108, 212, 0.09) !important;
 }
+html.hakimi-theme-on.hakimi-theme-light [data-hk-popover="1"] {
+  background: rgba(255, 255, 255, 0.92) !important;
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(188, 168, 240, 0.28) !important;
+  box-shadow: 0 8px 26px rgba(132, 108, 212, 0.12) !important;
+}
 html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="bubble"] {
   background: linear-gradient(135deg, rgba(240, 234, 255, 0.88), rgba(232, 238, 255, 0.86)) !important;
   background-color: rgba(238, 234, 255, 0.87) !important;
   border: 1px solid rgba(168, 146, 236, 0.34) !important;
+}
+html.hakimi-theme-on.hakimi-theme-light [data-hk-surface="chip"] {
+  background: rgba(155, 117, 229, 0.09) !important;
+  background-color: rgba(155, 117, 229, 0.09) !important;
+  border-color: rgba(155, 117, 229, 0.20) !important;
 }
 html.hakimi-theme-light #hakimi-theme-toggle {
   background: rgba(255, 255, 255, 0.88);
@@ -1059,9 +1090,31 @@ html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surf
 html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface="card"],
 html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface="bubble"],
 html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface="pane"] {
-  --foreground: #e8e6f4 !important;
-  --muted-foreground: #a5a8bc !important;
-  color: #e8e6f4 !important;
+  --foreground: #eceaf6 !important;
+  --muted-foreground: #9fa4b8 !important;
+  --card-foreground: #eceaf6 !important;
+  --popover-foreground: #eceaf6 !important;
+  --secondary-foreground: #dcd9ea !important;
+  --border: rgba(186, 174, 240, 0.20) !important;
+  --input: rgba(186, 174, 240, 0.22) !important;
+  color: #eceaf6 !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface="card"],
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [role="menu"],
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [role="listbox"],
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-radix-popper-content-wrapper] > * {
+  background: rgba(22, 20, 52, 0.96) !important;
+  background-color: rgba(22, 20, 52, 0.96) !important;
+  border-color: rgba(196, 184, 248, 0.26) !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-ink="primary"] {
+  color: #eceaf6 !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-ink="muted"] {
+  color: #9fa4b8 !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-ink="border"] {
+  border-color: rgba(186, 174, 240, 0.20) !important;
 }
 html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface] input,
 html.hakimi-theme-on.hakimi-host-mismatch:not(.hakimi-theme-light) [data-hk-surface] textarea,
@@ -1081,7 +1134,29 @@ html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface="b
 html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface="pane"] {
   --foreground: #1e1a29 !important;
   --muted-foreground: #5b536b !important;
+  --card-foreground: #1e1a29 !important;
+  --popover-foreground: #1e1a29 !important;
+  --secondary-foreground: #2e2940 !important;
+  --border: rgba(155, 117, 229, 0.20) !important;
+  --input: rgba(155, 117, 229, 0.22) !important;
   color: #1e1a29 !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface="card"],
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [role="menu"],
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [role="listbox"],
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-radix-popper-content-wrapper] > * {
+  background: rgba(255, 255, 255, 0.96) !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: rgba(155, 117, 229, 0.24) !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-ink="primary"] {
+  color: #1e1a29 !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-ink="muted"] {
+  color: #5b536b !important;
+}
+html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-ink="border"] {
+  border-color: rgba(155, 117, 229, 0.20) !important;
 }
 html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface] input,
 html.hakimi-theme-on.hakimi-host-mismatch.hakimi-theme-light [data-hk-surface] textarea,
@@ -1825,6 +1900,8 @@ def build_inject_js(assets: dict) -> bytes:
 
     if (changed) {{
       if (clearSurfacesOnChange && document.body) {{
+        document.body.querySelectorAll('[data-hk-ink]').forEach((el) => el.removeAttribute('data-hk-ink'));
+        document.body.querySelectorAll('[data-hk-popover]').forEach((el) => el.removeAttribute('data-hk-popover'));
         document.body.querySelectorAll('[data-hk-surface]').forEach((el) => el.removeAttribute('data-hk-surface'));
       }}
       if (skinEnabled && stageEl) {{
@@ -1866,11 +1943,23 @@ def build_inject_js(assets: dict) -> bytes:
   }}
 
   function isInsideOverlay(el) {{
+    const vw = window.innerWidth || 1920;
+    const vh = window.innerHeight || 1080;
     let cur = el;
     while (cur && cur !== document.body) {{
       const role = cur.getAttribute && cur.getAttribute('role');
-      if (role && SKIP_ROLES.has(role)) return true;
-      if (cur.getAttribute && cur.getAttribute('aria-modal') === 'true') return true;
+      if (role && (SKIP_ROLES.has(role) || role === 'dialog' || role === 'alertdialog')) {{
+        if (role === 'dialog' || role === 'alertdialog') {{
+          const dr = cur.getBoundingClientRect();
+          if (dr.width >= vw * 0.45 && dr.height >= vh * 0.45) return false;
+        }}
+        return true;
+      }}
+      if (cur.getAttribute && cur.getAttribute('aria-modal') === 'true') {{
+        const mr = cur.getBoundingClientRect();
+        if (mr.width >= vw * 0.45 && mr.height >= vh * 0.45) return false;
+        return true;
+      }}
       if (cur.hasAttribute && (
         cur.hasAttribute('data-radix-popper-content-wrapper') ||
         cur.hasAttribute('data-radix-portal') ||
@@ -1884,8 +1973,6 @@ def build_inject_js(assets: dict) -> bytes:
         const pos = getComputedStyle(cur).position;
         if (pos === 'fixed') {{
           const r = cur.getBoundingClientRect();
-          const vw = window.innerWidth || 1920;
-          const vh = window.innerHeight || 1080;
           if (r.height >= vh * 0.40 && r.left >= vw - 2) {{
             cur = cur.parentElement;
             continue;
@@ -1903,7 +1990,8 @@ def build_inject_js(assets: dict) -> bytes:
     while (cur && cur !== document.body) {{
       const role = cur.getAttribute && cur.getAttribute('role');
       if (role === 'dialog' || role === 'alertdialog' || (cur.getAttribute && cur.getAttribute('aria-modal') === 'true')) {{
-        return true;
+        const r = cur.getBoundingClientRect();
+        if (r.width >= vw * 0.45 && r.height >= vh * 0.45) return true;
       }}
       if (cur.parentElement === document.body && !HK_OWN_IDS.has(cur.id)) {{
         const st = getComputedStyle(cur);
@@ -1915,6 +2003,43 @@ def build_inject_js(assets: dict) -> bytes:
       cur = cur.parentElement;
     }}
     return false;
+  }}
+
+  function fixMismatchInk(vw, vh) {{
+    if (!document.body) return;
+    const root = document.documentElement;
+    const mismatch = root.classList.contains('hakimi-theme-on') && root.classList.contains('hakimi-host-mismatch');
+    if (!mismatch) {{
+      document.body.querySelectorAll('[data-hk-ink]').forEach((el) => el.removeAttribute('data-hk-ink'));
+      return;
+    }}
+    const els = document.body.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,span,div,button,a,code,pre,strong,em,small,label,td,th,summary,blockquote,svg');
+    for (let i = 0; i < els.length; i++) {{
+      const el = els[i];
+      if (HK_OWN_IDS.has(el.id) || (stageEl && stageEl.contains(el))) continue;
+      if (el.hasAttribute('data-hk-ink')) continue;
+      if (isFullscreenModal(el, vw, vh)) continue;
+      const st = getComputedStyle(el);
+      const c = parseColorRgba(st.color);
+      if (!c || c.a <= 0.15) continue;
+      const chroma = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+      if (chroma >= 38) continue;
+
+      const bgSelf = parseColorRgba(st.backgroundColor);
+      if (bgSelf && bgSelf.a > 0.5 && (Math.max(bgSelf.r, bgSelf.g, bgSelf.b) - Math.min(bgSelf.r, bgSelf.g, bgSelf.b) >= 38)) continue;
+      const btnParent = el.closest ? el.closest('button, a, [role="button"]') : null;
+      if (btnParent && btnParent !== el) {{
+        const bpBg = parseColorRgba(getComputedStyle(btnParent).backgroundColor);
+        if (bpBg && bpBg.a > 0.5 && (Math.max(bpBg.r, bpBg.g, bpBg.b) - Math.min(bpBg.r, bpBg.g, bpBg.b) >= 38)) continue;
+      }}
+
+      const lum = colorLuminance(c);
+      if (!isLightMode && hostIsLightMode) {{
+        if (lum < 0.54) el.setAttribute('data-hk-ink', lum < 0.28 ? 'primary' : 'muted');
+      }} else if (isLightMode && !hostIsLightMode) {{
+        if (lum > 0.52) el.setAttribute('data-hk-ink', lum > 0.78 ? 'primary' : 'muted');
+      }}
+    }}
   }}
 
   function markAppRoot(vw, vh) {{
@@ -2373,17 +2498,19 @@ def build_inject_js(assets: dict) -> bytes:
     const rightPaneEls = [];
     const separatorEls = [];
 
-    const nodes = document.body ? document.body.querySelectorAll('div, main, section, aside, nav, header, footer, article, button, form') : [];
+    const mismatch = hostIsLightMode !== isLightMode;
+    const nodes = document.body ? document.body.querySelectorAll('div, main, section, aside, nav, header, footer, article, button, form, code') : [];
     const maxSidebarWidth = Math.min(vw * 0.48, Math.max(540, vw * 0.45));
     for (let i = 0; i < nodes.length; i++) {{
       const el = nodes[i];
       if (HK_OWN_IDS.has(el.id) || stageEl.contains(el)) continue;
       if (isFullscreenModal(el, vw, vh)) {{
         if (el.hasAttribute('data-hk-surface')) el.removeAttribute('data-hk-surface');
+        if (el.hasAttribute('data-hk-popover')) el.removeAttribute('data-hk-popover');
         continue;
       }}
       const rect = el.getBoundingClientRect();
-      if (rect.width < 18 || rect.height < 8) continue;
+      if (rect.width < 12 || rect.height < 8) continue;
 
       const curSurf = el.getAttribute('data-hk-surface');
       const st = getComputedStyle(el);
@@ -2422,6 +2549,7 @@ def build_inject_js(assets: dict) -> bytes:
         curSurf !== 'bubble' &&
         curSurf !== 'card' &&
         curSurf !== 'composer' &&
+        curSurf !== 'composer-shell' &&
         curSurf !== 'sidebar' &&
         rect.left >= minRightLeft &&
         (sidebarRight === 0 || rect.left > sidebarRight + 40) &&
@@ -2440,8 +2568,14 @@ def build_inject_js(assets: dict) -> bytes:
       }}
 
       if (isInsideOverlay(el)) {{
-        if (parseThemeOpaqueBg(st.backgroundColor, hostIsLightMode) && rect.width >= 100 && rect.height >= 28) {{
+        const bgC = parseColorRgba(st.backgroundColor);
+        const inPortal = Boolean(el.closest && el.closest('[data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal], [role="dialog"]'));
+        const bgOpaque = parseThemeOpaqueBg(st.backgroundColor, hostIsLightMode) || Boolean(
+          inPortal && bgC && bgC.a > 0.72 && Math.max(bgC.r, bgC.g, bgC.b) - Math.min(bgC.r, bgC.g, bgC.b) < 28
+        );
+        if (bgOpaque && rect.width >= 90 && rect.height >= 28) {{
           if (curSurf !== 'card') el.setAttribute('data-hk-surface', 'card');
+          if (el.getAttribute('data-hk-popover') !== '1') el.setAttribute('data-hk-popover', '1');
         }}
         continue;
       }}
@@ -2454,6 +2588,17 @@ def build_inject_js(assets: dict) -> bytes:
       if (rect.top <= 72 && rect.height <= 46 && rect.width <= 180 && parseThemeOpaqueBg(st.backgroundColor, hostIsLightMode)) {{
         if (curSurf !== 'chrome-btn') el.setAttribute('data-hk-surface', 'chrome-btn');
         continue;
+      }}
+
+      if (mismatch && (el.tagName === 'CODE' || (rect.height <= 34 && rect.width <= 420 && parseFloat(st.borderRadius) >= 4))) {{
+        const chipBg = parseColorRgba(st.backgroundColor);
+        if (chipBg && chipBg.a > 0.04 && (Math.max(chipBg.r, chipBg.g, chipBg.b) - Math.min(chipBg.r, chipBg.g, chipBg.b) < 28)) {{
+          const isHostTone = hostIsLightMode ? (colorLuminance(chipBg) > 0.55) : (colorLuminance(chipBg) < 0.45);
+          if (isHostTone && curSurf !== 'chip' && curSurf !== 'bubble' && curSurf !== 'card' && curSurf !== 'composer') {{
+            el.setAttribute('data-hk-surface', 'chip');
+            continue;
+          }}
+        }}
       }}
 
       if (!parseThemeOpaqueBg(st.backgroundColor, hostIsLightMode)) continue;
@@ -2488,6 +2633,21 @@ def build_inject_js(assets: dict) -> bytes:
         const hasBorder = parseFloat(cst.borderTopWidth) > 0 || parseFloat(cst.borderRadius) >= 10;
         if (hasBorder && cr.height >= 48 && cr.height <= 360 && cr.width >= 220 && cr.width <= 960 && cr.bottom > vh * 0.55) {{
           if (cur.getAttribute('data-hk-surface') !== 'composer') cur.setAttribute('data-hk-surface', 'composer');
+          let sp = cur.parentElement;
+          for (let d2 = 0; d2 < 3 && sp && sp !== document.body; d2++, sp = sp.parentElement) {{
+            const pr = sp.getBoundingClientRect();
+            if (Math.abs(pr.width - cr.width) <= 44 && Math.abs(pr.height - cr.height) <= 44) {{
+              const pst = getComputedStyle(sp);
+              const sBg = parseColorRgba(pst.backgroundColor);
+              const hasBg = Boolean(sBg && sBg.a > 0.05) || Boolean(pst.backgroundImage && pst.backgroundImage !== 'none');
+              const hasBd = parseFloat(pst.borderTopWidth) > 0 || (pst.boxShadow && pst.boxShadow !== 'none');
+              if ((hasBg || hasBd) && sp.getAttribute('data-hk-surface') !== 'composer-shell') {{
+                sp.setAttribute('data-hk-surface', 'composer-shell');
+              }}
+            }} else {{
+              break;
+            }}
+          }}
           break;
         }}
       }}
@@ -2565,6 +2725,7 @@ def build_inject_js(assets: dict) -> bytes:
     for (let i = 0; i < dyn.length; i++) {{
       observedTargets.push(dyn[i].el, ...dyn[i].wrappers);
     }}
+    fixMismatchInk(vw, vh);
     syncLayoutObserver(observedTargets);
     syncStageGeometry(true);
   }}
