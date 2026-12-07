@@ -2691,3 +2691,102 @@ html:is([data-hk-pane-anim="1"], [data-resizing="1"]) #hakimi-theme-stage :is(
     transition-duration: 0s !important;
   }
 }
+
+/* ----------------------------------------------------------------------------
+ * 13. Electron Native WebContentsView Browser-Hole Cutout (Three-Layer Z=0 Mode)
+ *     When a subagent drives the built-in browser or an overlay demotes the
+ *     native browser WebContentsView from z=1 to z=0, Electron makes hubWcv
+ *     see-through and exposes the browser through active [data-browser-hole]
+ *     placeholders. We punch exact evenodd clip-path cutouts through:
+ *       1) html / body solid backdrop -> transparent (chrome bar stays opaque)
+ *       2) #hakimi-theme-stage -> clip-path cutout over active hole rects
+ *       3) [data-hk-surface="pane"] host -> transparent; pane::before carries
+ *          the glass fill/sheen/bevel/frost with an exact hole clip-path so
+ *          the browser toolbar keeps its frosted surface while overlays inside
+ *          or above the pane are never clipped
+ *       4) [data-browser-hole] & its direct ancestor chain -> transparent
+ * ---------------------------------------------------------------------------- */
+html.hakimi-theme-on[data-hk-browser-hole="1"],
+html.hakimi-theme-on[data-hk-browser-hole="1"] body {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* Keep the top window titlebar (above #hakimi-theme-stage) opaque while html/body are transparent */
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-surface="chrome"] {
+  background: #100f25 !important;
+  background-color: #100f25 !important;
+}
+
+html.hakimi-theme-on[data-hk-browser-hole="1"] #hakimi-theme-stage {
+  -webkit-clip-path: var(--hk-stage-hole-clip, none) !important;
+  clip-path: var(--hk-stage-hole-clip, none) !important;
+}
+
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-browser-hole]:not([data-browser-hole="false"]):not([data-browser-hole=""]),
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-hole-ancestor="1"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-hole-ancestor="1"]::before {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Pane host becomes transparent (even under hover/focus/max/iframe/resizing/fallback/pane-anim)
+ * while pane::before paints the frosted surface everywhere OUTSIDE the hole cutout. */
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-surface="pane"][data-hk-has-browser-hole="1"],
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-surface="pane"][data-hk-has-browser-hole="1"]:hover,
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-surface="pane"][data-hk-has-browser-hole="1"]:focus-within,
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-has-iframe="1"],
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-has-iframe="1"]:hover,
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-has-iframe="1"]:focus-within,
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-pane-max="1"],
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-pane-max="1"]:hover,
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-pane-max="1"]:focus-within,
+html.hakimi-theme-on[data-hk-browser-hole="1"]:is([data-resizing], [data-glass-fallback], [data-hk-pane-anim="1"]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"],
+html.hakimi-theme-on[data-hk-browser-hole="1"]:is([data-resizing], [data-glass-fallback], [data-hk-pane-anim="1"]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"]:hover,
+html.hakimi-theme-on[data-hk-browser-hole="1"]:is([data-resizing], [data-glass-fallback], [data-hk-pane-anim="1"]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"]:focus-within,
+html.hakimi-theme-on[data-hk-browser-hole="1"]:is([data-resizing], [data-glass-fallback], [data-hk-pane-anim="1"]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-has-iframe="1"],
+html.hakimi-theme-on[data-hk-browser-hole="1"]:is([data-resizing], [data-glass-fallback], [data-hk-pane-anim="1"]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-has-iframe="1"]:hover,
+html.hakimi-theme-on[data-hk-browser-hole="1"]:is([data-resizing], [data-glass-fallback], [data-hk-pane-anim="1"]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-has-iframe="1"]:focus-within,
+html.hakimi-theme-on[data-hk-browser-hole="1"]:is([data-resizing], [data-glass-fallback], [data-hk-pane-anim="1"]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-pane-max="1"],
+html.hakimi-theme-on[data-hk-browser-hole="1"]:is([data-resizing], [data-glass-fallback], [data-hk-pane-anim="1"]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-pane-max="1"]:hover,
+html.hakimi-theme-on[data-hk-browser-hole="1"]:is([data-resizing], [data-glass-fallback], [data-hk-pane-anim="1"]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-pane-max="1"]:focus-within,
+html.hakimi-theme-on[data-hk-browser-hole="1"][data-hk-pane-anim="1"]:not([data-glass-fallback]):not([data-resizing]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"],
+html.hakimi-theme-on[data-hk-browser-hole="1"][data-hk-pane-anim="1"]:not([data-glass-fallback]):not([data-resizing]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"]:hover,
+html.hakimi-theme-on[data-hk-browser-hole="1"][data-hk-pane-anim="1"]:not([data-glass-fallback]):not([data-resizing]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"]:focus-within,
+html.hakimi-theme-on[data-hk-browser-hole="1"][data-hk-pane-anim="1"]:not([data-glass-fallback]):not([data-resizing]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-has-iframe="1"],
+html.hakimi-theme-on[data-hk-browser-hole="1"][data-hk-pane-anim="1"]:not([data-glass-fallback]):not([data-resizing]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-has-iframe="1"]:hover,
+html.hakimi-theme-on[data-hk-browser-hole="1"][data-hk-pane-anim="1"]:not([data-glass-fallback]):not([data-resizing]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-has-iframe="1"]:focus-within,
+html.hakimi-theme-on[data-hk-browser-hole="1"][data-hk-pane-anim="1"]:not([data-glass-fallback]):not([data-resizing]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-pane-max="1"],
+html.hakimi-theme-on[data-hk-browser-hole="1"][data-hk-pane-anim="1"]:not([data-glass-fallback]):not([data-resizing]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-pane-max="1"]:hover,
+html.hakimi-theme-on[data-hk-browser-hole="1"][data-hk-pane-anim="1"]:not([data-glass-fallback]):not([data-resizing]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-pane-max="1"]:focus-within {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-surface="pane"][data-hk-has-browser-hole="1"]::before {
+  background-color: var(--hk-glass-fill-pane) !important;
+  background-image: var(--hk-glass-sheen-pane) !important;
+  box-shadow: var(--hk-glass-bevel-pane) !important;
+  -webkit-clip-path: var(--hk-pane-hole-clip, none) !important;
+  clip-path: var(--hk-pane-hole-clip, none) !important;
+}
+html.hakimi-theme-on[data-hk-browser-hole="1"] [data-hk-surface="pane"][data-hk-has-browser-hole="1"][data-hk-pane-max="1"]::before {
+  background-color: var(--hk-glass-fill-pane-max) !important;
+}
+html.hakimi-theme-on[data-hk-browser-hole="1"]:is([data-resizing], [data-glass-fallback], [data-hk-pane-anim="1"]) [data-hk-surface="pane"][data-hk-has-browser-hole="1"]::before {
+  background-color: var(--hk-glass-fallback-pane-bg) !important;
+  box-shadow: var(--hk-glass-bevel-resizing) !important;
+}

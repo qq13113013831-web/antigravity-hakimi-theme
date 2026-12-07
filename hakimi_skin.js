@@ -5030,10 +5030,223 @@
     return scanCandidates(fallbackList);
   }
 
+  /* --------------------------------------------------------------------------
+   * Electron Three-Layer Native Browser-Hole Cutout Sync (z=0 WebContentsView)
+   *   When a subagent drives the built-in browser or an overlay demotes the
+   *   native browser WebContentsView to z=0, Electron makes hubWcv transparent
+   *   and exposes the browser through active [data-browser-hole] placeholders.
+   *   We punch exact evenodd clip-path cutouts in #hakimi-theme-stage and
+   *   pane::before, make html/body and direct hole ancestors transparent, and
+   *   track geometry changes via a lightweight dedicated ResizeObserver.
+   * -------------------------------------------------------------------------- */
+  const ACTIVE_BROWSER_HOLE_SEL = '[data-browser-hole]:not([data-browser-hole="false"]):not([data-browser-hole=""])';
+  let hasActiveBrowserHole = false;
+  let lastStageHoleClip = '';
+  const trackedHolePanes = new Set();
+  const trackedHoleAncestors = new Set();
+  let holeRO = null;
+  let holeROTargets = new Set();
+  let holeRORaf = 0;
+
+  function buildHoleClipPath(containerRect, holeRects) {
+    if (!containerRect || containerRect.width < 1 || containerRect.height < 1 || !holeRects || holeRects.length === 0) {
+      return '';
+    }
+    const cw = Math.ceil(containerRect.width);
+    const ch = Math.ceil(containerRect.height);
+    const parts = [];
+    for (let i = 0; i < holeRects.length; i++) {
+      const hr = holeRects[i];
+      const x1 = Math.max(0, Math.floor(hr.left - containerRect.left));
+      const y1 = Math.max(0, Math.floor(hr.top - containerRect.top));
+      const x2 = Math.min(cw, Math.ceil(hr.right - containerRect.left));
+      const y2 = Math.min(ch, Math.ceil(hr.bottom - containerRect.top));
+      if (x2 - x1 < 2 || y2 - y1 < 2) continue;
+      if (x1 <= 0 && y1 <= 0 && x2 >= cw && y2 >= ch) {
+        return 'polygon(0 0, 0 0, 0 0)';
+      }
+      parts.push(
+        x1 + 'px ' + y1 + 'px, ' +
+        x2 + 'px ' + y1 + 'px, ' +
+        x2 + 'px ' + y2 + 'px, ' +
+        x1 + 'px ' + y2 + 'px, ' +
+        x1 + 'px ' + y1 + 'px, 0 0'
+      );
+    }
+    if (parts.length === 0) return '';
+    return 'polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ' + parts.join(', ') + ')';
+  }
+
+  function updateHoleResizeObserver(nextTargets) {
+    if (typeof ResizeObserver !== 'function') return;
+    if (!nextTargets || nextTargets.size === 0) {
+      if (holeRO && holeROTargets.size > 0) {
+        holeROTargets.forEach((el) => {
+          try { holeRO.unobserve(el); } catch (_) {}
+        });
+        holeROTargets.clear();
+      }
+      return;
+    }
+    if (!holeRO) {
+      holeRO = new ResizeObserver(() => {
+        if (!isThemeOn() || !hasActiveBrowserHole) return;
+        if (holeRORaf) return;
+        holeRORaf = requestAnimationFrame(() => {
+          holeRORaf = 0;
+          syncBrowserHoleCutouts();
+        });
+      });
+    }
+    holeROTargets.forEach((el) => {
+      if (!nextTargets.has(el)) {
+        try { holeRO.unobserve(el); } catch (_) {}
+      }
+    });
+    nextTargets.forEach((el) => {
+      if (!holeROTargets.has(el)) {
+        try { holeRO.observe(el); } catch (_) {}
+      }
+    });
+    holeROTargets = nextTargets;
+  }
+
+  function clearBrowserHoleCutouts() {
+    if (!hasActiveBrowserHole && !lastStageHoleClip && trackedHolePanes.size === 0 && trackedHoleAncestors.size === 0) {
+      return;
+    }
+    hasActiveBrowserHole = false;
+    removeAttrIfPresent(document.documentElement, 'data-hk-browser-hole');
+    if (stageEl && lastStageHoleClip) {
+      stageEl.style.removeProperty('--hk-stage-hole-clip');
+    }
+    lastStageHoleClip = '';
+    trackedHolePanes.forEach((pane) => {
+      if (pane && pane.isConnected) {
+        removeAttrIfPresent(pane, 'data-hk-has-browser-hole');
+        if (pane.style.getPropertyValue('--hk-pane-hole-clip')) {
+          pane.style.removeProperty('--hk-pane-hole-clip');
+        }
+      }
+    });
+    trackedHolePanes.clear();
+    trackedHoleAncestors.forEach((anc) => {
+      if (anc && anc.isConnected) removeAttrIfPresent(anc, 'data-hk-hole-ancestor');
+    });
+    trackedHoleAncestors.clear();
+    updateHoleResizeObserver(null);
+  }
+
+  function syncBrowserHoleCutouts() {
+    if (!isThemeOn() || !stageEl) {
+      if (hasActiveBrowserHole) clearBrowserHoleCutouts();
+      return;
+    }
+    const rawHoles = document.querySelectorAll(ACTIVE_BROWSER_HOLE_SEL);
+    if (!rawHoles || rawHoles.length === 0) {
+      if (hasActiveBrowserHole) clearBrowserHoleCutouts();
+      return;
+    }
+    const vw = window.innerWidth || 1920;
+    const vh = window.innerHeight || 1080;
+    const activeHoles = [];
+    const activeRects = [];
+    for (let i = 0; i < rawHoles.length; i++) {
+      const el = rawHoles[i];
+      if (!el || !el.isConnected) continue;
+      const r = el.getBoundingClientRect();
+      if (!r || r.width < 2 || r.height < 2) continue;
+      if (r.right <= 0 || r.bottom <= 0 || r.left >= vw || r.top >= vh) continue;
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') continue;
+      activeHoles.push(el);
+      activeRects.push(r);
+    }
+    if (activeHoles.length === 0) {
+      if (hasActiveBrowserHole) clearBrowserHoleCutouts();
+      return;
+    }
+
+    hasActiveBrowserHole = true;
+    setAttrIfChanged(document.documentElement, 'data-hk-browser-hole', '1');
+
+    const stageRect = stageEl.getBoundingClientRect();
+    const nextStageClip = buildHoleClipPath(stageRect, activeRects);
+    if (nextStageClip !== lastStageHoleClip) {
+      lastStageHoleClip = nextStageClip;
+      if (nextStageClip) stageEl.style.setProperty('--hk-stage-hole-clip', nextStageClip);
+      else stageEl.style.removeProperty('--hk-stage-hole-clip');
+    }
+
+    const paneToHoleRects = new Map();
+    const nextAncestors = new Set();
+    const nextROTargets = new Set();
+    for (let i = 0; i < activeHoles.length; i++) {
+      const hole = activeHoles[i];
+      const hr = activeRects[i];
+      nextROTargets.add(hole);
+      const pane = hole.closest ? hole.closest('[data-hk-surface="pane"]') : null;
+      if (pane) {
+        nextROTargets.add(pane);
+        let list = paneToHoleRects.get(pane);
+        if (!list) {
+          list = [];
+          paneToHoleRects.set(pane, list);
+        }
+        list.push(hr);
+      }
+      let cur = hole.parentElement;
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        if (cur !== pane && cur !== stageEl && !HK_OWN_IDS.has(cur.id)) {
+          nextAncestors.add(cur);
+        }
+        cur = cur.parentElement;
+      }
+    }
+
+    trackedHolePanes.forEach((oldPane) => {
+      if (!paneToHoleRects.has(oldPane)) {
+        if (oldPane && oldPane.isConnected) {
+          removeAttrIfPresent(oldPane, 'data-hk-has-browser-hole');
+          if (oldPane.style.getPropertyValue('--hk-pane-hole-clip')) {
+            oldPane.style.removeProperty('--hk-pane-hole-clip');
+          }
+        }
+        trackedHolePanes.delete(oldPane);
+      }
+    });
+    paneToHoleRects.forEach((rects, pane) => {
+      setAttrIfChanged(pane, 'data-hk-has-browser-hole', '1');
+      const clip = buildHoleClipPath(pane.getBoundingClientRect(), rects);
+      if (clip) {
+        if (pane.style.getPropertyValue('--hk-pane-hole-clip') !== clip) {
+          pane.style.setProperty('--hk-pane-hole-clip', clip);
+        }
+      } else if (pane.style.getPropertyValue('--hk-pane-hole-clip')) {
+        pane.style.removeProperty('--hk-pane-hole-clip');
+      }
+      trackedHolePanes.add(pane);
+    });
+
+    trackedHoleAncestors.forEach((oldAnc) => {
+      if (!nextAncestors.has(oldAnc)) {
+        if (oldAnc && oldAnc.isConnected) removeAttrIfPresent(oldAnc, 'data-hk-hole-ancestor');
+        trackedHoleAncestors.delete(oldAnc);
+      }
+    });
+    nextAncestors.forEach((anc) => {
+      setAttrIfChanged(anc, 'data-hk-hole-ancestor', '1');
+      trackedHoleAncestors.add(anc);
+    });
+
+    updateHoleResizeObserver(nextROTargets);
+  }
+
   // O(1) background geometry sync: anchor rect reads + live CSS variable writes on every rAF
   // frame so the decor frame & hero track opening right panes smoothly in exact pixel lockstep.
   function syncDecorFrameGeometry(force) {
     if (!isThemeOn() || !stageEl || !decorFrameEl) return false;
+    syncBrowserHoleCutouts();
     const vw = window.innerWidth || 1920;
     const vh = window.innerHeight || 1080;
 
@@ -7053,6 +7266,7 @@
     };
 
     renderCrispStarfield(stageW, stageH);
+    syncBrowserHoleCutouts();
     broadcastThemeState();
   }
 
@@ -7373,6 +7587,7 @@
       scheduleScan();
     } else {
       leavePaneAnim(false);
+      clearBrowserHoleCutouts();
     }
   }
 
@@ -7627,6 +7842,7 @@
       let needFastQueue = false;
       let needFastPrompt = false;
       let needKnownRightPaneCheck = false;
+      let needBrowserHoleSync = false;
       let composerToSanitize = null;
       let needComposerFallbackLookup = false;
       const dirtyPrompts = new Set();
@@ -7648,6 +7864,14 @@
             const added = rec.addedNodes[j];
             if (isOwnNode(added)) continue;
             hasExternal = true;
+            if (
+              themeOn &&
+              added.nodeType === 1 &&
+              ((added.hasAttribute && added.hasAttribute('data-browser-hole')) ||
+                (added.querySelector && added.querySelector('[data-browser-hole]')))
+            ) {
+              needBrowserHoleSync = true;
+            }
             const addedParentModal =
               added.nodeType === 1 && added.closest ? added.closest('[data-hk-surface="modal"]') : null;
             if (addedParentModal) {
@@ -7770,6 +7994,9 @@
             }
           }
           if (!hasExternal) continue;
+          if (themeOn && hasActiveBrowserHole && rec.removedNodes.length > 0) {
+            needBrowserHoleSync = true;
+          }
           let sidebarOnlyRec = false;
           let modalOnlyRec = false;
           if (rec.target && rec.target.nodeType === 1 && rec.target.closest) {
@@ -7794,6 +8021,15 @@
         } else {
           const attr = rec.attributeName;
           if (attr && attr.startsWith('data-hk-')) continue;
+          if (attr === 'data-browser-hole') {
+            if (themeOn) {
+              needBrowserHoleSync = true;
+              if (rec.target && rec.target.nodeType === 1 && rec.target.closest && !rec.target.closest('[data-hk-surface="pane"]')) {
+                needScan = true;
+              }
+            }
+            continue;
+          }
           if (rec.target && attr) {
             let attrSet = seenAttrPerTarget.get(rec.target);
             if (attrSet && attrSet.has(attr)) continue;
@@ -8003,6 +8239,9 @@
         }
       }
       if (themeOn) {
+        if (needBrowserHoleSync || (hasActiveBrowserHole && layoutDirty)) {
+          syncBrowserHoleCutouts();
+        }
         if (!composerToSanitize && needComposerFallbackLookup && document.body) {
           composerToSanitize = document.body.querySelector('[data-hk-surface="composer"]');
         }
@@ -8060,7 +8299,7 @@
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['aria-selected', 'aria-checked', 'aria-current', 'aria-pressed', 'aria-expanded', 'aria-hidden', 'aria-modal', 'role', 'data-active', 'data-selected', 'data-current', 'data-state', 'data-highlighted', 'hidden', 'style', 'class'],
+      attributeFilter: ['aria-selected', 'aria-checked', 'aria-current', 'aria-pressed', 'aria-expanded', 'aria-hidden', 'aria-modal', 'role', 'data-active', 'data-selected', 'data-current', 'data-state', 'data-highlighted', 'data-browser-hole', 'hidden', 'style', 'class'],
     });
     // Passive capture scroll tracker: stamps data-hk-scrolling="1" globally during active
     // scroll (pauses stage animations, defers prose frost & scans) AND data-hk-sb-scrolling="1"
