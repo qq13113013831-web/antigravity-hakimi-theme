@@ -525,6 +525,28 @@
     removeAttrIfPresent(document.documentElement, 'data-hk-scrolling');
   }
 
+  function isSidebarLinkCurrentRoute(el) {
+    if (!el || el.nodeType !== 1 || el.tagName !== 'A') return false;
+    const href = el.getAttribute('href');
+    if (!href || href === '/' || href.startsWith('#')) return false;
+    try {
+      const cur = decodeURIComponent(window.location.pathname || '');
+      const target = decodeURIComponent(new URL(href, window.location.origin).pathname || '');
+      return Boolean(target && cur && cur === target);
+    } catch {
+      return (window.location.pathname || '') === href;
+    }
+  }
+
+  function isPluginSidebarItem(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tid = el.getAttribute('data-testid') || '';
+    if (tid === 'plugin-sidebar-mcp-app-item' || tid.startsWith('plugin-sidebar-')) return true;
+    const entryKey = el.getAttribute('data-entry-key') || '';
+    if (entryKey.startsWith('mcp-app/')) return true;
+    return Boolean(el.closest && el.closest('[class*="group/plugin-row"]'));
+  }
+
   function getSidebarRowSig(el) {
     if (!el || el.nodeType !== 1) return '';
     const ds = el.getAttribute('data-state') || '';
@@ -537,8 +559,29 @@
       (el.getAttribute('data-active') || '') + '|' +
       (el.getAttribute('data-selected') || '') + '|' +
       (el.getAttribute('data-current') || '') + '|' +
-      activeDs
+      activeDs + '|' +
+      (isSidebarLinkCurrentRoute(el) ? '1' : '0')
     );
+  }
+
+  function isSidebarNewChatButton(el, sidebarTop, elRect) {
+    if (!el || el.nodeType !== 1) return false;
+    if (elRect && typeof sidebarTop === 'number' && (elRect.top - sidebarTop) > 160) return false;
+    const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!txt || txt.length > 48) return false;
+    return /(?:新建对话|新对话|新建会话|\bnew\s+(?:chat|conversation|thread)\b)/i.test(txt);
+  }
+
+  function getSidebarGroupContainer(el, sidebarEl) {
+    let p = el ? el.parentElement : null;
+    for (let depth = 0; depth < 2 && p && p !== sidebarEl; depth++) {
+      if (p.children && p.children.length === 1 && p.parentElement && p.parentElement !== sidebarEl) {
+        p = p.parentElement;
+      } else {
+        break;
+      }
+    }
+    return p;
   }
 
   function isRecentlyClickedSidebarRow(el) {
@@ -864,15 +907,19 @@
       if (ps === 'sidebar-active') {
         const curSig = getSidebarRowSig(se);
         const explicitNow =
-          se.getAttribute('aria-selected') === 'true' ||
-          se.getAttribute('aria-current') === 'page' ||
-          se.getAttribute('aria-current') === 'true' ||
-          se.getAttribute('aria-current') === 'location' ||
-          se.getAttribute('data-active') === 'true' ||
-          se.getAttribute('data-selected') === 'true' ||
-          se.getAttribute('data-current') === 'true' ||
-          se.getAttribute('data-state') === 'active' ||
-          se.getAttribute('data-state') === 'checked';
+          !isSidebarNewChatButton(se) &&
+          (
+            se.getAttribute('aria-selected') === 'true' ||
+            se.getAttribute('aria-current') === 'page' ||
+            se.getAttribute('aria-current') === 'true' ||
+            se.getAttribute('aria-current') === 'location' ||
+            se.getAttribute('data-active') === 'true' ||
+            se.getAttribute('data-selected') === 'true' ||
+            se.getAttribute('data-current') === 'true' ||
+            se.getAttribute('data-state') === 'active' ||
+            se.getAttribute('data-state') === 'checked' ||
+            (isPluginSidebarItem(se) && isSidebarLinkCurrentRoute(se))
+          );
         const needsHoverClickCheck = Boolean(se.__hkActiveFromHoverClick && !(se.matches && se.matches(':hover')));
         if (!explicitNow && (se.__hkNativeActiveSig !== curSig || needsHoverClickCheck)) {
           se.removeAttribute('data-hk-surface');
@@ -888,6 +935,8 @@
     }
 
     // ==================== PHASE 1: READ-ONLY PASS (ZERO DOM WRITES) ====================
+    const sidebarRect = sidebarEl.getBoundingClientRect();
+    const sidebarTop = sidebarRect ? sidebarRect.top : 0;
     const stickySet = new Set();
     const staleSticky = [];
     const rowMeta = [];
@@ -941,7 +990,10 @@
       const keptActive = curSurf === 'sidebar-active';
       const keptRow = curSurf === 'sidebar-row';
 
+      const isNewChatBtn = isSidebarNewChatButton(se, sidebarTop, sr);
+      const isPluginItem = isPluginSidebarItem(se);
       const explicitActive =
+        !isNewChatBtn &&
         role !== 'tab' &&
         role !== 'switch' &&
         !hasFormInput &&
@@ -954,12 +1006,18 @@
           se.getAttribute('data-selected') === 'true' ||
           se.getAttribute('data-current') === 'true' ||
           se.getAttribute('data-state') === 'active' ||
-          se.getAttribute('data-state') === 'checked'
+          se.getAttribute('data-state') === 'checked' ||
+          (isPluginItem && isSidebarLinkCurrentRoute(se))
         );
+
+      const groupParent = getSidebarGroupContainer(se, sidebarEl);
+      const classSig = clsStr.replace(/\s+/g, ' ').trim();
 
       const heuristicCandidate =
         !hasFormInput &&
         !isAccordionHeader &&
+        !isNewChatBtn &&
+        !isPluginItem &&
         role !== 'tab' &&
         role !== 'switch' &&
         sr.height <= 64 &&
@@ -970,7 +1028,7 @@
             allowHoverProbe &&
             rad >= 5 &&
             rim &&
-            (hasPillBg || Boolean(se.parentElement && se.parentElement.children.length >= 2))
+            (hasPillBg || Boolean(groupParent && groupParent.children.length >= 2))
           )
         );
 
@@ -982,6 +1040,8 @@
         se,
         sr,
         sst,
+        groupParent,
+        classSig,
         bgAlpha,
         rim,
         hasPillBg,
@@ -1001,20 +1061,25 @@
     const parentHasNewActive = new Set();
     for (let i = 0; i < rowMeta.length; i++) {
       const m = rowMeta[i];
-      if (!m.keptActive && !m.wasActive && (m.explicitActive || m.heuristicCandidate) && m.se.parentElement) {
-        parentHasNewActive.add(m.se.parentElement);
+      if (!m.keptActive && !m.wasActive && (m.explicitActive || m.heuristicCandidate) && m.groupParent) {
+        parentHasNewActive.add(m.groupParent);
       }
     }
 
-    // Reject heuristic false positives where >= 2 sibling rows in the same container
-    // share the same rimmed box (e.g., all workspace group cards styled identically).
+    // Reject heuristic false positives where >= 2 sibling rows in the same list container
+    // OR >= 2 non-explicit rows anywhere in the sidebar share the exact same native class signature
+    // (e.g., plugin entry cards wrapped in nested containers, or workspace group cards).
     const parentRimCounts = new Map();
+    const classSigCounts = new Map();
     for (let i = 0; i < rowMeta.length; i++) {
       const m = rowMeta[i];
-      if (!m.heuristicCandidate || !m.se.parentElement) continue;
-      if ((m.keptActive || m.wasActive) && parentHasNewActive.has(m.se.parentElement)) continue;
-      const p = m.se.parentElement;
-      parentRimCounts.set(p, (parentRimCounts.get(p) || 0) + 1);
+      if (!m.heuristicCandidate || m.explicitActive) continue;
+      if (m.groupParent) {
+        parentRimCounts.set(m.groupParent, (parentRimCounts.get(m.groupParent) || 0) + 1);
+      }
+      if (m.classSig) {
+        classSigCounts.set(m.classSig, (classSigCounts.get(m.classSig) || 0) + 1);
+      }
     }
 
     const activeCandidates = [];
@@ -1023,17 +1088,20 @@
       if (m.explicitActive) {
         activeCandidates.push(m);
       } else if (m.heuristicCandidate) {
-        if ((m.keptActive || m.wasActive) && m.se.parentElement && parentHasNewActive.has(m.se.parentElement)) {
+        if ((m.keptActive || m.wasActive) && m.groupParent && parentHasNewActive.has(m.groupParent)) {
           continue;
         }
-        const sibRims = m.se.parentElement ? (parentRimCounts.get(m.se.parentElement) || 0) : 0;
+        if (m.classSig && (classSigCounts.get(m.classSig) || 0) >= 2) {
+          continue;
+        }
+        const sibRims = m.groupParent ? (parentRimCounts.get(m.groupParent) || 0) : 0;
         if (sibRims <= 1) {
           activeCandidates.push(m);
         } else if (m.hasPillBg) {
           let sibFillCount = 0;
           for (let j = 0; j < rowMeta.length; j++) {
             const o = rowMeta[j];
-            if (o.se.parentElement === m.se.parentElement && o.hasPillBg && (!o.isHovered || o.keptActive || o.wasActive || isRecentlyClickedSidebarRow(o.se))) {
+            if (o.groupParent === m.groupParent && o.hasPillBg && (!o.isHovered || o.keptActive || o.wasActive || isRecentlyClickedSidebarRow(o.se))) {
               sibFillCount++;
             }
           }
@@ -7491,6 +7559,16 @@
     const dfRect = decorFrameEl ? decorFrameEl.getBoundingClientRect() : null;
     const heroEl = stageEl ? stageEl.querySelector('.hk-hero-unit') : null;
     const hrRect = heroEl ? heroEl.getBoundingClientRect() : null;
+    const sidebarActive = Array.from(document.querySelectorAll('[data-hk-surface="sidebar-active"]')).map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        tag: el.tagName,
+        text: (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 50),
+        cls: elementClassName(el).slice(0, 140),
+        attrs: Object.fromEntries(Array.from(el.attributes).filter((a) => a.name !== 'class').map((a) => [a.name, a.value])),
+        rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
+      };
+    });
     return {
       version: '6.7.3-crystal-glass',
       active: isThemeOn(),
@@ -7512,6 +7590,7 @@
       rightPaneLeft: lastLayout.rightPaneLeft,
       rightOpen: Boolean(lastLayout.rightOpen),
       separatorRightX: lastLayout.separatorRightX ?? null,
+      sidebarActive,
       floatingOverlays,
       overviewMatches,
       topPointStacks,
