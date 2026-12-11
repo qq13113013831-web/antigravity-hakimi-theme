@@ -1785,6 +1785,32 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       return box;
     }
 
+    function createMockAskQuestionPrompt(idPrefix = 'mock-ask-q') {
+      // Mimics Antigravity ask_question card where title & every option render inside .prose / <p>
+      const box = document.createElement('div');
+      box.id = idPrefix;
+      box.style.cssText = 'display:flex;flex-direction:column;gap:8px;width:100%;background:transparent;color:#f5f3ff;font-size:13px;border-radius:14px;';
+      box.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        '  <div class="prose" style="font-weight:500;"><p>你希望平时主要怎么把消费记进这个插件里?</p></div>' +
+        '  <div style="display:flex;gap:6px;"><button type="button" aria-label="collapse">v</button><button type="button" aria-label="close">x</button></div>' +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:6px;">' +
+        '  <div id="' + idPrefix + '-opt1" tabindex="0" style="display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);cursor:pointer;"><span style="padding:1px 6px;border-radius:4px;">1</span><div class="prose"><p>(Recommended) 随口记 + 截账单图双模式：平时大额/想记就随口说一句，周末或月底把微信/招行/农信账单截图丢给我自动补全去重</p></div></div>' +
+        '  <div id="' + idPrefix + '-opt2" tabindex="0" class="text-zinc-400 opacity-70" style="display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;"><span style="padding:1px 6px;border-radius:4px;">2</span><div class="prose"><p>纯“甩账单截图”模式：平时完全不记，每隔几天或月底直接把微信和银行卡账单截图发我批量入库汇总</p></div></div>' +
+        '  <div id="' + idPrefix + '-opt3" tabindex="0" class="text-zinc-400 opacity-70" style="display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;"><span style="padding:1px 6px;border-radius:4px;">3</span><div class="prose"><p>每日随口记模式：每天在聊天里口头报销或一句话记一笔，不依赖账单截图</p></div></div>' +
+        '  <div id="' + idPrefix + '-opt4" tabindex="0" class="text-zinc-400 opacity-70" style="display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;"><span style="padding:1px 6px;border-radius:4px;">4</span><div class="prose"><p>截图 + CSV 账单导入全支持：除了随口记和截图，还支持直接拖入微信/支付宝导出的 CSV 文件批量解析</p></div></div>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;">' +
+        '  <div style="display:flex;align-items:center;gap:8px;flex:1;"><span style="padding:1px 6px;border-radius:4px;">5</span><input type="text" placeholder="其他（请写出你的答案）" style="flex:1;padding:5px 8px;background:transparent;border:0;color:#fff;" /></div>' +
+        '  <div style="display:flex;align-items:center;gap:8px;">' +
+        '    <button type="button" style="padding:5px 10px;border-radius:999px;background:transparent;border:0;color:inherit;cursor:pointer;">跳过</button>' +
+        '    <button type="button" style="padding:5px 14px;border-radius:999px;background:#4f8cff;border:0;color:#fff;font-weight:500;cursor:pointer;">提交 ↵</button>' +
+        '  </div>' +
+        '</div>';
+      return box;
+    }
+
     let liveMockPrompt = null;
     const btnPrompt = document.getElementById('btn-prompt');
     function toggleLivePromptMock(forceOpen) {
@@ -1880,6 +1906,45 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
       const subSurf = subPromptEl.getAttribute('data-hk-surface');
       const subBeforeBf = getComputedStyle(subPromptEl, '::before').backdropFilter;
 
+      // Test Markdown/Prose ask_question card (must tag outer prompt, strip inner ai-prose, and highlight selected row)
+      const askQEl = createMockAskQuestionPrompt('mock-test-askq');
+      dock.appendChild(askQEl);
+      if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+      const askQSurf = askQEl.getAttribute('data-hk-surface');
+      const askQInnerProse = askQEl.querySelectorAll('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"]').length;
+      const askQOpt1Row = document.getElementById('mock-test-askq-opt1')?.getAttribute('data-hk-prompt-row');
+      const askQOpt2Row = document.getElementById('mock-test-askq-opt2')?.getAttribute('data-hk-prompt-row');
+      // Regression: data-highlighted and pure hover styling must NEVER promote an unselected row to "selected"
+      const askQOpt2El = document.getElementById('mock-test-askq-opt2');
+      const askQOpt3El = document.getElementById('mock-test-askq-opt3');
+      if (askQOpt2El) {
+        askQOpt2El.setAttribute('data-highlighted', '');
+        if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+      }
+      const askQOpt2HighlightedRow = askQOpt2El ? askQOpt2El.getAttribute('data-hk-prompt-row') : null;
+      const askQOpt1AfterHighlight = document.getElementById('mock-test-askq-opt1')?.getAttribute('data-hk-prompt-row');
+      if (askQOpt2El) askQOpt2El.removeAttribute('data-highlighted');
+      // Simulate hover-only roving bg/aria-selected on an unselected card (all unselected, hovering opt3)
+      const askQOpt1El = document.getElementById('mock-test-askq-opt1');
+      if (askQOpt1El && askQOpt3El) {
+        askQOpt1El.style.background = '';
+        askQOpt1El.style.border = '';
+        askQOpt1El.className = 'text-zinc-400 opacity-70';
+        const origMatches = askQOpt3El.matches.bind(askQOpt3El);
+        askQOpt3El.matches = (sel) => (sel === ':hover' ? true : origMatches(sel));
+        askQOpt3El.setAttribute('aria-selected', 'true');
+        askQOpt3El.style.background = 'rgba(255,255,255,0.08)';
+        if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+      }
+      const askQOpt3HoverOnlyRow = askQOpt3El ? askQOpt3El.getAttribute('data-hk-prompt-row') : null;
+      if (askQOpt3El) {
+        askQOpt3El.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        askQOpt3El.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        if (window.__hakimiTheme) window.__hakimiTheme.rescan();
+      }
+      const askQOpt3ClickedRow = askQOpt3El ? askQOpt3El.getAttribute('data-hk-prompt-row') : null;
+      askQEl.remove();
+
       // Test Fallback Leg 2 & Leg 3 on prompt surface
       const hadFb = document.documentElement.hasAttribute('data-glass-fallback');
       const hadRes = document.documentElement.hasAttribute('data-resizing');
@@ -1915,8 +1980,16 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
         opt2SelShadow.includes('244, 220, 168') &&
         movedOpt1Row === 'selected' &&
         movedOpt2Row === 'item' &&
-        opt4Color === 'rgb(230, 225, 252)' &&
+        opt4Color === 'rgb(235, 230, 255)' &&
         opt4Op >= 0.95 &&
+        askQSurf === 'prompt' &&
+        askQInnerProse === 0 &&
+        askQOpt1Row === 'selected' &&
+        askQOpt2Row === 'item' &&
+        askQOpt2HighlightedRow === 'item' &&
+        askQOpt1AfterHighlight === 'selected' &&
+        askQOpt3HoverOnlyRow === 'item' &&
+        askQOpt3ClickedRow === 'selected' &&
         subSurf === 'prompt' &&
         subBeforeBf === 'none' &&
         fbBeforeBf === 'none' &&

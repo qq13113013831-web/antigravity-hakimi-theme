@@ -3350,7 +3350,7 @@
   }
 
   const PROMPT_BTN_RE = /^(提交|跳过|请求重试|附带备注拒绝|仅本次允许|始终允许|允许|拒绝|submit|skip|ask to retry|deny with note|allow(?:\s+(?:once|this time))?|deny|reject)(?:\s|$)/i;
-  const PROMPT_SEMANTIC_RE = /是否允许|仅本次允许|始终允许|当前对话中允许|告诉智能体|选择一个或多个选项|其他回答|允许本次下载|权限审批|Allow read access|Allow write access|Allow the browser agent|Yes,\s*allow|always allow|tell the agent|Select one or more options|Other answer|Permission approval/i;
+  const PROMPT_SEMANTIC_RE = /是否允许|仅本次允许|始终允许|当前对话中允许|告诉智能体|选择一个或多个选项|其他回答|其他（请写出你的答案）|请写出你的答案|允许本次下载|权限审批|Allow read access|Allow write access|Allow the browser agent|Yes,\s*allow|always allow|tell the agent|Select one or more options|Other answer|Other\s*\(write your own\)|Write your own|Type your own|Permission approval/i;
   const PROMPT_POS_BTN_RE = /^(提交|允许|运行|确认|submit|allow|run|confirm)(?:\s|$)/i;
   const PROMPT_NEG_BTN_RE = /^(跳过|拒绝|取消|skip|deny|reject|cancel)(?:\s|$)/i;
 
@@ -3414,7 +3414,26 @@
     return /是否允许|Allow\s|Confirm|确认|[?？]/.test((el.textContent || '').slice(0, 280));
   }
 
-  function isPromptStopBoundary(cur, st, rect, vw, vh, maxW, maxH) {
+  function hasExternalChatProse(cur, basePrompt) {
+    if (!cur || !cur.querySelectorAll) return false;
+    const proseNodes = cur.querySelectorAll('[data-hk-surface="ai-prose"]');
+    for (let i = 0; i < proseNodes.length; i++) {
+      const pn = proseNodes[i];
+      if (!pn) continue;
+      if (pn.matches('article, [data-role="assistant"], [data-message-author="assistant"]')) return true;
+      const pr = pn.getBoundingClientRect();
+      if (pr.height > 260) return true;
+      if (pn.querySelector('pre, table')) return true;
+      if (pn.querySelectorAll('p').length >= 3) return true;
+      if (basePrompt && !basePrompt.contains(pn)) {
+        const txtLen = ((pn.textContent || '').trim()).length;
+        if (pr.height > 96 || txtLen > 140) return true;
+      }
+    }
+    return false;
+  }
+
+  function isPromptStopBoundary(cur, st, rect, vw, vh, maxW, maxH, basePrompt) {
     if (!cur || cur === document.body || cur === document.documentElement) return true;
     if (HK_OWN_IDS.has(cur.id) || (stageEl && stageEl.contains(cur))) return true;
     if (cur.tagName === 'MAIN' || cur.hasAttribute('data-hk-app-root')) return true;
@@ -3425,8 +3444,8 @@
     if (isFullscreenModal(cur, vw, vh)) return true;
     if (rect.width > maxW || rect.height > maxH) return true;
     if (isScrollableY(st) && rect.height > vh * 0.86) return true;
-    if (cur.querySelector('[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], article, [data-role="user"], [data-role="assistant"], [data-message-author]')) return true;
-    if (cur.querySelectorAll('[class*="prose"], [class*="markdown"]').length >= 2) return true;
+    if (cur.querySelector('[data-hk-surface="bubble"], article, [data-role="user"], [data-role="assistant"], [data-message-author]')) return true;
+    if (hasExternalChatProse(cur, basePrompt)) return true;
     return false;
   }
 
@@ -3550,6 +3569,55 @@
     return null;
   }
 
+  const PROMPT_INTERACTION_STATE = new WeakMap();
+  const PROMPT_CLICK_GRACE_MS = 1800;
+  const PROMPT_KEY_NAV_GRACE_MS = 450;
+  const PROMPT_STATIC_BG_RE = /(?:^|\s)bg-(?!transparent\b|none\b|opacity-\b)[\w/[\].-]+/;
+  const PROMPT_HOVER_CLASS_RE = /(?:^|\s)(?:group-)?hover:/;
+
+  function recordPromptClick(pEl, targetEl) {
+    if (!pEl || pEl.nodeType !== 1) return;
+    let hitRow = targetEl && targetEl.closest ? targetEl.closest('[data-hk-prompt-row]') : null;
+    if (hitRow && hitRow.closest('[data-hk-surface="prompt"]') !== pEl) hitRow = null;
+    if (!hitRow && targetEl && targetEl.nodeType === 1) {
+      const rows = collectPromptRows(pEl);
+      for (let i = 0; i < rows.length; i++) {
+        if (rows[i].node === targetEl || rows[i].node.contains(targetEl)) {
+          hitRow = rows[i].node;
+          break;
+        }
+      }
+    }
+    const prev = PROMPT_INTERACTION_STATE.get(pEl) || { lastClickedRow: null, lastClickTs: 0, lastKeyTs: 0 };
+    PROMPT_INTERACTION_STATE.set(pEl, {
+      lastClickedRow: hitRow || null,
+      lastClickTs: hitRow ? Date.now() : 0,
+      lastKeyTs: prev.lastKeyTs || 0,
+    });
+  }
+
+  function recordPromptKeyNav(pEl) {
+    if (!pEl || pEl.nodeType !== 1) return;
+    const prev = PROMPT_INTERACTION_STATE.get(pEl) || { lastClickedRow: null, lastClickTs: 0, lastKeyTs: 0 };
+    PROMPT_INTERACTION_STATE.set(pEl, {
+      lastClickedRow: prev.lastClickedRow || null,
+      lastClickTs: prev.lastClickTs || 0,
+      lastKeyTs: Date.now(),
+    });
+  }
+
+  function hasPromptStaticBg(node) {
+    if (!node || node.nodeType !== 1) return false;
+    const cls = elementClassName(node);
+    if (cls && PROMPT_STATIC_BG_RE.test(cls)) return true;
+    const inlineBg = node.style ? (node.style.backgroundColor || node.style.background || '') : '';
+    if (inlineBg) {
+      const low = inlineBg.trim().toLowerCase();
+      if (low && low !== 'transparent' && low !== 'none' && low !== 'rgba(0, 0, 0, 0)') return true;
+    }
+    return false;
+  }
+
   function clearPromptRowAttrs(root) {
     if (!root || !root.querySelectorAll) return;
     const prevRows = root.querySelectorAll('[data-hk-prompt-row]');
@@ -3558,7 +3626,7 @@
     for (let i = 0; i < prevBadges.length; i++) removeAttrIfPresent(prevBadges[i], 'data-hk-prompt-badge');
   }
 
-  function tagPromptRows(pEl) {
+  function tagPromptRows(pEl, opts) {
     if (!pEl || pEl.nodeType !== 1 || !pEl.isConnected) return;
     const rows = collectPromptRows(pEl);
     if (rows.length < 2) {
@@ -3572,21 +3640,45 @@
       if (!rowSet.has(prevRows[i])) removeAttrIfPresent(prevRows[i], 'data-hk-prompt-row');
     }
 
-    // Temporarily clear our row attribute synchronously so getComputedStyle reads
-    // Antigravity's native background/border/ink without flicker or stale loops.
+    const now = Date.now();
+    const pState = PROMPT_INTERACTION_STATE.get(pEl);
+    const recentKeyNav = Boolean(
+      (opts && opts.fromKeyNav) ||
+      (pState && (now - pState.lastKeyTs) < PROMPT_KEY_NAV_GRACE_MS)
+    );
+
+    // Snapshot previous selected state & live hover state BEFORE clearing our row attribute.
+    const prevSelStates = new Array(rows.length);
+    const hoverStates = new Array(rows.length);
+    let hoveredCount = 0;
     for (let i = 0; i < rows.length; i++) {
-      removeAttrIfPresent(rows[i].node, 'data-hk-prompt-row');
+      const n = rows[i].node;
+      prevSelStates[i] = n.getAttribute('data-hk-prompt-row') === 'selected';
+      const hov = Boolean(n.matches && n.matches(':hover'));
+      hoverStates[i] = hov;
+      if (hov) hoveredCount++;
+      removeAttrIfPresent(n, 'data-hk-prompt-row');
     }
+    const useNonHoverBaseline = hoveredCount < rows.length;
 
     const activeEl = document.activeElement;
     const meta = [];
-    let hasAnyExplicit = false;
+    let hasAnyHardExplicit = false;
+    let hasAnySoftExplicit = false;
     let hasAnyCheckSvg = false;
-    let hasAnyFocus = false;
+    let hasAnyKeyFocus = false;
+    let eligibleCount = 0;
+    let staticBgEligibleCount = 0;
+    let staticBgEligibleFalse = 0;
+    let staticBgAllFalse = 0;
     let maxBgAlpha = 0;
     let minBgAlpha = 1;
     let borderCount = 0;
+    let borderEligibleFalse = 0;
+    let borderAllFalse = 0;
     let shadowCount = 0;
+    let shadowEligibleFalse = 0;
+    let shadowAllFalse = 0;
     let lightWeightCount = 0;
     let minWeight = 900;
     let maxWeightAll = 0;
@@ -3597,17 +3689,35 @@
     for (let i = 0; i < rows.length; i++) {
       const node = rows[i].node;
       const st = getComputedStyle(node);
-      const explicitSel = Boolean(
-        node.getAttribute('aria-selected') === 'true' ||
+      const isHovered = hoverStates[i];
+      const prevSelected = prevSelStates[i];
+      const isClickedRow = Boolean(
+        pState &&
+        pState.lastClickedRow &&
+        (node === pState.lastClickedRow || node.contains(pState.lastClickedRow)) &&
+        (now - pState.lastClickTs) < PROMPT_CLICK_GRACE_MS
+      );
+      // Pure hover guard: a hovered row without prior selection, user click, or keyboard nav
+      // must NEVER be promoted to "selected" by hover styles or roving-highlight attributes.
+      const allowSoftSelect = !isHovered || prevSelected || isClickedRow || recentKeyNav;
+
+      const hardExplicitSel = Boolean(
         node.getAttribute('aria-checked') === 'true' ||
         node.getAttribute('aria-current') === 'true' ||
         node.getAttribute('data-selected') === 'true' ||
-        node.getAttribute('data-active') === 'true' ||
         node.getAttribute('data-state') === 'checked' ||
-        (node.hasAttribute('data-highlighted') && node.getAttribute('data-highlighted') !== 'false') ||
-        node.querySelector('[aria-selected="true"]:not([role="switch"]), [aria-checked="true"]:not([role="switch"]), [data-state="checked"]:not([role="switch"]), input:checked')
+        node.querySelector('[aria-checked="true"]:not([role="switch"]), [data-state="checked"]:not([role="switch"]), input:checked')
       );
-      if (explicitSel) hasAnyExplicit = true;
+      if (hardExplicitSel) hasAnyHardExplicit = true;
+
+      // Note: data-highlighted is intentionally excluded (it denotes hover/focus highlight, not selection).
+      const rawSoftExplicitSel = Boolean(
+        node.getAttribute('aria-selected') === 'true' ||
+        node.getAttribute('data-active') === 'true' ||
+        node.querySelector('[aria-selected="true"]:not([role="switch"])')
+      );
+      const softExplicitSel = allowSoftSelect && rawSoftExplicitSel;
+      if (softExplicitSel) hasAnySoftExplicit = true;
 
       let checkSvg = null;
       const svgs = node.querySelectorAll('svg');
@@ -3619,14 +3729,33 @@
       }
       if (checkSvg) hasAnyCheckSvg = true;
 
+      const cls = elementClassName(node);
+      const hasStaticBg = hasPromptStaticBg(node);
+      const isPureCssHoverOnly = isHovered && !hasStaticBg && PROMPT_HOVER_CLASS_RE.test(cls);
+      const eligibleForVisualPeak = allowSoftSelect && !isPureCssHoverOnly;
+      const includeInBaseline = !useNonHoverBaseline || !isHovered;
+
+      if (eligibleForVisualPeak) eligibleCount++;
+      if (!hasStaticBg) staticBgAllFalse++;
+      if (eligibleForVisualPeak) {
+        if (hasStaticBg) staticBgEligibleCount++;
+        else staticBgEligibleFalse++;
+      }
+
       const badge = findPromptNumberBadge(node);
       const nativeBgAlpha = getBgAlpha(st.backgroundColor);
       const nativeBorder = hasBoxRim(st);
       const nativeShadow = Boolean(st.boxShadow && st.boxShadow !== 'none');
-      if (nativeBgAlpha > maxBgAlpha) maxBgAlpha = nativeBgAlpha;
-      if (nativeBgAlpha < minBgAlpha) minBgAlpha = nativeBgAlpha;
-      if (nativeBorder) borderCount++;
-      if (nativeShadow) shadowCount++;
+      if (!nativeBorder) borderAllFalse++;
+      if (!nativeShadow) shadowAllFalse++;
+      if (eligibleForVisualPeak) {
+        if (nativeBgAlpha > maxBgAlpha) maxBgAlpha = nativeBgAlpha;
+        if (nativeBorder) borderCount++;
+        else borderEligibleFalse++;
+        if (nativeShadow) shadowCount++;
+        else shadowEligibleFalse++;
+      }
+      if (includeInBaseline && nativeBgAlpha < minBgAlpha) minBgAlpha = nativeBgAlpha;
 
       let rowWeight = parseInt(st.fontWeight, 10) || 400;
       let primaryEl = node;
@@ -3644,21 +3773,28 @@
         if (primaryEl === node) primaryEl = ts;
       }
       const nativeLum = getEffectiveTextLum(primaryEl);
-      if (rowWeight <= 500) lightWeightCount++;
-      if (rowWeight < minWeight) minWeight = rowWeight;
-      if (rowWeight > maxWeightAll) maxWeightAll = rowWeight;
-      if (nativeLum <= 205) dimLumCount++;
-      if (nativeLum < minLum) minLum = nativeLum;
-      if (nativeLum > maxLum) maxLum = nativeLum;
+      if (includeInBaseline) {
+        if (rowWeight <= 500) lightWeightCount++;
+        if (rowWeight < minWeight) minWeight = rowWeight;
+        if (nativeLum <= 205) dimLumCount++;
+        if (nativeLum < minLum) minLum = nativeLum;
+      }
+      if (eligibleForVisualPeak) {
+        if (rowWeight > maxWeightAll) maxWeightAll = rowWeight;
+        if (nativeLum > maxLum) maxLum = nativeLum;
+      }
 
       const hasFocus = Boolean(activeEl && (node === activeEl || node.contains(activeEl)));
-      if (hasFocus) hasAnyFocus = true;
+      if (recentKeyNav && hasFocus) hasAnyKeyFocus = true;
 
       meta.push({
         node,
         badge,
-        explicitSel,
+        hardExplicitSel,
+        softExplicitSel,
         checkSvg,
+        hasStaticBg,
+        eligibleForVisualPeak,
         nativeBgAlpha,
         nativeBorder,
         nativeShadow,
@@ -3668,9 +3804,16 @@
       });
     }
 
+    const hasDistinctStaticBg =
+      staticBgEligibleCount > 0 &&
+      (eligibleCount >= 2 ? staticBgEligibleFalse > 0 : staticBgAllFalse > 0);
     const hasDistinctBg = maxBgAlpha >= 0.03 && (maxBgAlpha - minBgAlpha) >= 0.025;
-    const hasDistinctBorder = borderCount > 0 && borderCount < meta.length;
-    const hasDistinctShadow = shadowCount > 0 && shadowCount < meta.length;
+    const hasDistinctBorder =
+      borderCount > 0 &&
+      (eligibleCount >= 2 ? borderEligibleFalse > 0 : borderAllFalse > 0);
+    const hasDistinctShadow =
+      shadowCount > 0 &&
+      (eligibleCount >= 2 ? shadowEligibleFalse > 0 : shadowAllFalse > 0);
     const hasDistinctWeight = (lightWeightCount >= 2 && maxWeightAll >= 600) || (maxWeightAll - minWeight >= 150);
     const hasDistinctLum = dimLumCount >= 2 && (maxLum - minLum) >= 25 && maxLum >= 215;
 
@@ -3678,21 +3821,25 @@
     for (let i = 0; i < meta.length; i++) {
       const m = meta[i];
       let isSelected = false;
-      if (hasAnyExplicit) {
-        isSelected = m.explicitSel;
+      if (hasAnyHardExplicit) {
+        isSelected = m.hardExplicitSel;
       } else if (hasAnyCheckSvg) {
         isSelected = Boolean(m.checkSvg);
+      } else if (hasAnySoftExplicit) {
+        isSelected = m.softExplicitSel;
+      } else if (hasDistinctStaticBg) {
+        isSelected = m.eligibleForVisualPeak && m.hasStaticBg;
       } else if (hasDistinctBg) {
-        isSelected = m.nativeBgAlpha >= maxBgAlpha - 0.015 && m.nativeBgAlpha >= 0.03;
+        isSelected = m.eligibleForVisualPeak && m.nativeBgAlpha >= maxBgAlpha - 0.015 && m.nativeBgAlpha >= 0.03;
       } else if (hasDistinctBorder) {
-        isSelected = m.nativeBorder;
+        isSelected = m.eligibleForVisualPeak && m.nativeBorder;
       } else if (hasDistinctShadow) {
-        isSelected = m.nativeShadow;
+        isSelected = m.eligibleForVisualPeak && m.nativeShadow;
       } else if (hasDistinctWeight) {
-        isSelected = m.rowWeight >= Math.max(550, minWeight + 150);
+        isSelected = m.eligibleForVisualPeak && m.rowWeight >= Math.max(550, minWeight + 150);
       } else if (hasDistinctLum) {
-        isSelected = m.nativeLum >= maxLum - 12;
-      } else if (hasAnyFocus) {
+        isSelected = m.eligibleForVisualPeak && m.nativeLum >= maxLum - 12;
+      } else if (hasAnyKeyFocus) {
         isSelected = m.hasFocus;
       }
 
@@ -3891,7 +4038,7 @@
       for (let depth = 0; depth < 8 && cur; depth++, cur = cur.parentElement) {
         const cst = getComputedStyle(cur);
         const cr = cur.getBoundingClientRect();
-        if (isPromptStopBoundary(cur, cst, cr, vw, vh, maxW, maxH)) break;
+        if (isPromptStopBoundary(cur, cst, cr, vw, vh, maxW, maxH, null)) break;
         if (cr.width >= 220 && cr.height >= 72 && isPromptEvidence(cur)) {
           basePrompt = cur;
           break;
@@ -3903,10 +4050,10 @@
       let chosenRect = basePrompt.getBoundingClientRect();
       const baseHasHeader = hasPromptHeaderOrCmd(basePrompt);
       let parent = basePrompt.parentElement;
-      for (let up = 0; up < 2 && parent; up++, parent = parent.parentElement) {
+      for (let up = 0; up < 3 && parent; up++, parent = parent.parentElement) {
         const pst = getComputedStyle(parent);
         const pr = parent.getBoundingClientRect();
-        if (isPromptStopBoundary(parent, pst, pr, vw, vh, maxW, maxH)) break;
+        if (isPromptStopBoundary(parent, pst, pr, vw, vh, maxW, maxH, chosen)) break;
         const sepComposer = parent.querySelector('[data-hk-surface="composer"]');
         if (sepComposer && !chosen.contains(sepComposer)) break;
 
@@ -3919,11 +4066,18 @@
           !baseHasHeader &&
           pr.height <= chosenRect.height + 420 &&
           hasPromptHeaderOrCmd(parent);
+        const isCardHeaderWrap =
+          parent.children.length >= 2 &&
+          parent.children.length <= 3 &&
+          pr.width <= chosenRect.width + 40 &&
+          pr.height > chosenRect.height + 16 &&
+          pr.height <= chosenRect.height + 160 &&
+          (hasVisibleBorder(pst) || parseFloat(pst.borderRadius) >= 8 || parseDarkOpaqueBg(pst.backgroundColor));
 
-        if (isTightVisualWrap || addsMissingHeader) {
+        if (isTightVisualWrap || addsMissingHeader || isCardHeaderWrap) {
           chosen = parent;
           chosenRect = pr;
-          if (hasPromptHeaderOrCmd(chosen) && !isTightVisualWrap) break;
+          if (hasPromptHeaderOrCmd(chosen) && !isTightVisualWrap && !isCardHeaderWrap) break;
         } else {
           break;
         }
@@ -3956,9 +4110,14 @@
         const sub = innerTagged[j];
         removeAttrIfPresent(sub, 'data-hk-surface');
         removeAttrIfPresent(sub, 'data-hk-frost');
+        removeAttrIfPresent(sub, 'data-hk-prose-mega');
         removeAttrIfPresent(sub, 'data-hk-pad');
         removeAttrIfPresent(sub, 'data-hk-pos-rel');
         removeAttrIfPresent(sub, 'data-hk-z0');
+      }
+      const innerTableWraps = pEl.querySelectorAll('[data-hk-table-wrap]');
+      for (let j = 0; j < innerTableWraps.length; j++) {
+        removeAttrIfPresent(innerTableWraps[j], 'data-hk-table-wrap');
       }
       setAttrIfChanged(pEl, 'data-hk-surface', 'prompt');
       ensurePositionedForBefore(pEl, pst);
@@ -3968,6 +4127,7 @@
       }
       tagPromptRows(pEl);
     }
+    if (promptRoots.length > 0) sanitizeChatGlassAncestors();
   }
 
   const INLINE_COMMENT_PLACEHOLDER_RE =
@@ -5540,7 +5700,7 @@
    *   We stamp idempotent attributes whose CSS neutralizes ONLY the root trigger
    *   (never the translucent fill), and clean stale stamps on the next scan.
    * -------------------------------------------------------------------------- */
-  const CHAT_GLASS_TARGET_SELECTOR = '[data-hk-surface="composer"], [data-hk-surface="queue"], [data-hk-surface="ai-prose"]';
+  const CHAT_GLASS_TARGET_SELECTOR = '[data-hk-surface="composer"], [data-hk-surface="queue"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"]';
   const CHAT_GLASS_EXCLUDE_SELECTOR = '[data-hk-surface="pane"], [data-hk-surface="popover"], [data-hk-surface="comment"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"]';
 
   const CHAT_GLASS_SKIP_LEAF_TAGS = new Set([
@@ -5769,6 +5929,36 @@
     if (topRoots.length === 0) return;
 
     let stampedGlass = false;
+
+    // 0. Detect newly mounted interactive prompt cards BEFORE fast prose/bubble stamping
+    //    so Markdown-rendered question headers & choice rows never flash as ai-prose pills.
+    let hasFastPromptBtn = false;
+    for (let rIdx = 0; rIdx < topRoots.length && !hasFastPromptBtn; rIdx++) {
+      const root = topRoots[rIdx];
+      if (!root || !root.isConnected || isFullscreenModal(root, vw, vh) || isInsideOverlay(root)) continue;
+      if (sidebarEl && (root === sidebarEl || sidebarEl.contains(root))) continue;
+      if (root.matches && root.matches('button, [role="button"]')) {
+        const lbl = normalizeBtnLabel(root);
+        if (lbl && lbl.length <= 28 && PROMPT_BTN_RE.test(lbl)) {
+          hasFastPromptBtn = true;
+          break;
+        }
+      }
+      if (root.querySelectorAll) {
+        const rBtns = root.querySelectorAll('button, [role="button"]');
+        const lim = Math.min(rBtns.length, 48);
+        for (let b = 0; b < lim; b++) {
+          const lbl = normalizeBtnLabel(rBtns[b]);
+          if (lbl && lbl.length <= 28 && PROMPT_BTN_RE.test(lbl)) {
+            hasFastPromptBtn = true;
+            break;
+          }
+        }
+      }
+    }
+    if (hasFastPromptBtn) {
+      detectAndTagPrompts(vw, vh, sidebarEl, chatWidth);
+    }
 
     for (let rIdx = 0; rIdx < topRoots.length; rIdx++) {
       const root = topRoots[rIdx];
@@ -7822,7 +8012,7 @@
     // Keyboard-driven panel toggles (and any modified shortcut that may resize a
     // side panel) start the lightweight settle loop immediately, no click needed.
     // Also refresh interactive prompt selection when navigating choices via keyboard.
-    const PROMPT_NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
+    const PROMPT_NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', ' ', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
     document.addEventListener('keydown', (ev) => {
       if (!ev || ev.repeat || isOwnNode(ev.target)) return;
       if (ev.ctrlKey || ev.metaKey || ev.altKey) {
@@ -7836,8 +8026,9 @@
       } else if (PROMPT_NAV_KEYS.has(ev.key)) {
         const prompts = document.querySelectorAll('[data-hk-surface="prompt"]');
         if (prompts.length > 0) {
+          for (let i = 0; i < prompts.length; i++) recordPromptKeyNav(prompts[i]);
           requestAnimationFrame(() => {
-            for (let i = 0; i < prompts.length; i++) tagPromptRows(prompts[i]);
+            for (let i = 0; i < prompts.length; i++) tagPromptRows(prompts[i], { fromKeyNav: true });
           });
         }
       }
@@ -8458,6 +8649,31 @@
         clearGlobalScrollState();
       }
     }, { passive: true, capture: true });
+    document.addEventListener('pointerdown', (ev) => {
+      if (!ev || (ev.target && isOwnNode(ev.target))) return;
+      const inPrompt = ev.target && ev.target.closest && ev.target.closest('[data-hk-surface="prompt"]');
+      if (inPrompt) recordPromptClick(inPrompt, ev.target);
+    }, { passive: true, capture: true });
+    let promptHoverLeaveRaf = 0;
+    let pendingPromptLeaveEl = null;
+    document.addEventListener('pointerout', (ev) => {
+      if (!isThemeOn() || !ev || !ev.target || isOwnNode(ev.target) || !ev.target.closest) return;
+      const row = ev.target.closest('[data-hk-prompt-row]');
+      if (!row) return;
+      if (ev.relatedTarget && row.contains(ev.relatedTarget)) return;
+      const inPrompt = row.closest('[data-hk-surface="prompt"]');
+      if (!inPrompt) return;
+      pendingPromptLeaveEl = inPrompt;
+      if (promptHoverLeaveRaf) return;
+      promptHoverLeaveRaf = requestAnimationFrame(() => {
+        promptHoverLeaveRaf = 0;
+        const p = pendingPromptLeaveEl;
+        pendingPromptLeaveEl = null;
+        if (p && p.isConnected && p.getAttribute('data-hk-surface') === 'prompt') {
+          tagPromptRows(p);
+        }
+      });
+    }, { passive: true, capture: true });
     document.addEventListener('click', (ev) => {
       if (ev.target && isOwnNode(ev.target)) return;
       const inModal = ev.target && ev.target.closest && ev.target.closest('[data-hk-surface="modal"]');
@@ -8488,6 +8704,7 @@
       }
       const inPrompt = ev.target && ev.target.closest && ev.target.closest('[data-hk-surface="prompt"]');
       if (inPrompt) {
+        recordPromptClick(inPrompt, ev.target);
         requestAnimationFrame(() => tagPromptRows(inPrompt));
       }
       const inSidebar = ev.target && ev.target.closest && ev.target.closest('[data-hk-surface="sidebar"]');
