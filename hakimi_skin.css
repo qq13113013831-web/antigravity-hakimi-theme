@@ -1687,6 +1687,7 @@ html.hakimi-theme-on [data-hk-surface="popover"] {
   box-shadow: var(--hk-glass-bevel-l2) !important;
   color: var(--hk-ink-1) !important;
   text-shadow: 0 1px 1.5px rgba(4, 3, 18, 0.72);
+  isolation: auto !important;
   transition: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -1698,6 +1699,10 @@ html.hakimi-theme-on [data-hk-surface="popover"]::before {
   z-index: -1 !important;
   border-radius: inherit !important;
   pointer-events: none !important;
+  /* Own GPU layer: stable backdrop sampling over animated stage props (pendant/stars). */
+  transform: translateZ(0) !important;
+  -webkit-backface-visibility: hidden !important;
+  backface-visibility: hidden !important;
   -webkit-backdrop-filter: var(--hk-glass-frost-popover) !important;
   backdrop-filter: var(--hk-glass-frost-popover) !important;
 }
@@ -2193,12 +2198,12 @@ html.hakimi-theme-on [data-hk-surface="comment"] button:not([type="submit"]):not
   color: #ffffff !important;
 }
 
-/* Top-right toggle pill (::before mounted L2 frost) */
+/* Top-right toggle pill (::before mounted L2 frost; pinned to bottom-most interactive layer) */
 #hakimi-theme-toggle {
   position: fixed;
   top: 7px;
   right: 264px;
-  z-index: 99999;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2218,10 +2223,12 @@ html.hakimi-theme-on [data-hk-surface="comment"] button:not([type="submit"]):not
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   cursor: pointer;
   opacity: 0.62;
-  transition: opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+  transition: opacity 0.18s ease, background-color 0.2s ease, border-color 0.2s ease;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   user-select: none;
+}
+#hakimi-theme-toggle:not([data-hk-behind="1"]) {
   -webkit-app-region: no-drag;
 }
 #hakimi-theme-toggle::before {
@@ -2234,9 +2241,27 @@ html.hakimi-theme-on [data-hk-surface="comment"] button:not([type="submit"]):not
   -webkit-backdrop-filter: var(--hk-glass-frost-l2);
   backdrop-filter: var(--hk-glass-frost-l2);
 }
-#hakimi-theme-toggle:hover {
+#hakimi-theme-toggle:not([data-hk-behind="1"]):hover {
   opacity: 1;
   border-color: rgba(244, 220, 168, 0.78);
+}
+/* Bottom-most yield state: whenever any native button, tab, icon, text, popover or modal
+ * overlaps #hakimi-theme-toggle, sink physically below #root (z-index: 0 when theme on,
+ * -1 when theme off or in browser-hole cutout) with pointer-events: none so native controls
+ * always sit visually above and receive every click unimpeded. */
+#hakimi-theme-toggle[data-hk-behind="1"] {
+  z-index: -1 !important;
+  pointer-events: none !important;
+  opacity: 0 !important;
+  cursor: default !important;
+}
+html.hakimi-theme-on:not([data-hk-browser-hole="1"]) #hakimi-theme-toggle[data-hk-behind="1"] {
+  z-index: 0 !important;
+  opacity: 0.18 !important;
+}
+#hakimi-theme-toggle[data-hk-behind="1"]::before {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* Star-Orbit File Context Menu & Toast (::before mounted L3 menu frost) */

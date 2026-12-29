@@ -31,7 +31,7 @@
     /* Native-like Antigravity dark opaque chrome bar (classified by hakimi_skin.js) */
     .pv-chrome {
       position: relative;
-      z-index: 5;
+      z-index: 1;
       height: 44px;
       display: flex;
       align-items: center;
@@ -1627,83 +1627,252 @@ if (isLargeChatContainer || isFeedOrComposerWrapper) {
             );
           ovWrap.remove();
 
-          if (!wasSub && !location.search.includes('subagent_test=1') && !location.search.includes('subagent_view=1')) {
-            setSubagentOpen(false);
-          }
+          // Regression guard for intermittent Overview -> bubble hijack & scanAndLayout deadlock:
+          // (1) Plain #root-mounted 2-level wrapper + position:absolute Overview card with Frame-0 opacity:0
+          //     must be tagged `popover` at 0ms (never hijacked as `bubble` by fastClassifyChatSubtree).
+          // (2) If a floating Overview card is ever pre-stamped `bubble` + `data-hk-latest="1"`,
+          //     rescan() must break the deadlock and heal it back to `popover` (and clear `data-hk-latest`).
+          // (3) A genuine in-flow user bubble mentioning "概览 审查 插件" must NEVER be misclassified as `popover`.
+          const rootOvOuter = document.createElement('div');
+          rootOvOuter.id = 'mock-root-overview-outer';
+          rootOvOuter.style.cssText = 'position:relative;pointer-events:none;';
+          const rootOvMid = document.createElement('div');
+          rootOvMid.style.cssText = 'position:relative;pointer-events:auto;';
+          const rootOvCard = document.createElement('div');
+          rootOvCard.id = 'mock-root-overview-card';
+          rootOvCard.style.cssText =
+            'position:absolute;right:24px;top:64px;width:340px;height:247px;z-index:50;' +
+            'background:#18181b;border-radius:14px;border:1px solid #2e2e36;padding:10px;opacity:0;';
+          rootOvCard.innerHTML =
+            '<div class="text-muted-foreground">概览</div>' +
+            '<div>审查</div><div>文件</div><div>终端</div><div>浏览器</div><div>插件</div>';
+          rootOvMid.appendChild(rootOvCard);
+          rootOvOuter.appendChild(rootOvMid);
 
-          const paneBfOk = isFb ? subPaneBeforeBf === 'none' : subPaneBeforeBf.includes('blur(12px)');
-          const ovBfOk = isFb ? ovBeforeBf === 'none' : ovBeforeBf.includes('blur(14px)');
-          const heroLockedOk =
-            Math.round(decorRect.right) <= Math.round(subSepRect.left) + 1 &&
-            Math.round(heroRect.right) <= Math.round(subSepRect.left) - 14;
-          const headersOk =
-            leftHdrSurf === 'page-header' &&
-            rightHdrSurf === 'page-header' &&
-            leftHdrBg === rightHdrBg &&
-            rightHdrBeforeBf === 'none';
-          const zeroNestedOk =
-            subCompSurf === 'composer' &&
-            subCompBeforeBf === 'none' &&
-            subProseSurf === 'ai-prose' &&
-            subProseBeforeBf === 'none';
-          const ovInnerTransparent = ovInnerBg === 'rgba(0, 0, 0, 0)' || ovInnerBg === 'transparent';
-          const ovInnerOk = ovInnerSurf === 'popover-inner' && ovInnerTransparent;
-          const ovHiddenHelperOk = Boolean(ovHiddenRect) && ovHiddenRect.width < 30 && ovHiddenRect.height < 16;
-          const overviewOk =
-            ovWrapSurf === null &&
-            ovRole === 'dialog' &&
-            ovAriaModal === 'true' &&
-            ovSurf === 'popover' &&
-            ovTooltip === null &&
-            ovDtMs < 16 &&
-            ovHostBf === 'none' &&
-            ovBfOk &&
-            ovInnerOk &&
-            ovHiddenHelperOk &&
-            ovIdempotentOk &&
-            ovCustomSurf === 'popover' &&
-            ovSwarmSurf === 'popover';
+          const chatFeedHost = document.querySelector('.pv-chat-scroll') || rootAppEl;
+          const userOverviewRow = document.createElement('div');
+          userOverviewRow.className = 'pv-msg-row user';
+          const userOverviewBubble = document.createElement('div');
+          userOverviewBubble.id = 'mock-user-overview-text-bubble';
+          userOverviewBubble.className = 'pv-user-bubble';
+          userOverviewBubble.style.cssText =
+            'background:#1f2028;border:1px solid #2e2e36;border-radius:16px;padding:12px 16px;' +
+            'width:300px;min-height:130px;color:#f4f4f5;font-size:13px;';
+          userOverviewBubble.textContent = '请问为什么概览菜单里的审查和插件卡片偶尔没有毛玻璃效果？';
+          userOverviewRow.appendChild(userOverviewBubble);
+          rootAppEl.appendChild(rootOvOuter);
+          chatFeedHost.appendChild(userOverviewRow);
 
-          resolve({
-            ok:
-              heroLockedOk &&
-              subPaneSurf === 'pane' &&
-              subChatFlag === '1' &&
-              subPaneHostBf === 'none' &&
-              paneBfOk &&
-              zeroNestedOk &&
-              headersOk &&
-              overviewOk,
-            mainChatRight: Math.round(subSepRect.left),
-            decorRight: Math.round(decorRect.right),
-            heroRight: Math.round(heroRect.right),
-            subPaneSurf,
-            subChatFlag,
-            subPaneBeforeBf,
-            subCompBeforeBf,
-            subProseBeforeBf,
-            leftHdrSurf,
-            rightHdrSurf,
-            leftHdrBg,
-            rightHdrBg,
-            rightHdrBeforeBf,
-            ovRole,
-            ovAriaModal,
-            ovSurf,
-            ovTooltip,
-            ovDtMs: Number(ovDtMs.toFixed(2)),
-            ovBeforeBf,
-            ovInnerSurf,
-            ovInnerBg,
-            ovInnerBorder,
-            ovCustomSurf,
-            ovSwarmSurf,
-            ovHiddenW: ovHiddenRect ? Math.round(ovHiddenRect.width) : null,
-            ovHiddenH: ovHiddenRect ? Math.round(ovHiddenRect.height) : null,
-            ovInnerOk,
-            ovIdempotentOk,
-            ovScanStates,
-            isFb,
+          const rootOv0msSurf = rootOvCard.getAttribute('data-hk-surface');
+          // Wait one microtask for MutationObserver fast-path, then test deadlock self-heal
+          // (both `bubble` and `stage` + corrupted inner `ai-prose` rows) & in-flow bubble preservation.
+          Promise.resolve().then(() => {
+            const rootOvMtSurf = rootOvCard.getAttribute('data-hk-surface');
+            rootOvCard.style.opacity = '1';
+            rootOvCard.setAttribute('data-hk-surface', 'bubble');
+            rootOvCard.setAttribute('data-hk-latest', '1');
+            if (window.__hakimiTheme && typeof window.__hakimiTheme.rescan === 'function') {
+              window.__hakimiTheme.rescan();
+            }
+            const rootOvHealedSurf = rootOvCard.getAttribute('data-hk-surface');
+            const rootOvHealedLatest = rootOvCard.getAttribute('data-hk-latest');
+            const rootOvHealedBf = getComputedStyle(rootOvCard, '::before').backdropFilter;
+
+            // Regression guard for right-pane-close `stage` deadlock + inner `ai-prose` cascade:
+            // A tall (>=45% vh) `#root`-mounted Overview card with `<p>` rows must NEVER stay
+            // locked in `stage`, and healing it back to `popover` must purge stale inner `ai-prose`.
+            rootOvCard.style.height = Math.max(460, Math.round(window.innerHeight * 0.48)) + 'px';
+            rootOvCard.innerHTML =
+              '<div class="text-muted-foreground">概览</div>' +
+              '<div style="overflow-y:auto;display:flex;flex-direction:column;gap:4px;">' +
+              '<button type="button" data-hk-surface="ai-prose" data-hk-pad="1" data-hk-frost="1"><p>审查</p></button>' +
+              '<button type="button" data-hk-surface="ai-prose" data-hk-pad="1" data-hk-frost="1"><p>文件</p></button>' +
+              '<button type="button" data-hk-surface="ai-prose" data-hk-pad="1" data-hk-frost="1"><p>终端</p></button>' +
+              '<button type="button" data-hk-surface="ai-prose" data-hk-pad="1" data-hk-frost="1"><p>插件</p></button>' +
+              '</div>';
+            rootOvCard.setAttribute('data-hk-surface', 'stage');
+            if (window.__hakimiTheme && typeof window.__hakimiTheme.rescan === 'function') {
+              window.__hakimiTheme.rescan();
+            }
+            const rootOvStageHealedSurf = rootOvCard.getAttribute('data-hk-surface');
+            const rootOvStageHealedBf = getComputedStyle(rootOvCard, '::before').backdropFilter;
+            const rootOvStaleProseLeft = rootOvCard.querySelectorAll('[data-hk-surface="ai-prose"], [data-hk-pad="1"], [data-hk-frost="1"]').length;
+
+            // Regression guard for multi-section Overview (2+ dim section toggles like 子智能体/后台任务
+            // + 5+ bright action/artifact buttons): tagPopoverItems() must NEVER falsely mark bright
+            // Overview action buttons as `data-hk-popover-row="selected"` (purple+gold card highlight)!
+            const multiSecOv = document.createElement('div');
+            multiSecOv.className = 'animate-overview-panel';
+            multiSecOv.setAttribute('role', 'region');
+            multiSecOv.style.cssText =
+              'position:absolute;top:58px;right:20px;z-index:30;width:320px;height:362px;' +
+              'background:#18181b;border:1px solid #2e2e36;border-radius:12px;padding:4px;' +
+              'display:flex;flex-direction:column;gap:2px;overflow:hidden;';
+            const brightRowStyle = 'width:100%;height:32px;display:flex;align-items:center;padding:0 10px;border:none;border-radius:8px;background:transparent;color:#f5f5f7;font-size:13px;text-align:left;';
+            const dimRowStyle = 'width:100%;height:28px;display:flex;align-items:center;padding:0 10px;border:none;border-radius:8px;background:transparent;color:#9ca3af;font-size:12px;text-align:left;';
+            multiSecOv.innerHTML =
+              '<div style="padding:4px 8px;font-size:12px;color:#a1a1aa;">概览</div>' +
+              ['审查', '文件', '终端', '浏览器', '插件'].map((t) => '<button type="button" style="' + brightRowStyle + '"><span>' + t + '</span></button>').join('') +
+              '<button type="button" style="' + dimRowStyle + '"><span>子智能体 1</span></button>' +
+              '<button type="button" style="' + dimRowStyle + '"><span>后台任务 6</span></button>' +
+              ['产物 2', '变更回顾', '实施计划'].map((t) => '<button type="button" style="' + brightRowStyle + '"><span>' + t + '</span></button>').join('');
+            rootAppEl.appendChild(multiSecOv);
+            if (window.__hakimiTheme && typeof window.__hakimiTheme.rescan === 'function') {
+              window.__hakimiTheme.rescan();
+            }
+            const multiSecOvSurf = multiSecOv.getAttribute('data-hk-surface');
+            const multiSecOvFalseSelected = multiSecOv.querySelectorAll('[data-hk-popover-row="selected"]').length;
+            multiSecOv.remove();
+
+            const userOverviewBubbleSurf = userOverviewBubble.getAttribute('data-hk-surface');
+            rootOvOuter.remove();
+            userOverviewRow.remove();
+
+            if (!wasSub && !location.search.includes('subagent_test=1') && !location.search.includes('subagent_view=1')) {
+              setSubagentOpen(false);
+            }
+
+            const paneBfOk = isFb ? subPaneBeforeBf === 'none' : subPaneBeforeBf.includes('blur(12px)');
+            const ovBfOk = isFb ? ovBeforeBf === 'none' : ovBeforeBf.includes('blur(14px)');
+            const rootOvBfOk = isFb ? rootOvHealedBf === 'none' : rootOvHealedBf.includes('blur(14px)');
+            const rootOvStageBfOk = isFb ? rootOvStageHealedBf === 'none' : rootOvStageHealedBf.includes('blur(14px)');
+            const heroLockedOk =
+              Math.round(decorRect.right) <= Math.round(subSepRect.left) + 1 &&
+              Math.round(heroRect.right) <= Math.round(subSepRect.left) - 14;
+            const headersOk =
+              leftHdrSurf === 'page-header' &&
+              rightHdrSurf === 'page-header' &&
+              leftHdrBg === rightHdrBg &&
+              rightHdrBeforeBf === 'none';
+            const zeroNestedOk =
+              subCompSurf === 'composer' &&
+              subCompBeforeBf === 'none' &&
+              subProseSurf === 'ai-prose' &&
+              subProseBeforeBf === 'none';
+            const ovInnerTransparent = ovInnerBg === 'rgba(0, 0, 0, 0)' || ovInnerBg === 'transparent';
+            const ovInnerOk = ovInnerSurf === 'popover-inner' && ovInnerTransparent;
+            const ovHiddenHelperOk = Boolean(ovHiddenRect) && ovHiddenRect.width < 30 && ovHiddenRect.height < 16;
+            const rootOvRaceOk =
+              rootOvMtSurf === 'popover' &&
+              rootOvHealedSurf === 'popover' &&
+              rootOvHealedLatest === null &&
+              rootOvBfOk &&
+              rootOvStageHealedSurf === 'popover' &&
+              rootOvStageBfOk &&
+              rootOvStaleProseLeft === 0 &&
+              multiSecOvSurf === 'popover' &&
+              multiSecOvFalseSelected === 0 &&
+              userOverviewBubbleSurf === 'bubble';
+            const overviewOk =
+              ovWrapSurf === null &&
+              ovRole === 'dialog' &&
+              ovAriaModal === 'true' &&
+              ovSurf === 'popover' &&
+              ovTooltip === null &&
+              ovDtMs < 16 &&
+              ovHostBf === 'none' &&
+              ovBfOk &&
+              ovInnerOk &&
+              ovHiddenHelperOk &&
+              ovIdempotentOk &&
+              ovCustomSurf === 'popover' &&
+              ovSwarmSurf === 'popover' &&
+              rootOvRaceOk;
+
+            // Toggle pill bottom-most layer & zero-obstruction regression check:
+            // When a native tab/button (e.g. SKILL.md / +) overlaps #hakimi-theme-toggle,
+            // it must sink below #root (data-hk-behind="1", z-index: 0, pointer-events: none)
+            // so native buttons win elementFromPoint() clicks unconditionally.
+            const tBtn = document.getElementById('hakimi-theme-toggle');
+            let toggleBehindWhenCovered = false;
+            let toggleHitIsTab = false;
+            let toggleBehindZ = null;
+            let toggleBehindPe = null;
+            let toggleDomAfterRoot = false;
+            if (tBtn && window.__hakimiTheme && typeof window.__hakimiTheme.syncToggleLayer === 'function') {
+              const appRootEl = document.querySelector('[data-hk-app-root="1"]') || document.getElementById('root');
+              toggleDomAfterRoot = Boolean(appRootEl && appRootEl.nextElementSibling === tBtn);
+              const tr = tBtn.getBoundingClientRect();
+              const mockTab = document.createElement('button');
+              mockTab.id = 'mock-overlap-skill-tab';
+              mockTab.type = 'button';
+              mockTab.textContent = 'SKILL.md';
+              mockTab.style.cssText =
+                'position:fixed;left:' + Math.round(tr.left - 8) + 'px;top:' + Math.round(tr.top - 2) +
+                'px;width:' + Math.round(tr.width + 16) + 'px;height:' + Math.round(tr.height + 6) +
+                'px;border-radius:999px;background:rgba(51,48,81,0.92);color:#fff;font-size:12px;border:0;cursor:pointer;';
+              (appRootEl || document.body).appendChild(mockTab);
+              window.__hakimiTheme.syncToggleLayer();
+              const tst = getComputedStyle(tBtn);
+              toggleBehindWhenCovered = tBtn.getAttribute('data-hk-behind') === '1';
+              toggleBehindZ = tst.zIndex;
+              toggleBehindPe = tst.pointerEvents;
+              const hitEl = document.elementFromPoint(tr.left + tr.width * 0.5, tr.top + tr.height * 0.5);
+              toggleHitIsTab = Boolean(hitEl && (hitEl === mockTab || mockTab.contains(hitEl)));
+              mockTab.remove();
+              window.__hakimiTheme.syncToggleLayer();
+            }
+            const toggleBottomLayerOk =
+              toggleDomAfterRoot &&
+              toggleBehindWhenCovered &&
+              toggleBehindZ === '0' &&
+              toggleBehindPe === 'none' &&
+              toggleHitIsTab;
+
+            resolve({
+              ok:
+                heroLockedOk &&
+                subPaneSurf === 'pane' &&
+                subChatFlag === '1' &&
+                subPaneHostBf === 'none' &&
+                paneBfOk &&
+                zeroNestedOk &&
+                headersOk &&
+                overviewOk &&
+                toggleBottomLayerOk,
+              mainChatRight: Math.round(subSepRect.left),
+              decorRight: Math.round(decorRect.right),
+              heroRight: Math.round(heroRect.right),
+              subPaneSurf,
+              subChatFlag,
+              subPaneBeforeBf,
+              subCompBeforeBf,
+              subProseBeforeBf,
+              leftHdrSurf,
+              rightHdrSurf,
+              leftHdrBg,
+              rightHdrBg,
+              rightHdrBeforeBf,
+              ovRole,
+              ovAriaModal,
+              ovSurf,
+              ovTooltip,
+              ovDtMs: Number(ovDtMs.toFixed(2)),
+              ovBeforeBf,
+              rootOv0msSurf,
+              rootOvMtSurf,
+              rootOvHealedSurf,
+              rootOvHealedLatest,
+              userOverviewBubbleSurf,
+              rootOvRaceOk,
+              ovInnerSurf,
+              ovInnerBg,
+              ovInnerBorder,
+              ovCustomSurf,
+              ovSwarmSurf,
+              ovHiddenW: ovHiddenRect ? Math.round(ovHiddenRect.width) : null,
+              ovHiddenH: ovHiddenRect ? Math.round(ovHiddenRect.height) : null,
+              ovInnerOk,
+              ovIdempotentOk,
+              ovScanStates,
+              toggleDomAfterRoot,
+              toggleBehindWhenCovered,
+              toggleBehindZ,
+              toggleBehindPe,
+              toggleHitIsTab,
+              toggleBottomLayerOk,
+              isFb,
+            });
           });
         });
       });

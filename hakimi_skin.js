@@ -72,6 +72,10 @@
   let stageEl = null;
   let decorFrameEl = null;
   let starsCanvasEl = null;
+  let toggleEl = null;
+  let toggleLayerRaf = 0;
+  let lastToggleCenterX = -1;
+  let toggleProbeRange = null;
   let lastStarKey = '';
   let currentClarity = 1.0;
   let lastLayout = {
@@ -399,6 +403,7 @@
       }
       lastWinW = winW;
       lastWinH = winH;
+      scheduleToggleLayerSync();
       const now = Date.now();
       const isActiveDrag = (now - lastResizeTs) < 180;
       lastResizeTs = now;
@@ -1481,6 +1486,199 @@
         if (k.getAttribute('data-hk-app-root') !== '1') k.setAttribute('data-hk-app-root', '1');
       }
     }
+    ensureToggleDomOrder(toggleEl || document.getElementById('hakimi-theme-toggle'));
+  }
+
+  /* --------------------------------------------------------------------------
+   * Toggle Pill Bottom-Most Layering & Zero-Obstruction Yield
+   * Keeps #hakimi-theme-toggle immediately after [data-hk-app-root="1"] at
+   * z-index: 1 (natively below every body portal), and sinks it physically
+   * below #root (data-hk-behind="1" -> z-index: 0 / -1, pointer-events: none)
+   * whenever any native button, tab, icon, text, popover or modal overlaps it.
+   * -------------------------------------------------------------------------- */
+  const TOGGLE_OBSTRUCT_SURFACES = new Set([
+    'popover', 'modal', 'modal-backdrop', 'comment', 'prompt', 'queue', 'composer', 'chrome-btn',
+  ]);
+  const TOGGLE_PASS_SURFACES = new Set([
+    'chrome', 'pane', 'pane-inner', 'sidebar', 'sidebar-inner', 'page-header', 'stage', 'fade',
+  ]);
+  const TOGGLE_OBSTRUCT_ROLES = new Set([
+    'dialog', 'alertdialog', 'menu', 'menubar', 'listbox', 'tooltip',
+    'button', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio',
+    'option', 'link', 'checkbox', 'switch', 'radio', 'combobox',
+    'searchbox', 'textbox', 'slider',
+  ]);
+  const TOGGLE_OBSTRUCT_TAGS = new Set([
+    'BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA', 'LABEL', 'SUMMARY', 'IFRAME', 'WEBVIEW',
+  ]);
+
+  function ensureToggleDomOrder(btn) {
+    if (!btn || !document.body) return;
+    const appRoot =
+      document.querySelector('[data-hk-app-root="1"]') ||
+      document.getElementById('root') ||
+      document.getElementById('app');
+    if (appRoot && appRoot.parentElement === document.body) {
+      if (appRoot.nextElementSibling !== btn && document.activeElement !== btn) {
+        appRoot.after(btn);
+      }
+    } else if (!btn.isConnected) {
+      document.body.append(btn);
+    }
+  }
+
+  function isElementObstructingToggle(el, btnRect, vw) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el === document.body || el === document.documentElement) return false;
+    if (HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || (stageEl && stageEl.contains(el))) return false;
+    if (el.hasAttribute('data-hk-app-root') || el.id === 'root' || el.id === 'app') return false;
+
+    const bh = el.getAttribute('data-browser-hole');
+    if (bh !== null && bh !== '' && bh !== 'false') return true;
+
+    const st = getComputedStyle(el);
+    if (!st || st.visibility === 'hidden' || st.display === 'none' || parseFloat(st.opacity) < 0.05) return false;
+
+    const surf = el.getAttribute('data-hk-surface');
+    if (surf && TOGGLE_OBSTRUCT_SURFACES.has(surf)) return true;
+
+    const role = el.getAttribute('role');
+    if (el.getAttribute('aria-modal') === 'true' || (role && TOGGLE_OBSTRUCT_ROLES.has(role))) return true;
+
+    const tag = el.tagName;
+    if (TOGGLE_OBSTRUCT_TAGS.has(tag) || el.isContentEditable || el.getAttribute('contenteditable') === 'true') {
+      return true;
+    }
+
+    const er = el.getBoundingClientRect();
+    if (er.width < 1 || er.height < 1) return false;
+
+    if (el.getAttribute('draggable') === 'true' && er.width <= 420 && er.height <= 80) return true;
+    const ti = el.getAttribute('tabindex');
+    if (ti !== null && ti !== '-1' && er.width <= 420 && er.height <= 80) return true;
+
+    if (surf && TOGGLE_PASS_SURFACES.has(surf)) return false;
+
+    if (st.cursor === 'pointer' && st.pointerEvents !== 'none' && er.width <= Math.min(480, vw * 0.45) && er.height <= 80) {
+      return true;
+    }
+
+    if ((tag === 'SVG' || tag === 'IMG' || tag === 'VIDEO' || tag === 'CANVAS') && er.width <= 120 && er.height <= 64) {
+      return true;
+    }
+    if (er.width <= 52 && er.height <= 52 && er.top <= 64 && el.querySelector && el.querySelector('svg, img')) {
+      return true;
+    }
+
+    // Compact visible tab pill/chip (e.g. active file tab with cursor:default and no ARIA role)
+    if (er.width >= 18 && er.width <= 360 && er.height >= 16 && er.height <= 46 && er.top <= 64) {
+      const hasBg = getBgAlpha(st.backgroundColor) >= 0.04;
+      const hasRadius = (parseFloat(st.borderRadius) || 0) >= 4;
+      const hasTopBorder = hasVisibleBorder(st);
+      const hasAllBorder =
+        hasTopBorder &&
+        parseFloat(st.borderBottomWidth) >= 0.5 &&
+        parseFloat(st.borderLeftWidth) >= 0.5 &&
+        parseFloat(st.borderRightWidth) >= 0.5;
+      if (
+        (hasBg || hasAllBorder || (hasRadius && hasTopBorder)) &&
+        el.querySelectorAll &&
+        el.querySelectorAll('button, [role="tab"], [role="button"]').length <= 1 &&
+        (Boolean(el.querySelector('svg, img')) || Boolean(el.textContent && el.textContent.trim().length > 0))
+      ) {
+        return true;
+      }
+    }
+
+    // Direct rendered text glyphs overlapping #hakimi-theme-toggle (exact Range bounds, no flex-1 whitespace false positives)
+    if (el.childNodes && el.childNodes.length > 0 && typeof document.createRange === 'function') {
+      for (let ci = 0; ci < el.childNodes.length; ci++) {
+        const cn = el.childNodes[ci];
+        if (!cn || cn.nodeType !== 3 || !cn.nodeValue || !/\S/.test(cn.nodeValue)) continue;
+        try {
+          if (!toggleProbeRange) toggleProbeRange = document.createRange();
+          toggleProbeRange.selectNodeContents(cn);
+          const tr = toggleProbeRange.getBoundingClientRect();
+          if (
+            tr.width >= 1 &&
+            tr.height >= 1 &&
+            tr.right >= btnRect.left - 3 &&
+            tr.left <= btnRect.right + 3 &&
+            tr.bottom >= btnRect.top - 3 &&
+            tr.top <= btnRect.bottom + 3
+          ) {
+            return true;
+          }
+        } catch (_) {}
+      }
+    }
+    return false;
+  }
+
+  function syncToggleLayer() {
+    const btn = toggleEl && toggleEl.isConnected ? toggleEl : document.getElementById('hakimi-theme-toggle');
+    if (!btn || typeof document.elementsFromPoint !== 'function') return false;
+    toggleEl = btn;
+    const r = btn.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return false;
+    const vw = window.innerWidth || 1920;
+    const vh = window.innerHeight || 1080;
+    const cx = r.left + r.width * 0.5;
+    const cy = r.top + r.height * 0.5;
+    lastToggleCenterX = cx;
+
+    const clampX = (x) => Math.max(1, Math.min(vw - 2, x));
+    const clampY = (y) => Math.max(1, Math.min(vh - 2, y));
+    const probes = [
+      [cx, cy],
+      [r.left + 2, cy],
+      [r.right - 2, cy],
+      [r.left + r.width * 0.25, cy],
+      [r.left + r.width * 0.75, cy],
+      [r.left - 2, r.top + 3],
+      [r.right + 2, r.top + 3],
+      [cx, r.top + 2],
+      [cx, r.bottom - 2],
+      [r.left + r.width * 0.16, r.top + 5],
+      [r.left + r.width * 0.38, r.bottom - 5],
+      [r.left + r.width * 0.62, r.top + 5],
+      [r.left + r.width * 0.84, r.bottom - 5],
+    ];
+
+    const checked = new Set();
+    let obstructed = false;
+    for (let pi = 0; pi < probes.length && !obstructed; pi++) {
+      const px = clampX(probes[pi][0]);
+      const py = clampY(probes[pi][1]);
+      let stack = null;
+      try { stack = document.elementsFromPoint(px, py); } catch (_) { stack = null; }
+      if (!stack || stack.length === 0) continue;
+      for (let si = 0; si < stack.length; si++) {
+        const el = stack[si];
+        if (!el || el === btn || checked.has(el)) continue;
+        checked.add(el);
+        if (isElementObstructingToggle(el, r, vw)) {
+          obstructed = true;
+          break;
+        }
+      }
+    }
+
+    if (obstructed) setAttrIfChanged(btn, 'data-hk-behind', '1');
+    else removeAttrIfPresent(btn, 'data-hk-behind');
+    return obstructed;
+  }
+
+  function scheduleToggleLayerSync() {
+    if (toggleLayerRaf) return;
+    if (typeof requestAnimationFrame !== 'function') {
+      syncToggleLayer();
+      return;
+    }
+    toggleLayerRaf = requestAnimationFrame(() => {
+      toggleLayerRaf = 0;
+      syncToggleLayer();
+    });
   }
 
   function scheduleProseFrostSync() {
@@ -1701,19 +1899,82 @@
     const txt = el.textContent;
     const hasOverview = txt.includes('概览') || /overview/i.test(txt);
     if (!hasOverview) return false;
-    return txt.includes('审查') || /review/i.test(txt) || txt.includes('插件') || /plugins?/i.test(txt);
+    if (txt.includes('审查') || /review/i.test(txt) || txt.includes('插件') || /plugins?/i.test(txt)) {
+      return true;
+    }
+    let auxHits = 0;
+    if (txt.includes('文件') || /\bfiles?\b/i.test(txt)) auxHits++;
+    if (txt.includes('终端') || /\bterminal\b/i.test(txt)) auxHits++;
+    if (txt.includes('浏览器') || /\bbrowser\b/i.test(txt)) auxHits++;
+    return auxHits >= 2;
   }
 
-  function isCompactOverviewSurface(el, st, rect) {
+  function hasElevatedPositionedAncestor(el) {
+    let cur = el ? el.parentElement : null;
+    for (let d = 0; d < 6 && cur && cur !== document.body; d++, cur = cur.parentElement) {
+      const isAppRoot = cur.hasAttribute('data-hk-app-root') || cur.id === 'root' || cur.id === 'app';
+      const cst = getComputedStyle(cur);
+      if (cst.position === 'fixed') return true;
+      if (cst.position === 'absolute') {
+        const z = parseInt(cst.zIndex, 10);
+        if (Number.isFinite(z) && z > 0) return true;
+        if (cur.parentElement && getComputedStyle(cur.parentElement).pointerEvents === 'none') return true;
+      }
+      if (isAppRoot) break;
+    }
+    return false;
+  }
+
+  function isCompactOverviewSurface(el, st, rect, allowZeroOpacity) {
     if (!el || el.nodeType !== 1 || !rect) return false;
     if (HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || (stageEl && stageEl.contains(el))) return false;
     if (el.hasAttribute('data-hk-app-root') || el.id === 'root' || el.id === 'app') return false;
+    if (layoutAnchors.mainChatColEl && (el === layoutAnchors.mainChatColEl || el.contains(layoutAnchors.mainChatColEl))) {
+      return false;
+    }
+    if (el.matches && el.matches('[data-role="user"], [data-message-author="user"], [data-role="assistant"], [data-message-author="assistant"], article, [class*="prose"], [class*="markdown"]')) {
+      return false;
+    }
     if (rect.width < 160 || rect.width > 680 || rect.height < 120 || rect.height > 760) return false;
-    if (el.getAttribute('data-hk-surface') === 'stage') return false;
+    const selfSurf = el.getAttribute('data-hk-surface');
+    if (
+      MODAL_SURFACES.has(selfSurf) ||
+      selfSurf === 'popover-inner' ||
+      selfSurf === 'pane' ||
+      selfSurf === 'sidebar' ||
+      selfSurf === 'ai-prose' ||
+      selfSurf === 'prompt' ||
+      selfSurf === 'queue' ||
+      selfSurf === 'queue-inner' ||
+      selfSurf === 'composer' ||
+      selfSurf === 'comment' ||
+      selfSurf === 'comment-inner' ||
+      selfSurf === 'chrome' ||
+      selfSurf === 'page-header' ||
+      selfSurf === 'code'
+    ) {
+      return false;
+    }
     if (!st) st = getComputedStyle(el);
-    if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return false;
-    if (el.closest('[data-hk-surface="pane"], [data-hk-surface="sidebar"], [data-hk-surface="ai-prose"], [data-hk-surface="card"], [data-hk-surface="prompt"]')) return false;
-    if (!parseDarkOpaqueBg(st.backgroundColor) && !hasVisibleBorder(st)) return false;
+    if (st.display === 'none' || st.visibility === 'hidden' || (!allowZeroOpacity && parseFloat(st.opacity) === 0)) return false;
+    // Check ancestors (NOT self) so a floating Overview card mistakenly tagged `stage`/`bubble`/`card` can still self-heal.
+    if (
+      el.parentElement &&
+      el.parentElement.closest &&
+      el.parentElement.closest('[data-hk-surface="popover"], [data-hk-surface="pane"], [data-hk-surface="sidebar"], [data-hk-surface="ai-prose"], [data-hk-surface="card"], [data-hk-surface="bubble"], [data-hk-surface="prompt"]')
+    ) {
+      return false;
+    }
+    if (hasChatComposerDescendant(el)) return false;
+    const isFloatingContext =
+      st.position === 'fixed' ||
+      st.position === 'absolute' ||
+      isInsideOverlay(el) ||
+      hasFloatingPortalAncestor(el) ||
+      hasElevatedPositionedAncestor(el);
+    if (!isFloatingContext) return false;
+    const hasStageBoxHint = selfSurf === 'stage' && (hasVisibleBorder(st) || (parseFloat(st.borderRadius) || 0) >= 6);
+    if (selfSurf !== 'popover' && !hasStageBoxHint && !parseDarkOpaqueBg(st.backgroundColor) && !hasVisibleBorder(st)) return false;
     return hasOverviewContent(el);
   }
 
@@ -1890,6 +2151,11 @@
     const rows = collectPopoverRows(el, pr);
     if (rows.length < 2) return;
 
+    const isOverviewActionPanel = Boolean(
+      (el.classList && el.classList.contains('animate-overview-panel')) ||
+      hasOverviewContent(el)
+    );
+
     const meta = [];
     const globalSvgSigCounts = new Map();
     const rightSvgSigCounts = new Map();
@@ -1897,7 +2163,9 @@
     let hasAnyDataActive = false;
     let hasAnyCheckSvg = false;
     let lightWeightCount = 0;
+    let boldWeightCount = 0;
     let dimLumCount = 0;
+    let brightLumCount = 0;
 
     for (let i = 0; i < rows.length; i++) {
       const svgs = rows[i].node.querySelectorAll('svg');
@@ -1982,7 +2250,11 @@
         }
       }
       if (maxWeight <= 500) lightWeightCount++;
-      if (nativeLum !== undefined && nativeLum <= 205) dimLumCount++;
+      else if (maxWeight >= 600) boldWeightCount++;
+      if (nativeLum !== undefined) {
+        if (nativeLum <= 205) dimLumCount++;
+        else if (nativeLum >= 225) brightLumCount++;
+      }
 
       meta.push({
         node,
@@ -1998,7 +2270,7 @@
     }
 
     // Fallback SVG checkmark inference: if >= 2 siblings share chevron/right icon and 1 row has a unique non-chevron right SVG
-    if (!hasAnyStrongExplicit && !hasAnyCheckSvg) {
+    if (!isOverviewActionPanel && !hasAnyStrongExplicit && !hasAnyCheckSvg) {
       const hasSharedSiblingIcon = Array.from(rightSvgSigCounts.values()).some((cnt) => cnt >= 2);
       if (hasSharedSiblingIcon) {
         for (let i = 0; i < meta.length; i++) {
@@ -2016,15 +2288,24 @@
       }
     }
 
-    let hasAnyWeightHighlight = false;
-    if (!hasAnyStrongExplicit && !hasAnyCheckSvg && lightWeightCount >= 2) {
-      for (let i = 0; i < meta.length; i++) {
-        if (meta[i].maxWeight >= 600) {
-          hasAnyWeightHighlight = true;
-          break;
-        }
-      }
-    }
+    // Heuristic weight / luminance selection only applies to single-select lists
+    // (exactly 1 highlighted row among >= 2 muted/regular siblings) and NEVER to
+    // multi-section action drawers such as Overview (where 5+ action buttons are bright
+    // alongside 2+ muted section toggles like 子智能体 / 后台任务).
+    const hasAnyWeightHighlight =
+      !isOverviewActionPanel &&
+      !hasAnyStrongExplicit &&
+      !hasAnyCheckSvg &&
+      lightWeightCount >= 2 &&
+      boldWeightCount === 1;
+    const hasAnyLumHighlight =
+      !isOverviewActionPanel &&
+      !hasAnyStrongExplicit &&
+      !hasAnyCheckSvg &&
+      !hasAnyDataActive &&
+      !hasAnyWeightHighlight &&
+      dimLumCount >= 2 &&
+      brightLumCount === 1;
 
     for (let i = 0; i < meta.length; i++) {
       const m = meta[i];
@@ -2033,12 +2314,12 @@
         isSelected = m.strongExplicitSel;
       } else if (hasAnyCheckSvg) {
         isSelected = Boolean(m.checkSvg);
-      } else if (hasAnyDataActive) {
+      } else if (!isOverviewActionPanel && hasAnyDataActive) {
         isSelected = m.dataActiveSel;
       } else if (hasAnyWeightHighlight) {
         isSelected = m.maxWeight >= 600;
-      } else if (dimLumCount >= 2 && m.nativeLum >= 225) {
-        isSelected = true;
+      } else if (hasAnyLumHighlight) {
+        isSelected = m.nativeLum >= 225;
       }
 
       if (
@@ -2065,7 +2346,31 @@
 
   function stampPopoverSurface(el, st, rect) {
     setAttrIfChanged(el, 'data-hk-surface', 'popover');
+    removeAttrIfPresent(el, 'data-hk-latest');
+    removeAttrIfPresent(el, 'data-hk-pad');
+    removeAttrIfPresent(el, 'data-hk-frost');
+    removeAttrIfPresent(el, 'data-hk-prose-mega');
+    knownRightPaneEls.delete(el);
+    clearMiss(el);
     ensurePositionedForBefore(el, st || getComputedStyle(el));
+    const staleInner = el.querySelectorAll(
+      '[data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="card"], [data-hk-surface="stage"]'
+    );
+    for (let i = 0; i < staleInner.length; i++) {
+      const sub = staleInner[i];
+      const ownerPop = sub.closest('[data-hk-surface="popover"]');
+      if (ownerPop && ownerPop !== el) continue;
+      removeAttrIfPresent(sub, 'data-hk-surface');
+      removeAttrIfPresent(sub, 'data-hk-frost');
+      removeAttrIfPresent(sub, 'data-hk-prose-mega');
+      removeAttrIfPresent(sub, 'data-hk-pad');
+      removeAttrIfPresent(sub, 'data-hk-pos-rel');
+      removeAttrIfPresent(sub, 'data-hk-z0');
+      removeAttrIfPresent(sub, 'data-hk-latest');
+      clearMiss(sub);
+      visibleProseSet.delete(sub);
+      if (proseIO) { try { proseIO.unobserve(sub); } catch (_) {} }
+    }
     tagPopoverInner(el, rect);
     tagPopoverItems(el, rect);
   }
@@ -2112,6 +2417,12 @@
     if (el.matches && el.matches('button, a, input, textarea, select, pre, code')) return false;
     if (isCodeBlockLike(el)) return false;
 
+    const vw = window.innerWidth || 1920;
+    const vh = window.innerHeight || 1080;
+    // Semantic Overview fallback BEFORE bubble/card early-return so a floating 概览/Overview
+    // panel that was ever misclassified as bubble/card still recovers to popover cleanly.
+    if (isCompactOverviewSurface(el, st, rect)) return true;
+
     const selfSurf = el.getAttribute('data-hk-surface');
     if (
       MODAL_SURFACES.has(selfSurf) ||
@@ -2132,11 +2443,6 @@
       return false;
     }
 
-    const vw = window.innerWidth || 1920;
-    const vh = window.innerHeight || 1080;
-    // Semantic Overview fallback: a compact floating 概览/Overview panel must ALWAYS be a popover,
-    // even when it is role="dialog" aria-modal="true" or contains hidden 0x0 helper textareas.
-    if (isCompactOverviewSurface(el, st, rect)) return true;
     if (isFullscreenModal(el, vw, vh)) return false;
     if (isTransparentClickAwayBackdrop(el, st, rect, vw, vh)) return false;
     if (el.closest('[data-hk-surface="composer"], [data-hk-surface="comment"], [data-hk-surface="queue"], [data-hk-surface="prompt"], [data-hk-surface="chrome"], [data-hk-surface="code"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"]')) {
@@ -2195,6 +2501,11 @@
     if (fc && fc.nodeType === 1) {
       const fst = getComputedStyle(fc);
       if (fst.position === 'fixed' || fst.position === 'absolute') return true;
+      const gc = fc.firstElementChild;
+      if (gc && gc.nodeType === 1) {
+        const gst = getComputedStyle(gc);
+        if (gst.position === 'fixed' || gst.position === 'absolute') return true;
+      }
     }
     return false;
   }
@@ -3283,10 +3594,13 @@
       const st = getComputedStyle(el);
       const rect = el.getBoundingClientRect();
       if (isTransparentClickAwayBackdrop(el, st, rect, vw, vh)) continue;
-      const overviewLike = isCompactOverviewSurface(el, st, rect);
+      const overviewLike = isCompactOverviewSurface(el, st, rect, true);
       const inOverlay = isInsideOverlay(el);
       const floatingHover = isFloatingHoverCardOrTooltip(el, st, rect, lastLayout.sidebarRight || 0);
-      if (!inOverlay && !floatingHover && !overviewLike) continue;
+      if (!inOverlay && !floatingHover && !overviewLike) {
+        if (rect.width === 0 || rect.height === 0) sawUnmeasured = true;
+        continue;
+      }
 
       const hasPopoverAncestor = Boolean(el.parentElement && el.parentElement.closest('[data-hk-surface="popover"]'));
       const floatingSub = isFloatingSubmenu(el, st, rect);
@@ -3353,6 +3667,13 @@
   const PROMPT_SEMANTIC_RE = /是否允许|仅本次允许|始终允许|当前对话中允许|告诉智能体|选择一个或多个选项|其他回答|其他（请写出你的答案）|请写出你的答案|允许本次下载|权限审批|Allow read access|Allow write access|Allow the browser agent|Yes,\s*allow|always allow|tell the agent|Select one or more options|Other answer|Other\s*\(write your own\)|Write your own|Type your own|Permission approval/i;
   const PROMPT_POS_BTN_RE = /^(提交|允许|运行|确认|submit|allow|run|confirm)(?:\s|$)/i;
   const PROMPT_NEG_BTN_RE = /^(跳过|拒绝|取消|skip|deny|reject|cancel)(?:\s|$)/i;
+  const TAKEOVER_PROMPT_SEL = '.agy-takeover-frame, .agy-takeover-card';
+
+  function isTakeoverPromptEl(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.matches && el.matches(TAKEOVER_PROMPT_SEL)) return true;
+    return Boolean(el.closest && el.closest(TAKEOVER_PROMPT_SEL));
+  }
 
   function normalizeBtnLabel(el) {
     return (el && el.textContent ? el.textContent : '')
@@ -4105,7 +4426,7 @@
       const pEl = promptRoots[i];
       const pst = getComputedStyle(pEl);
       // Prevent nested glass on descendants (e.g. option 4 textarea wrapper previously tagged composer)
-      const innerTagged = pEl.querySelectorAll('[data-hk-surface="composer"], [data-hk-surface="card"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"]');
+      const innerTagged = pEl.querySelectorAll('[data-hk-surface="composer"], [data-hk-surface="card"], [data-hk-surface="ai-prose"], [data-hk-surface="bubble"], [data-hk-surface="stage"]');
       for (let j = 0; j < innerTagged.length; j++) {
         const sub = innerTagged[j];
         removeAttrIfPresent(sub, 'data-hk-surface');
@@ -4393,6 +4714,7 @@
 
   function hasChatComposerDescendant(el) {
     if (!el || el.nodeType !== 1 || !el.querySelector) return false;
+    if (isTakeoverPromptEl(el)) return false;
     if (el.querySelector('[data-hk-surface="composer"], [data-hk-surface="queue"], [data-hk-surface="prompt"]')) {
       return true;
     }
@@ -4400,7 +4722,7 @@
     for (let i = 0; i < rawInputs.length; i++) {
       const inp = rawInputs[i];
       if (isCodeEditorInput(inp)) continue;
-      if (inp.closest && inp.closest('[data-hk-surface="comment"], [data-hk-surface="popover"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"], [data-testid="builtin-browser-pane"]')) {
+      if (inp.closest && inp.closest('[data-hk-surface="comment"], [data-hk-surface="popover"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"], [data-testid="builtin-browser-pane"], [data-hk-surface="prompt"], ' + TAKEOVER_PROMPT_SEL)) {
         continue;
       }
       return true;
@@ -4681,6 +5003,7 @@
   function isRightPaneCandidate(el, vw, vh) {
     if (!el || !el.isConnected) return false;
     if (el.getAttribute('data-hk-app-root') === '1') return false;
+    if (isTakeoverPromptEl(el)) return false;
     const sidebarEl = layoutAnchors.sidebarEl;
     if (el === sidebarEl || (sidebarEl && sidebarEl.contains(el))) return false;
     if (isCenterChatContainer(el)) return false;
@@ -5020,6 +5343,7 @@
       if (!el || el.nodeType !== 1 || !el.isConnected) return null;
       if (HK_OWN_IDS.has(el.id) || el.id === 'stability-result' || stageEl.contains(el)) return null;
       if (el.getAttribute('data-hk-app-root') === '1' || el.id === 'root' || el.id === 'app') return null;
+      if (isTakeoverPromptEl(el)) return null;
       if (
         isInsideOverlay(el) ||
         hasFloatingPortalAncestor(el) ||
@@ -5065,6 +5389,7 @@
 
       const r = el.getBoundingClientRect();
       if (r.height < vh * 0.40) return null;
+      if (isCompactOverviewSurface(el, st, r, true)) return null;
 
       const isKnown = knownRightPaneEls.has(el);
       // Direct document.body fixed overlays lacking explicit panel/known identity are floating popovers/drawers, not panes.
@@ -5551,6 +5876,7 @@
     decorFrameEl.style.setProperty('--hk-right-open-p', String(nextRightOpenP));
     if (rightOpen) setAttrIfChanged(stageEl, 'data-hk-right-open', '1');
     else removeAttrIfPresent(stageEl, 'data-hk-right-open');
+    syncToggleLayer();
     return true;
   }
 
@@ -5988,7 +6314,7 @@
         }
         // Note: NEVER use isInsideOverlay(inp) here — Antigravity's chat composer
         // [contenteditable="true"] carries role="combobox" for @ / autocomplete!
-        if (inp.closest && inp.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="menubar"], [role="listbox"], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal], [data-hk-surface="prompt"], [data-hk-surface="sidebar"], [data-hk-surface="popover"], [data-hk-surface="comment"], [data-hk-surface="page-header"], [data-testid="builtin-browser-pane"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"]')) continue;
+        if (inp.closest && inp.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="menubar"], [role="listbox"], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal], [data-hk-surface="prompt"], [data-hk-surface="sidebar"], [data-hk-surface="popover"], [data-hk-surface="comment"], [data-hk-surface="page-header"], [data-testid="builtin-browser-pane"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"], ' + TAKEOVER_PROMPT_SEL)) continue;
         const ir = inp.getBoundingClientRect();
         if (ir.width < 30 || ir.height < 16) continue;
         let cur = inp.parentElement;
@@ -6053,6 +6379,25 @@
         const rect = el.getBoundingClientRect();
         if (rect.width < 18 || rect.height < 8) continue;
         const st = getComputedStyle(el);
+        const isPositionedFloat = st.position === 'fixed' || st.position === 'absolute';
+
+        // Floating Overview / hover popovers mounted inside #root must be promoted to
+        // popover immediately at 0ms instead of ever being hijacked as chat stage/bubble.
+        if (isCompactOverviewSurface(el, st, rect, true)) {
+          const hasPopAnc = Boolean(el.parentElement && el.parentElement.closest('[data-hk-surface="popover"]'));
+          if (!isPortalWrapperOnly(el) && (!hasPopAnc || isFloatingSubmenu(el, st, rect))) {
+            stampPopoverSurface(el, st, rect);
+          }
+          continue;
+        }
+        if (isFloatingHoverCardOrTooltip(el, st, rect, sidebarRight)) {
+          const hasPopAnc = Boolean(el.parentElement && el.parentElement.closest('[data-hk-surface="popover"]'));
+          if (!isPortalWrapperOnly(el) && (!hasPopAnc || isFloatingSubmenu(el, st, rect))) {
+            stampPopoverSurface(el, st, rect);
+            if (shouldStampTooltipFlag(el, rect)) setAttrIfChanged(el, 'data-hk-tooltip', '1');
+          }
+          continue;
+        }
 
         // Explicit code blocks: protect before stage/bubble
         if (isCodeBlockLike(el) && rect.width >= 80 && rect.height >= 24) {
@@ -6080,18 +6425,36 @@
         const hasInputOrFrame = containsComposer || Boolean(el.querySelector('iframe, webview'));
         const multiMsg = containsMultipleMessageGroups(el);
 
+        const isMainChatShell = Boolean(
+          layoutAnchors.mainChatColEl &&
+          (el === layoutAnchors.mainChatColEl || el.contains(layoutAnchors.mainChatColEl))
+        );
+        const isFloatingStageExclude =
+          !containsComposer &&
+          !isMainChatShell &&
+          rect.width <= 680 &&
+          rect.height <= 760 &&
+          (
+            isPositionedFloat ||
+            hasFloatingPortalAncestor(el) ||
+            hasElevatedPositionedAncestor(el)
+          );
+
         const isLargeChatContainer =
           !isExplicitUser &&
+          !isFloatingStageExclude &&
           rect.height >= vh * 0.45 &&
           rect.width >= Math.max(260, chatWidth * 0.6);
         const isFeedOrComposerWrapper =
           !isExplicitUser &&
+          !isFloatingStageExclude &&
           (
             (containsComposer && rect.width >= 200 && rect.height >= 48) ||
             (multiMsg && rect.width >= 240 && rect.height >= 120)
           );
         const isDarkGradientDock =
           !isExplicitUser &&
+          !isFloatingStageExclude &&
           hasDarkFadeBg &&
           containsComposer &&
           rect.width >= Math.max(240, chatWidth * 0.45) &&
@@ -6105,7 +6468,7 @@
 
         if (!isDarkBg) continue;
 
-        const insideProtected = Boolean(el.closest('[data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="comment"], [data-hk-surface="queue"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"]'));
+        const insideProtected = Boolean(el.closest('[data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="comment"], [data-hk-surface="queue"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"], [data-hk-surface="popover"]'));
         const looksLikeUserBubble = isExplicitUser || (
           inChatColumn &&
           rad >= 12 &&
@@ -6123,6 +6486,7 @@
           !insideProtected &&
           !hasInputOrFrame &&
           !isScrollableY(st) &&
+          (isExplicitUser || !isPositionedFloat) &&
           rad >= 8 &&
           rect.width >= 44 &&
           rect.width <= Math.min(960, chatWidth * 0.94) &&
@@ -6229,6 +6593,7 @@
           : { left: chatLeft, right: chatRight, width: chatWidth };
         const lr = leaf.getBoundingClientRect();
         if (lr.width < 60 || lr.height < 12 || lr.left < bounds.left - 8 || lr.right > bounds.right + 8) continue;
+        if (lr.top < 64 && leaf.closest('[class*="titlebar"]')) continue;
 
         let candidate = leaf;
         let cur = leaf.parentElement;
@@ -6277,7 +6642,7 @@
   function collectOverlayRoots() {
     const roots = new Set();
     if (!document.body) return roots;
-    const matched = document.body.querySelectorAll(OVERLAY_FAST_SEL);
+    const matched = document.body.querySelectorAll(OVERLAY_FAST_SEL + ', [data-hk-surface="popover"]');
     for (let i = 0; i < matched.length; i++) {
       const m = matched[i];
       if (HK_OWN_IDS.has(m.id) || (stageEl && stageEl.contains(m))) continue;
@@ -6513,7 +6878,7 @@
       }
       // Note: NEVER use isInsideOverlay(inp) here — Antigravity's chat composer
       // [contenteditable="true"] carries role="combobox" for @ / autocomplete!
-      if (inp.closest && inp.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="menubar"], [role="listbox"], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal], [data-hk-surface="prompt"], [data-hk-surface="page-header"], [data-testid="builtin-browser-pane"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"], [data-hk-surface="popover"], [data-hk-surface="comment"]')) continue;
+      if (inp.closest && inp.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="menubar"], [role="listbox"], [data-radix-popper-content-wrapper], [data-radix-portal], [data-floating-ui-portal], [data-hk-surface="prompt"], [data-hk-surface="page-header"], [data-testid="builtin-browser-pane"], [data-hk-surface="modal"], [data-hk-surface="modal-backdrop"], [data-hk-surface="popover"], [data-hk-surface="comment"], ' + TAKEOVER_PROMPT_SEL)) continue;
       const ir = inp.getBoundingClientRect();
       if (ir.width < 30 || ir.height < 16) continue;
       let cur = inp.parentElement;
@@ -6650,6 +7015,7 @@
       if (
         MODAL_SURFACES.has(curSurf) ||
         curSurf === 'composer' || curSurf === 'comment' || curSurf === 'comment-inner' || curSurf === 'chrome' || curSurf === 'sidebar' ||
+        curSurf === 'popover' || curSurf === 'popover-inner' ||
         curSurf === 'stage' || curSurf === 'ai-prose' || curSurf === 'bubble' ||
         curSurf === 'card' || curSurf === 'prompt'
       ) continue;
@@ -6665,6 +7031,7 @@
 
       if (rect.width < 180 || rect.height < vh * 0.40) continue;
       if (rect.left >= vw - 160) continue;
+      if (isTakeoverPromptEl(el)) continue;
       if (mainComposerEl && (el === mainComposerEl || el.contains(mainComposerEl))) continue;
 
       const touchesSidebar = sidebarRight > 0 && rect.left <= sidebarRight + 40;
@@ -6687,8 +7054,9 @@
 
       const st = getComputedStyle(el);
       // NEVER classify a pointer-events:none overlay layer (such as Antigravity's z-20
-      // inset-0 pointer-events-none floating portal container) as a right pane!
+      // inset-0 pointer-events-none floating portal container) or compact Overview popover as a right pane!
       if (st.pointerEvents === 'none') continue;
+      if (isCompactOverviewSurface(el, st, rect, true)) continue;
 
       const hasEmbeddedFrame = Boolean(el.querySelector('iframe, webview'));
       const hasSecondaryComposer = Boolean(el.querySelector('[data-hk-surface="composer"]'));
@@ -6734,8 +7102,16 @@
           rightPanes.push({ el, rect, hasEmbeddedFrame });
         }
       } else if (isMidRightColumn) {
-        // Middle-right subagent / side-chat column sitting between Main Chat and far-right aux list
+        // Middle-right subagent / side-chat column sitting between Main Chat and far-right aux list.
+        // Narrow geometry guard: never misclassify a centered chat card (e.g. tall takeover/approval
+        // prompt horizontally overlapping mainAnchorRect above the composer) as a split right pane.
+        const overlapsMainAnchorX = Boolean(
+          mainAnchorRect &&
+          rect.left < mainAnchorRect.right - 20 &&
+          rect.right > mainAnchorRect.left + 20
+        );
         const isSplitSubagentPanel =
+          (!overlapsMainAnchorX || isPanelAttr || nearSeparator) &&
           (isPanelAttr || hasVisibleLeftBorder || nearSeparator || hasSecondaryComposer || rightOfMainComposer) &&
           (isPanelAttr || nearSeparator || hasSecondaryComposer || hasVisibleLeftBorder || parseDarkOpaqueBg(st.backgroundColor) || parseSubtleDarkBg(st.backgroundColor));
         if (isSplitSubagentPanel && (nearSeparator || isPanelAttr || hasSecondaryComposer || rightOfMainComposer)) {
@@ -7010,7 +7386,7 @@
       if (inSidebar && !isFloatingOutOfSidebar) continue;
 
       // Overlay floating popovers / dropdown menus / tooltips + plain-DOM floating hover cards -> ::before frosted glass
-      const overviewLike = isCompactOverviewSurface(el, st, rect);
+      const overviewLike = isCompactOverviewSurface(el, st, rect, true);
       const inOverlay = isOverlayFast(el);
       const floatingHover = isFloatingHoverCardOrTooltip(el, st, rect, sidebarRight);
       if (inOverlay || floatingHover || overviewLike) {
@@ -7021,6 +7397,8 @@
         if (allowPopover && isTooltip && rect.width >= 60 && rect.height >= 24) {
           stampPopoverSurface(el, st, rect);
           setAttrIfChanged(el, 'data-hk-tooltip', '1');
+        } else if (allowPopover && overviewLike) {
+          stampPopoverSurface(el, st, rect);
         } else if (allowPopover && floatingHover) {
           stampPopoverSurface(el, st, rect);
           if (shouldStampTooltipFlag(el, rect)) setAttrIfChanged(el, 'data-hk-tooltip', '1');
@@ -7192,7 +7570,24 @@
       if (inRightPane && !inRightChatPane) continue;
 
       // (a) Large-container / composer-ancestor / multi-message rule FIRST -> ALWAYS stage (transparent!)
-      //     regardless of border-radius or border so large rounded chat panels NEVER hide the background!
+      //     regardless of border-radius or border so large rounded chat panels NEVER hide the background,
+      //     while compact floating overlays / Overview cards are NEVER hijacked into stage!
+      const isPositionedFloat = st.position === 'fixed' || st.position === 'absolute';
+      const containsComposer = hasChatComposerDescendant(el);
+      const isMainChatShell = Boolean(
+        layoutAnchors.mainChatColEl &&
+        (el === layoutAnchors.mainChatColEl || el.contains(layoutAnchors.mainChatColEl))
+      );
+      const isFloatingStageExclude =
+        !containsComposer &&
+        !isMainChatShell &&
+        rect.width <= 680 &&
+        rect.height <= 760 &&
+        (
+          isPositionedFloat ||
+          hasFloatingPortalAncestor(el) ||
+          hasElevatedPositionedAncestor(el)
+        );
       const effectiveChatW =
         inRightChatPane && rightPaneAnc.getAttribute('data-hk-pane-max') === '1'
           ? Math.max(chatWidth, vw - chatLeft)
@@ -7201,6 +7596,7 @@
       const isLargeChatContainer =
         !codeLike &&
         !isExplicitUser &&
+        !isFloatingStageExclude &&
         rect.height >= vh * 0.45 &&
         rect.width >= Math.max(260, effectiveChatW * 0.6);
       if (isLargeChatContainer) {
@@ -7209,11 +7605,11 @@
         continue;
       }
 
-      const containsComposer = hasChatComposerDescendant(el);
-      const multiMsg = !codeLike && !isExplicitUser && rect.width >= 240 && rect.height >= 120 && containsMultipleMessageGroups(el);
+      const multiMsg = !codeLike && !isExplicitUser && !isFloatingStageExclude && rect.width >= 240 && rect.height >= 120 && containsMultipleMessageGroups(el);
       const isFeedOrComposerWrapper =
         !codeLike &&
         !isExplicitUser &&
+        !isFloatingStageExclude &&
         (
           (containsComposer && rect.width >= 200 && rect.height >= 48) ||
           multiMsg
@@ -7226,11 +7622,12 @@
       }
 
       // (b) Capped User Bubbles & In-flow Cards (tall code blocks already handled above by isCodeBlockLike)
-      const insideProtected = Boolean(el.closest('[data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="comment"], [data-hk-surface="queue"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"]'));
+      const insideProtected = Boolean(el.closest('[data-hk-surface="code"], [data-hk-surface="composer"], [data-hk-surface="comment"], [data-hk-surface="queue"], [data-hk-surface="prompt"], [data-hk-surface="ai-prose"], [data-hk-surface="popover"]'));
       const basicBubbleOrCardShape =
         !insideProtected &&
         !containsComposer &&
         !isScrollableY(st) &&
+        (isExplicitUser || !isPositionedFloat) &&
         rad >= 8 &&
         rect.width >= 44 &&
         rect.width <= Math.min(960, effectiveChatW * 0.94);
@@ -7330,6 +7727,7 @@
       const st = getComputedStyle(el);
       if (isScrollableY(st)) return false;
       const r = el.getBoundingClientRect();
+      if (r.top < topChromeBottom + 24 && el.closest && el.closest('[class*="titlebar"]')) return false;
       const bounds = getProseBounds(el);
       const padTol = (allowPadTolerance && el.getAttribute('data-hk-pad') === '1') ? 28 : 8;
       if (r.width < 60 || r.height < 16) return false;
@@ -7415,6 +7813,7 @@
       const bounds = getProseBounds(leaf);
       const lr = leaf.getBoundingClientRect();
       if (lr.width < 60 || lr.height < 12 || lr.left < bounds.left - 8 || lr.right > bounds.right + 8) continue;
+      if (lr.top < topChromeBottom + 24 && leaf.closest('[class*="titlebar"]')) continue;
 
       // Climb to the compact message/prose block wrapper without crossing scroll containers or multi-turn feeds
       let candidate = leaf;
@@ -7525,6 +7924,7 @@
 
     renderCrispStarfield(stageW, stageH);
     syncBrowserHoleCutouts();
+    syncToggleLayer();
     broadcastThemeState();
   }
 
@@ -7749,6 +8149,16 @@
     const dfRect = decorFrameEl ? decorFrameEl.getBoundingClientRect() : null;
     const heroEl = stageEl ? stageEl.querySelector('.hk-hero-unit') : null;
     const hrRect = heroEl ? heroEl.getBoundingClientRect() : null;
+    const tBtn = toggleEl && toggleEl.isConnected ? toggleEl : document.getElementById('hakimi-theme-toggle');
+    const tRect = tBtn ? tBtn.getBoundingClientRect() : null;
+    const toggleDiag = tBtn
+      ? {
+          behind: tBtn.getAttribute('data-hk-behind') === '1',
+          zIndex: getComputedStyle(tBtn).zIndex,
+          pointerEvents: getComputedStyle(tBtn).pointerEvents,
+          rect: tRect ? [Math.round(tRect.left), Math.round(tRect.top), Math.round(tRect.width), Math.round(tRect.height)] : null,
+        }
+      : null;
     const sidebarActive = Array.from(document.querySelectorAll('[data-hk-surface="sidebar-active"]')).map((el) => {
       const r = el.getBoundingClientRect();
       return {
@@ -7780,6 +8190,7 @@
       rightPaneLeft: lastLayout.rightPaneLeft,
       rightOpen: Boolean(lastLayout.rightOpen),
       separatorRightX: lastLayout.separatorRightX ?? null,
+      toggle: toggleDiag,
       sidebarActive,
       floatingOverlays,
       overviewMatches,
@@ -7858,6 +8269,7 @@
       leavePaneAnim(false);
       clearBrowserHoleCutouts();
     }
+    scheduleToggleLayerSync();
   }
 
   function mount() {
@@ -7916,8 +8328,22 @@
     const btn = document.createElement('button');
     btn.id = 'hakimi-theme-toggle';
     btn.type = 'button';
-    btn.title = '左键切换哈基米星轨皮肤 v1.2；右键或 Shift+左键切换清晰度；中键或 Alt+Shift+P 切换轻量流畅模式；Ctrl+Alt+Shift+H 复制诊断信息';
+    btn.title = '左键或 Alt+Shift+H 切换哈基米星轨皮肤 v1.2；右键或 Shift+左键切换清晰度；中键或 Alt+Shift+P 切换轻量流畅模式；Ctrl+Alt+Shift+H 复制诊断信息（有按钮/标签重叠时自动沉底避让）';
+    btn.addEventListener('pointerenter', () => {
+      syncToggleLayer();
+    }, { passive: true });
+    btn.addEventListener('pointerdown', (ev) => {
+      if (btn.getAttribute('data-hk-behind') === '1' || syncToggleLayer()) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+    }, true);
     btn.addEventListener('click', (ev) => {
+      if (btn.getAttribute('data-hk-behind') === '1' || syncToggleLayer()) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        return;
+      }
       if (ev.shiftKey) {
         ev.preventDefault();
         cycleClarity();
@@ -7926,17 +8352,27 @@
       setEnabled(!isThemeOn());
     });
     btn.addEventListener('auxclick', (ev) => {
+      if (btn.getAttribute('data-hk-behind') === '1' || syncToggleLayer()) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        return;
+      }
       if (ev.button === 1) {
         ev.preventDefault();
         setPerfMode(currentPerfMode === 'lite' ? 'balanced' : 'lite', true);
       }
     });
     btn.addEventListener('contextmenu', (ev) => {
+      if (btn.getAttribute('data-hk-behind') === '1' || syncToggleLayer()) {
+        return;
+      }
       ev.preventDefault();
       ev.stopPropagation();
       cycleClarity();
     });
-    document.body.append(btn);
+    toggleEl = btn;
+    ensureToggleDomOrder(btn);
+    if (!btn.isConnected) document.body.append(btn);
 
     let savedClarity = 1.0;
     try {
@@ -7987,6 +8423,7 @@
           sidebarDirty = true;
           scanAndLayout();
         },
+        syncToggleLayer,
         dump: dumpDiagnostics,
       };
     } catch (_) {}
@@ -8003,11 +8440,24 @@
         const payload = JSON.stringify(dumpDiagnostics(), null, 2);
         await copyText(payload);
         showHkToast('已复制 Hakimi 诊断信息');
+      } else if (!ev.ctrlKey && !ev.metaKey && ev.altKey && ev.shiftKey && (ev.key === 'H' || ev.key === 'h' || ev.code === 'KeyH')) {
+        ev.preventDefault();
+        const nextOn = !isThemeOn();
+        setEnabled(nextOn);
+        showHkToast(nextOn ? '✦ 已开启星轨皮肤' : '✧ 已切回原版界面');
       } else if (!ev.ctrlKey && !ev.metaKey && ev.altKey && ev.shiftKey && (ev.key === 'P' || ev.key === 'p' || ev.code === 'KeyP')) {
         ev.preventDefault();
         setPerfMode(currentPerfMode === 'lite' ? 'balanced' : 'lite', true);
       }
     }, true);
+
+    // Lightweight top-strip pointermove guard: sinks #hakimi-theme-toggle before pointer reaches
+    // hover-revealed titlebar buttons/tabs (zero overhead outside top 56px strip near the pill).
+    document.addEventListener('pointermove', (ev) => {
+      if (!ev || ev.clientY > 56) return;
+      if (lastToggleCenterX >= 0 && Math.abs(ev.clientX - lastToggleCenterX) > 150) return;
+      scheduleToggleLayerSync();
+    }, { passive: true, capture: true });
 
     // Keyboard-driven panel toggles (and any modified shortcut that may resize a
     // side panel) start the lightweight settle loop immediately, no click needed.
@@ -8511,6 +8961,7 @@
       if (themeOn) {
         if (needBrowserHoleSync || (hasActiveBrowserHole && layoutDirty)) {
           syncBrowserHoleCutouts();
+          scheduleToggleLayerSync();
         }
         if (!composerToSanitize && needComposerFallbackLookup && document.body) {
           composerToSanitize = document.body.querySelector('[data-hk-surface="composer"]');
@@ -8563,6 +9014,9 @@
       if (needScan) {
         if (layoutDirty && !geoTrackActive) startGeometryTrack(320);
         scheduleScan();
+        scheduleToggleLayerSync();
+      } else if (layoutDirty) {
+        scheduleToggleLayerSync();
       }
     });
     mo.observe(document.body, {
